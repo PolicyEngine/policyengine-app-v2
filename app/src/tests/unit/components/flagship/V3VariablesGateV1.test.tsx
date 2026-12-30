@@ -7,7 +7,13 @@ import { store } from '@/store';
 import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
-describe('V3VariablesGate on the v1 routes (before the switch)', () => {
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
+describe('V3VariablesGate on the v1 routes', () => {
   afterEach(() => {
     store.dispatch(clearMetadata());
     vi.unstubAllGlobals();

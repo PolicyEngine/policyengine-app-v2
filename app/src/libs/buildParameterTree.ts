@@ -32,7 +32,7 @@ function capitalize(str: string): string {
  * Sorts parameter tree alphabetically by label, recursively for all children
  * Adapted from V1's sortTreeInPlace function
  */
-function sortTreeInPlace(tree: ParameterTreeNode[]): ParameterTreeNode[] {
+export function sortTreeInPlace(tree: ParameterTreeNode[]): ParameterTreeNode[] {
   if (!Array.isArray(tree)) {
     return [];
   }
@@ -48,22 +48,30 @@ function sortTreeInPlace(tree: ParameterTreeNode[]): ParameterTreeNode[] {
   return tree;
 }
 
+/** The parameters the policy tree holds: those a reform can change, less internal ones. */
+function isPolicyTreeParameter(param: ParameterMetadata): boolean {
+  return (
+    Boolean(param.economy || param.household) &&
+    !param.parameter.includes('taxsim') &&
+    !param.parameter.includes('gov.abolitions') &&
+    !param.parameter.includes('pycache')
+  );
+}
+
 /**
- * Builds a hierarchical parameter tree from flat metadata parameters
+ * The top-level nodes of the tree that `included` parameters make, each
+ * holding the folders and parameters below it, unsorted. A folder's label
+ * is its node's label in `parameters`, or the last key of its path
+ * ("Bracket N" for a bracket), first letter capitalized.
  * Adapted from policyengine-app/src/api/parameters.js
  */
-export function buildParameterTree(
-  parameters: ParameterMetadataCollection
-): ParameterTreeNode | undefined {
+export function buildParameterForest(
+  parameters: ParameterMetadataCollection,
+  included: ParameterMetadata[]
+): ParameterTreeNode[] {
   const tree: { children?: ParameterTreeNode[] } = {};
 
-  for (const parameter of Object.values(parameters).filter(
-    (param: ParameterMetadata) =>
-      (param.economy || param.household) &&
-      !param.parameter.includes('taxsim') &&
-      !param.parameter.includes('gov.abolitions') &&
-      !param.parameter.includes('pycache')
-  )) {
+  for (const parameter of included) {
     const nodeToInsert: ParameterTreeNode = {
       name: parameter.parameter,
       label: capitalize(
@@ -136,7 +144,20 @@ export function buildParameterTree(
     }
   }
 
-  const govTree = tree.children?.find((child) => child.name === 'gov');
+  return tree.children ?? [];
+}
+
+/**
+ * Builds a hierarchical parameter tree from flat metadata parameters: the
+ * `gov` folder, sorted by label.
+ */
+export function buildParameterTree(
+  parameters: ParameterMetadataCollection
+): ParameterTreeNode | undefined {
+  const govTree = buildParameterForest(
+    parameters,
+    Object.values(parameters).filter(isPolicyTreeParameter)
+  ).find((child) => child.name === 'gov');
 
   // Sort the tree alphabetically by label (matching V1 behavior)
   if (govTree?.children) {

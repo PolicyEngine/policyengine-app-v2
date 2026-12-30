@@ -36,11 +36,11 @@ export default function ActionButton({
       hoverBorder: colors.black,
     },
     secondary: {
-      backgroundColor: colors.primary[500],
+      backgroundColor: colors.primary[600],
       color: colors.white,
-      border: `2px solid ${colors.primary[500]}`,
-      hoverBackground: colors.primary[600],
-      hoverBorder: colors.primary[600],
+      border: `2px solid ${colors.primary[600]}`,
+      hoverBackground: colors.primary[700],
+      hoverBorder: colors.primary[700],
     },
     inverted: {
       backgroundColor: colors.white,
@@ -60,6 +60,20 @@ export default function ActionButton({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        onMouseEnter={(event) => {
+          if (variant === "secondary") {
+            event.currentTarget.style.backgroundColor =
+              buttonStyle.hoverBackground;
+            event.currentTarget.style.borderColor = buttonStyle.hoverBorder;
+          }
+        }}
+        onMouseLeave={(event) => {
+          if (variant === "secondary") {
+            event.currentTarget.style.backgroundColor =
+              buttonStyle.backgroundColor;
+            event.currentTarget.style.border = buttonStyle.border;
+          }
+        }}
         className="tw:no-underline tw:inline-flex tw:items-center tw:justify-center tw:transition-all tw:duration-200 tw:hover:-translate-y-0.5"
         style={{
           backgroundColor: buttonStyle.backgroundColor,

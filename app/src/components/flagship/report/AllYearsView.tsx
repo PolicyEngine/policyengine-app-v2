@@ -1,5 +1,7 @@
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
 import { winnerShareMetric } from '@/components/flagship/ReportContents';
+import { ErrorState } from '@/components/flagship/states';
 import { Button, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
@@ -42,6 +44,9 @@ interface Row {
   note?: string;
   cell: (output: SocietyWideReportOutput) => string;
 }
+
+/** On a published report's page, a table of more years than this has smaller type, so that its total stays in view. */
+const YEARS_IN_FULL_SIZE = 7;
 
 const ROWS: Row[] = [
   {
@@ -90,8 +95,10 @@ export default function AllYearsView({
   years: string[];
   outputs: Record<string, SocietyWideReportOutput | null>;
   statusByYear: Record<string, YearStatus>;
-  onCalculateAll: () => void;
+  /** Asks for the years not run; absent where every year runs with the report (an API v2 budget window). */
+  onCalculateAll?: () => void;
 }) {
+  const tableStyles = useReportTableStyles({ manyColumns: years.length > YEARS_IN_FULL_SIZE });
   const window = useBudgetWindow(
     countryId,
     reformPolicyId,
@@ -102,7 +109,11 @@ export default function AllYearsView({
   const budget = window.data?.status === 'ok' ? window.data.result : null;
   const budgetFor = (year: string) =>
     budget?.annualImpacts.find((impact) => String(impact.year) === year)?.budgetaryImpact;
-  const budgetPending = !budget && !window.isError && window.data?.status !== 'error';
+  // As the Budget window card has it: a window being requested again is
+  // calculating, and one that failed shows its error with a retry.
+  const budgetFailed =
+    !budget && !window.isFetching && (window.isError || window.data?.status === 'error');
+  const budgetPending = !budget && !budgetFailed;
   const notRun = years.filter((year) => statusByYear[year] === 'not-run');
   const span = reportYearSpanLabel(years[0], years[years.length - 1], countryId);
 
@@ -148,23 +159,29 @@ export default function AllYearsView({
           >
             Budgetary impact, {span}
           </Text>
-          <Text
-            style={{
-              margin: 0,
-              fontSize: typography.fontSize['2xl'],
-              fontWeight: typography.fontWeight.semibold,
-              fontVariantNumeric: 'tabular-nums',
-              color: colors.text.primary,
-            }}
-          >
-            {budget
-              ? money(budget.totals.budgetaryImpact, countryId)
-              : budgetPending
-                ? 'Calculating…'
-                : '—'}
-          </Text>
+          {budgetFailed ? (
+            <ErrorState
+              compact
+              title="The budget window could not be calculated"
+              // The latest request's failure, else the window's own error.
+              description={window.error?.message || window.data?.error}
+              onRetry={() => window.refetch()}
+            />
+          ) : (
+            <Text
+              style={{
+                margin: 0,
+                fontSize: typography.fontSize['2xl'],
+                fontWeight: typography.fontWeight.semibold,
+                fontVariantNumeric: 'tabular-nums',
+                color: colors.text.primary,
+              }}
+            >
+              {budget ? money(budget.totals.budgetaryImpact, countryId) : 'Calculating…'}
+            </Text>
+          )}
         </div>
-        {notRun.length > 0 && (
+        {notRun.length > 0 && onCalculateAll && (
           <Button size="sm" variant="outline" onClick={onCalculateAll}>
             Calculate{' '}
             {notRun.length === 1
@@ -174,7 +191,7 @@ export default function AllYearsView({
         )}
       </div>
 
-      <div
+      <ReportTableScroll
         className="tw:overflow-x-auto"
         style={{
           border: `1px solid ${colors.border.light}`,
@@ -183,18 +200,22 @@ export default function AllYearsView({
         }}
       >
         <table
-          style={{ width: '100%', borderCollapse: 'collapse', fontSize: typography.fontSize.sm }}
+          style={tableStyles.table({
+            width: '100%',
+            borderCollapse: 'collapse',
+            fontSize: typography.fontSize.sm,
+          })}
         >
           <thead>
             <tr>
               <th
                 scope="col"
-                style={{
+                style={tableStyles.head({
                   ...labelStyle,
                   borderTop: 'none',
                   color: colors.text.secondary,
                   fontWeight: typography.fontWeight.medium,
-                }}
+                })}
               >
                 <span className="tw:sr-only">Measure</span>
               </th>
@@ -202,38 +223,38 @@ export default function AllYearsView({
                 <th
                   key={year}
                   scope="col"
-                  style={{
+                  style={tableStyles.head({
                     ...cellStyle,
                     borderTop: 'none',
                     color: colors.text.secondary,
                     fontWeight: typography.fontWeight.medium,
-                  }}
+                  })}
                 >
                   {reportYearLabel(year, countryId)}
                 </th>
               ))}
               <th
                 scope="col"
-                style={{
+                style={tableStyles.head({
                   ...cellStyle,
                   borderTop: 'none',
                   color: colors.text.secondary,
                   fontWeight: typography.fontWeight.medium,
-                }}
+                })}
               >
                 Total
               </th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <th scope="row" style={labelStyle}>
+            <tr style={tableStyles.row(0)}>
+              <th scope="row" style={tableStyles.rowName(labelStyle)}>
                 Budgetary impact
               </th>
               {years.map((year) => {
                 const value = budgetFor(year);
                 return (
-                  <td key={year} style={cellStyle}>
+                  <td key={year} style={tableStyles.cell(cellStyle)}>
                     {typeof value === 'number'
                       ? money(value, countryId)
                       : budgetPending
@@ -242,13 +263,18 @@ export default function AllYearsView({
                   </td>
                 );
               })}
-              <td style={{ ...cellStyle, fontWeight: typography.fontWeight.semibold }}>
+              <td
+                style={{
+                  ...tableStyles.cell(cellStyle),
+                  fontWeight: typography.fontWeight.semibold,
+                }}
+              >
                 {budget ? money(budget.totals.budgetaryImpact, countryId) : '—'}
               </td>
             </tr>
-            {ROWS.map((row) => (
-              <tr key={row.label}>
-                <th scope="row" style={labelStyle}>
+            {ROWS.map((row, index) => (
+              <tr key={row.label} style={tableStyles.row(index + 1)}>
+                <th scope="row" style={tableStyles.rowName(labelStyle)}>
                   {row.label}
                   {row.note && (
                     <span
@@ -269,7 +295,7 @@ export default function AllYearsView({
                     <td
                       key={year}
                       style={{
-                        ...cellStyle,
+                        ...tableStyles.cell(cellStyle),
                         color: output ? colors.text.primary : colors.text.secondary,
                       }}
                     >
@@ -278,7 +304,7 @@ export default function AllYearsView({
                   );
                 })}
                 <td
-                  style={{ ...cellStyle, color: colors.text.tertiary }}
+                  style={{ ...tableStyles.cell(cellStyle), color: colors.text.tertiary }}
                   title="Rates within a year do not add up across years"
                 >
                   —
@@ -287,7 +313,7 @@ export default function AllYearsView({
             ))}
           </tbody>
         </table>
-      </div>
+      </ReportTableScroll>
     </section>
   );
 }

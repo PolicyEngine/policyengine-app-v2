@@ -1,11 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
+import { nameListOrigin } from '@/libs/flagship/nameList';
+import type { ReportToChange } from '@/libs/flagship/reportToChange';
+import type { RunReportBaseline } from '@/libs/flagship/runReport';
+import { Household, type HouseholdModelData } from '@/models/Household';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { getCurrentValue } from '@/utils/parameterValues';
+import { getCurrentValue, isEditableValue, isUnlimitedValue } from '@/utils/parameterValues';
 
 /**
  * The draft reform being composed in the flagship shell.
@@ -43,12 +47,23 @@ export interface DraftProvision {
   growthRoundTo?: number;
   /** …up, down, or to the nearest. */
   growthRound?: 'nearest' | 'down' | 'up';
+  /**
+   * For a list of names: its dated lists as it came into the draft, from
+   * wherever it came (a saved reform, a report, a bill, the Ask bridge, a
+   * search). Each year's checklist rebuilds from that year's list, so
+   * unticking a name and ticking it again gives back the year's entries in
+   * their order and count, even after its row has closed; and it keeps
+   * offering every name these lists held. The draft records it whenever it
+   * is read or written, and keeps it while the provision is edited.
+   */
+  listOrigin?: ValueInterval[];
 }
 
 /**
- * The population component of the draft — who the reform applies to.
- * National (full microsimulation population) is the default; household
- * unlocks with the run bridge.
+ * The population component of the draft — who the reform applies to: the
+ * whole country or a part of it (`national`, the default), or one household
+ * (`household`), which Build describes in its household section and runs
+ * as a household report.
  */
 export interface DraftPopulation {
   scope: 'national' | 'household';
@@ -58,6 +73,53 @@ export interface DraftPopulation {
    * the whole country.
    */
   region?: string;
+  /**
+   * The household a household report runs on, as `Household.toJSON()` gives
+   * it. Kept while the scope is national, so choosing "A new household"
+   * again finds the one described before.
+   */
+  household?: HouseholdModelData;
+  /** The name typed for the household; empty or absent for none. */
+  householdName?: string;
+  /**
+   * The saved household (`/v2/user-households` row) the household came from
+   * or was last saved as. A run uses it as it is while the household still
+   * holds its stored content, and saves a new one otherwise.
+   */
+  savedHouseholdId?: string;
+  /**
+   * The household was changed in Build since it was started, chosen or
+   * saved, so nothing saved holds its values: Build asks before another
+   * household replaces it.
+   */
+  householdEdited?: boolean;
+}
+
+/** The draft population's household fields, which a change of scope keeps. */
+type DraftHouseholdFields = Pick<
+  DraftPopulation,
+  'household' | 'householdName' | 'savedHouseholdId' | 'householdEdited'
+>;
+
+function householdFieldsOf(population: DraftPopulation | undefined): DraftHouseholdFields {
+  return {
+    ...(population?.household ? { household: population.household } : {}),
+    ...(population?.householdName !== undefined ? { householdName: population.householdName } : {}),
+    ...(population?.savedHouseholdId ? { savedHouseholdId: population.savedHouseholdId } : {}),
+    ...(population?.householdEdited ? { householdEdited: true } : {}),
+  };
+}
+
+/**
+ * The saved dynamic a draft's dynamics came from, or were last saved as
+ * (`id`), and the name typed for them in the model assumptions panel's
+ * header (or the Adjust panel's name box). Saving the dynamics changes that
+ * saved dynamic; with no `id`, or one archived since, they are saved as a
+ * new one, under `label` ("Untitled dynamic" when empty).
+ */
+export interface DraftSavedDynamic {
+  id?: string;
+  label: string;
 }
 
 export interface DraftReform {
@@ -67,11 +129,13 @@ export interface DraftReform {
   population: DraftPopulation;
   source: ReformSource;
   sourceRef?: string;
-  /** Set when editing an existing saved reform; save updates instead of creating */
+  /** Set when editing an existing saved reform; save updates it, unless it was archived since. */
   editingReformId?: string;
   /**
    * When this draft began. Per-draft UI state (the panel's fold) keys on
    * it, so a new draft never inherits how the last one was left.
+   * A save or a run also tells by it whether the draft it started from is
+   * still the one open.
    */
   startedAt?: number;
   /** The year the report simulates; the current year when unset. */
@@ -81,8 +145,35 @@ export interface DraftReform {
    * one year (the report alone) when unset.
    */
   windowYears?: number;
-  /** The saved reform the run compares with; current law when unset. */
+  /** The saved reform the run compares with, or `comparison`'s ID; current law when unset. */
   baselineReformId?: string;
+  /**
+   * What the report the draft was opened from is compared with, by its
+   * policy and with its values: a saved reform it names can have been
+   * edited or deleted since, or be someone else's. It is what the run
+   * compares with while `baselineReformId` is its ID (draftComparisonId).
+   */
+  comparison?: RunReportBaseline & { edited?: boolean };
+  /**
+   * The dynamic parameters set for the run (model assumptions such as
+   * labour supply elasticities), kept apart from the reform's changes: a
+   * saved reform holds only its policy. Set only on the API v2 routes,
+   * where Build's model assumptions panel edits them; none when unset.
+   */
+  dynamics?: DraftProvision[];
+  /** The saved dynamic the dynamics came from or were saved as, and their name. */
+  savedDynamic?: DraftSavedDynamic;
+  /**
+   * The person's own report the draft was opened from, which Build can
+   * update; none for a draft that came from anything else, a new draft, or
+   * one started after Discard.
+   */
+  report?: ReportToChange;
+}
+
+/** The ID `baselineReformId` holds for a draft's `comparison`: its saved reform's, if it names one. */
+export function draftComparisonId(comparison: RunReportBaseline): string {
+  return comparison.reformId ?? 'report-comparison';
 }
 
 /** The year a draft's report simulates. */
@@ -147,12 +238,25 @@ export function provisionAdjusts(
   if (!provisionChanged(provision)) {
     return false;
   }
+  return intervalsDifferFromCurrentLaw(provisionIntervals(provision), currentLaw);
+}
+
+/**
+ * Whether dated values differ from current law on some day they cover:
+ * on each interval's first day, and on every day current law changes
+ * inside it. Without current law to compare, any value counts. Reforms'
+ * provisions and dynamics' values both leave out what this finds equal.
+ */
+export function intervalsDifferFromCurrentLaw(
+  intervals: ValueInterval[],
+  currentLaw: Record<string, unknown> | undefined
+): boolean {
   if (!currentLaw) {
-    return true;
+    return intervals.length > 0;
   }
   const baseline = new ValueIntervalCollection(currentLaw as Record<string, any>);
   const changeDates = Object.keys(currentLaw);
-  return provisionIntervals(provision).some((interval) =>
+  return intervals.some((interval) =>
     [
       interval.startDate,
       // Every day current law changes inside the interval, too.
@@ -161,30 +265,14 @@ export function provisionAdjusts(
   );
 }
 
-/**
- * No limit: a threshold or cap current law leaves unbounded, which
- * metadata sends as the text "Infinity".
- */
-export function isUnlimitedValue(value: unknown): boolean {
-  return (
-    value === 'Infinity' ||
-    value === '-Infinity' ||
-    value === Number.POSITIVE_INFINITY ||
-    value === Number.NEGATIVE_INFINITY
-  );
-}
-
-/**
- * Numbers and yes/no switches: the values a number box or switch sets.
- * No limit counts as a number: its box sets a limit in its place.
- */
-export function isEditableValue(value: unknown): boolean {
-  return typeof value === 'number' || typeof value === 'boolean' || isUnlimitedValue(value);
-}
+// Defined beside `isNameList`, so parameter search (which runs in a web
+// worker) reads them without the draft's storage code.
+export { isEditableValue, isUnlimitedValue };
 
 /**
  * Whether a box can edit a parameter whose current law is `value`: a
- * number or a switch, or an amount current law leaves to a formula (null).
+ * number, a switch or a list of names, or an amount current law leaves to
+ * a formula (null).
  */
 export function isEditableCurrentLaw(value: unknown): boolean {
   return value === null || isEditableValue(value);
@@ -254,6 +342,34 @@ const CHANGE_EVENT = 'pe-draft-reform-change';
  */
 const setAsideKey = (countryId: string) => `${STORAGE_KEY}:${countryId}`;
 
+/**
+ * A provision with its list's origin recorded (see DraftProvision.listOrigin),
+ * once it differs from current law: a list that is current law's has
+ * nothing to give back that current law doesn't.
+ */
+function withListOrigin(provision: DraftProvision): DraftProvision {
+  if (provision.listOrigin || !provisionChanged(provision)) {
+    return provision;
+  }
+  const listOrigin = nameListOrigin(provision);
+  return listOrigin ? { ...provision, listOrigin } : provision;
+}
+
+/**
+ * The draft with each list's origin recorded, however its changes came in:
+ * a saved reform, a report, a bill, the Ask bridge, a model assumption, or
+ * a draft saved before the draft kept them. It is itself when every list's
+ * is already there.
+ */
+function withDraftListOrigins(draft: DraftReform): DraftReform {
+  const provisions = draft.provisions.map(withListOrigin);
+  const dynamics = draft.dynamics?.map(withListOrigin);
+  const same =
+    provisions.every((provision, index) => provision === draft.provisions[index]) &&
+    (dynamics ?? []).every((dynamic, index) => dynamic === draft.dynamics?.[index]);
+  return same ? draft : { ...draft, provisions, ...(dynamics ? { dynamics } : {}) };
+}
+
 function readDraft(key: string = STORAGE_KEY): DraftReform | null {
   try {
     const stored = localStorage.getItem(key);
@@ -265,7 +381,10 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
       return null;
     }
     // Drafts saved before the population component existed default to national.
-    const draft: DraftReform = { population: { scope: 'national' }, ...parsed };
+    const draft: DraftReform = withDraftListOrigins({
+      population: { scope: 'national' },
+      ...parsed,
+    });
     // A draft kept for "country/ni" runs on "country/northern_ireland".
     return draft.population?.region
       ? {
@@ -278,7 +397,8 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
   }
 }
 
-function writeDraft(draft: DraftReform | null): void {
+function writeDraft(next: DraftReform | null): void {
+  const draft = next && withDraftListOrigins(next);
   try {
     if (draft) {
       // Another country's draft is set aside, not lost; this country's
@@ -338,6 +458,17 @@ export function getDraftReform(): DraftReform | null {
 
 export function clearDraftReform(): void {
   writeDraft(null);
+}
+
+/**
+ * Clears the open draft if it is the one that began at `startedAt`, once
+ * that one is saved or run. One started since stays, and so does one set
+ * aside for another country.
+ */
+export function clearDraftStartedAt(startedAt: DraftReform['startedAt']): void {
+  if (getSnapshot()?.startedAt === startedAt) {
+    clearDraftReform();
+  }
 }
 
 /**
@@ -453,28 +584,55 @@ export function dropHeldDraftReforms({
 }
 
 /**
- * The report a run from the draft started. Running hands the draft over
- * to its report: the report's page clears it on opening — not the run
- * itself, which would blank Build while the report loads — so going
- * back to Build starts fresh.
+ * The report a run from the draft started, and when that draft began.
+ * Running hands the draft over to its report: the report's page clears it
+ * on opening — not the run itself, which would blank Build while the
+ * report loads — so going back to Build starts fresh. A draft started
+ * since the run stays.
  */
-let runReportId: string | null = null;
+let draftRun: { userReportId: string; startedAt: DraftReform['startedAt'] } | null = null;
 
-export function markDraftRun(userReportId: string): void {
-  runReportId = userReportId;
+export function markDraftRun(userReportId: string, startedAt: DraftReform['startedAt']): void {
+  draftRun = { userReportId, startedAt };
 }
 
 export function clearDraftAfterRun(userReportId: string): void {
-  if (userReportId && runReportId === userReportId) {
-    runReportId = null;
-    clearDraftReform();
+  if (userReportId && draftRun?.userReportId === userReportId) {
+    const { startedAt } = draftRun;
+    draftRun = null;
+    clearDraftStartedAt(startedAt);
   }
+}
+
+/**
+ * A household for the draft to run on: its content, its name, and the
+ * saved household it is, if any.
+ */
+export interface DraftHouseholdChoice {
+  household: HouseholdModelData;
+  name: string;
+  savedHouseholdId?: string;
+}
+
+/** The population of a draft that runs on a household. */
+function draftHouseholdPopulation({
+  household,
+  name,
+  savedHouseholdId,
+}: DraftHouseholdChoice): DraftPopulation {
+  return {
+    scope: 'household',
+    household,
+    householdName: name,
+    ...(savedHouseholdId ? { savedHouseholdId } : {}),
+  };
 }
 
 /**
  * A report's reform back in the draft, to edit and run again — or a
  * bill's, with the bill as its source. With the saved reform the report
- * was run from, saving changes that reform.
+ * was run from, saving changes that reform, or saves a new one if it was
+ * archived; with the person's own report (`report`), Build can update it.
  */
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
@@ -485,25 +643,57 @@ export function loadProvisionsIntoDraft(
     region?: string;
     reformId?: string | null;
     baselineReformId?: string | null;
+    /** What a report is compared with, chosen unless `baselineReformId` is (DraftReform's `comparison`). */
+    comparison?: RunReportBaseline;
     /** Years of budget to score with the run, e.g. 3. */
     windowYears?: number;
     /** Where the reform came from; hand-built when unset. */
     source?: ReformSource;
     sourceRef?: string;
+    /** Dynamic parameters to set for the run, kept apart from the reform's changes. */
+    dynamics?: DraftProvision[];
+    /** The saved dynamic those dynamic parameters came from, and their name. */
+    savedDynamic?: DraftSavedDynamic;
+    /** The person's own report the changes came from; none for anyone else's, or for a bill. */
+    report?: ReportToChange | null;
+    /**
+     * Whether a parameter is a dynamic parameter: those among `provisions`
+     * (a report or reform from before dynamics had their own control) move
+     * into the draft's dynamics, with their values.
+     */
+    isDynamic?: (path: string) => boolean;
+    /**
+     * A household for the run, in place of a place: the draft's population
+     * becomes it, as setDraftHousehold writes one, and `region` is not used.
+     */
+    household?: DraftHouseholdChoice;
   } = {}
 ): void {
+  const separated = options.isDynamic
+    ? separateDynamics(provisions, options.isDynamic)
+    : { policy: provisions, dynamics: [] };
+  const dynamics = withDynamics(options.dynamics ?? [], separated.dynamics);
+  const { comparison } = options;
+  const baselineReformId =
+    options.baselineReformId || (comparison && draftComparisonId(comparison));
   writeDraft({
     countryId,
     label: options.label ?? '',
-    provisions: provisions.map((provision) => ({ ...provision })),
-    population: { scope: 'national', ...(options.region ? { region: options.region } : {}) },
+    provisions: separated.policy.map((provision) => ({ ...provision })),
+    ...(dynamics.length > 0 ? { dynamics } : {}),
+    population: options.household
+      ? draftHouseholdPopulation(options.household)
+      : { scope: 'national', ...(options.region ? { region: options.region } : {}) },
     source: options.source ?? 'manual',
     ...(options.sourceRef ? { sourceRef: options.sourceRef } : {}),
     startedAt: Date.now(),
     ...(options.year ? { year: options.year } : {}),
     ...(options.reformId ? { editingReformId: options.reformId } : {}),
-    ...(options.baselineReformId ? { baselineReformId: options.baselineReformId } : {}),
+    ...(baselineReformId ? { baselineReformId } : {}),
+    ...(comparison ? { comparison: { ...comparison } } : {}),
     ...(options.windowYears && options.windowYears > 1 ? { windowYears: options.windowYears } : {}),
+    ...(options.savedDynamic ? { savedDynamic: { ...options.savedDynamic } } : {}),
+    ...(options.report ? { report: { ...options.report } } : {}),
   });
 }
 
@@ -543,19 +733,51 @@ export function resumeDraftFor(countryId: CountryId): DraftReform | null {
   return setAside;
 }
 
-/** Adds a provision (no-op if the parameter is already in the draft). */
+/**
+ * Which of a draft's lists an edit changes: the reform's changes
+ * (`provisions`), or the model assumptions the run uses (`dynamics`),
+ * which Build edits with the same table in a panel of their own.
+ */
+export type DraftList = 'provisions' | 'dynamics';
+
+/** One empty list, so a draft with no model assumptions gives the same array each render. */
+const NO_CHANGES: DraftProvision[] = [];
+
+/** The draft's changes in `list`. */
+export function draftListOf(
+  draft: Pick<DraftReform, 'provisions' | 'dynamics'>,
+  list: DraftList
+): DraftProvision[] {
+  return list === 'dynamics' ? (draft.dynamics ?? NO_CHANGES) : draft.provisions;
+}
+
+/** The draft with `list` holding `changes`; a draft with no model assumptions has no list for them. */
+function withDraftList(
+  draft: DraftReform,
+  list: DraftList,
+  changes: DraftProvision[]
+): DraftReform {
+  if (list === 'provisions') {
+    return { ...draft, provisions: changes };
+  }
+  const { dynamics: _previous, ...rest } = draft;
+  return changes.length > 0 ? { ...rest, dynamics: changes } : rest;
+}
+
+/** Adds a provision to `list` (no-op if the parameter is already there). */
 export function addDraftProvision(
   countryId: CountryId,
   provision: DraftProvision,
   source: ReformSource = 'manual',
-  sourceRef?: string
+  sourceRef?: string,
+  list: DraftList = 'provisions'
 ): void {
   const draft = resumeDraftFor(countryId) ?? startDraftReform(countryId, source, sourceRef);
-
-  if (draft.provisions.some((p) => p.path === provision.path)) {
+  const changes = draftListOf(draft, list);
+  if (changes.some((p) => p.path === provision.path)) {
     return;
   }
-  writeDraft({ ...draft, provisions: [...draft.provisions, provision] });
+  writeDraft(withDraftList(draft, list, [...changes, provision]));
 }
 
 export function updateDraftProvisionValue(path: string, value: any): void {
@@ -589,45 +811,49 @@ export function setDraftProvisionIntervals(
     base: number;
     roundTo?: number;
     round?: 'nearest' | 'down' | 'up';
-  }
+  },
+  list: DraftList = 'provisions'
 ): void {
-  addDraftProvision(countryId, provision);
+  addDraftProvision(countryId, provision, 'manual', undefined, list);
   const draft = getSnapshot();
   if (!draft) {
     return;
   }
   const year = draftYear(draft);
-  writeDraft({
-    ...draft,
-    provisions: draft.provisions.map((p) => {
-      if (p.path !== provision.path) {
-        return p;
-      }
-      if (intervals.length === 0) {
+  writeDraft(
+    withDraftList(
+      draft,
+      list,
+      draftListOf(draft, list).map((p) => {
+        if (p.path !== provision.path) {
+          return p;
+        }
+        if (intervals.length === 0) {
+          return {
+            ...p,
+            value: p.baselineValue,
+            intervals: undefined,
+            growth: undefined,
+            growthStart: undefined,
+            growthBase: undefined,
+            growthRoundTo: undefined,
+            growthRound: undefined,
+          };
+        }
+        const inYear = provisionValueInYear({ value: p.value, intervals }, year);
         return {
           ...p,
-          value: p.baselineValue,
-          intervals: undefined,
-          growth: undefined,
-          growthStart: undefined,
-          growthBase: undefined,
-          growthRoundTo: undefined,
-          growthRound: undefined,
+          intervals,
+          value: inYear ?? p.baselineValue,
+          growth,
+          growthStart: timing?.start,
+          growthBase: timing?.base,
+          growthRoundTo: timing?.roundTo,
+          growthRound: timing?.round,
         };
-      }
-      const inYear = provisionValueInYear({ value: p.value, intervals }, year);
-      return {
-        ...p,
-        intervals,
-        value: inYear ?? p.baselineValue,
-        growth,
-        growthStart: timing?.start,
-        growthBase: timing?.base,
-        growthRoundTo: timing?.roundTo,
-        growthRound: timing?.round,
-      };
-    }),
-  });
+      })
+    )
+  );
 }
 
 /**
@@ -638,13 +864,21 @@ export function setDraftProvisionValueFrom(
   countryId: CountryId,
   provision: Omit<DraftProvision, 'intervals'> & { intervals?: ValueInterval[] },
   year: number,
-  value: any
+  value: any,
+  list: DraftList = 'provisions'
 ): void {
   const collection = new ValueIntervalCollection(
     provisionChanged(provision) ? provisionIntervals(provision) : []
   );
   collection.addInterval({ startDate: `${year}-01-01`, endDate: FOREVER, value });
-  setDraftProvisionIntervals(countryId, provision, collection.getIntervals());
+  setDraftProvisionIntervals(
+    countryId,
+    provision,
+    collection.getIntervals(),
+    undefined,
+    undefined,
+    list
+  );
 }
 
 /** How many years of budget the run scores, from the draft's year. */
@@ -661,15 +895,16 @@ export function setDraftYear(year: number): void {
   if (!draft) {
     return;
   }
+  // Dated provisions and dynamics mirror the value in effect for the draft's year.
+  const inYear = (p: DraftProvision): DraftProvision =>
+    p.intervals?.length
+      ? { ...p, value: provisionValueInYear(p, year, draft.countryId) ?? p.baselineValue }
+      : p;
   writeDraft({
     ...draft,
     year,
-    // Dated provisions mirror the value in effect for the draft's year.
-    provisions: draft.provisions.map((p) =>
-      p.intervals?.length
-        ? { ...p, value: provisionValueInYear(p, year, draft.countryId) ?? p.baselineValue }
-        : p
-    ),
+    provisions: draft.provisions.map(inYear),
+    ...(draft.dynamics ? { dynamics: draft.dynamics.map(inYear) } : {}),
   });
 }
 
@@ -725,14 +960,22 @@ export function provisionsForYear(
   });
 }
 
-/** Whether the draft holds choices beyond its parameters: a name, years, a population or a comparison. */
+/**
+ * Whether the draft holds choices beyond its parameters: a name, years, a
+ * population (a place or a household), a comparison, or a report to update.
+ */
 function hasDraftSettings(draft: DraftReform): boolean {
   return Boolean(
     draft.label?.trim() ||
     draft.year ||
     draft.windowYears ||
     draft.population?.region ||
-    draft.baselineReformId
+    draft.population?.household ||
+    draft.baselineReformId ||
+    draft.dynamics?.length ||
+    draft.savedDynamic?.id ||
+    draft.savedDynamic?.label?.trim() ||
+    draft.report
   );
 }
 
@@ -741,7 +984,11 @@ function hasDraftSettings(draft: DraftReform): boolean {
  * its parameters; one with settings of its own — or a saved reform being
  * edited — stays, empty, so the parameter can be swapped for another.
  */
-export function removeDraftProvision(path: string): void {
+export function removeDraftProvision(path: string, list: DraftList = 'provisions'): void {
+  if (list === 'dynamics') {
+    removeDraftDynamic(path);
+    return;
+  }
   const draft = getSnapshot();
   if (!draft) {
     return;
@@ -763,33 +1010,147 @@ export function setDraftLabel(label: string): void {
 }
 
 /**
- * Records the saved reform a run kept the draft as, so the draft's next
- * save or run updates that reform rather than adding another. Only the
- * draft that was saved takes it: one started since keeps its own.
+ * The report a draft was opened from has changed since, in its Modify
+ * reform panel: Build then tells what the draft changes from the report as
+ * it is now, also when the country's draft is set aside for another's. A
+ * draft of anything else stays as it is.
  */
-export function setDraftSavedAs(reformId: string, startedAt: number | undefined): void {
+export function setDraftReport(countryId: CountryId, report: ReportToChange): void {
+  const follow = (draft: DraftReform): DraftReform => ({
+    ...draft,
+    // A draft still under the report's name takes its new one; a name
+    // typed for the draft stays.
+    label: draft.label === draft.report?.name ? report.name : draft.label,
+    report: { ...report },
+  });
   const draft = getSnapshot();
-  if (!draft || draft.startedAt !== startedAt || draft.editingReformId) {
+  if (draft?.report?.id === report.id) {
+    writeDraft(follow(draft));
     return;
   }
-  writeDraft({ ...draft, editingReformId: reformId });
+  const setAside = readDraft(setAsideKey(countryId));
+  if (setAside?.report?.id === report.id) {
+    try {
+      localStorage.setItem(setAsideKey(countryId), JSON.stringify(follow(setAside)));
+    } catch {
+      // localStorage unavailable — no draft persists
+    }
+  }
 }
 
-/** What the run compares the reform with: a saved reform, or current law when unset. */
-export function setDraftBaseline(reformId: string | undefined): void {
+/**
+ * What the run compares the reform with: a saved reform, or current law when
+ * unset. A saved reform chosen (`asSaved`) is compared with as it is now,
+ * also when the draft's report was compared with it as it was then.
+ */
+export function setDraftBaseline(
+  reformId: string | undefined,
+  { asSaved = false }: { asSaved?: boolean } = {}
+): void {
   const draft = getSnapshot();
   if (!draft) {
     return;
   }
-  writeDraft({ ...draft, baselineReformId: reformId || undefined });
+  const { comparison, ...rest } = draft;
+  const replacesComparison = asSaved && !!comparison && draftComparisonId(comparison) === reformId;
+  writeDraft({
+    ...rest,
+    ...(comparison && !replacesComparison && { comparison }),
+    baselineReformId: reformId || undefined,
+  });
 }
 
+/** Replace only the comparison, leaving the saved reform and its policy untouched. */
+export function editDraftComparison(label: string, parameters: Reform['parameters']): void {
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  const comparison = { label, parameters, edited: true };
+  writeDraft({ ...draft, comparison, baselineReformId: draftComparisonId(comparison) });
+}
+
+/**
+ * Who the run is on. A change of scope keeps the draft's household, its name
+ * and its saved household, so going back to the household finds it again;
+ * fields given in `population` replace them.
+ */
 export function setDraftPopulation(population: DraftPopulation): void {
   const draft = getSnapshot();
   if (!draft) {
     return;
   }
-  writeDraft({ ...draft, population });
+  writeDraft({ ...draft, population: { ...householdFieldsOf(draft.population), ...population } });
+}
+
+/**
+ * Sets the household a run from Build is on, in the country's draft (or a
+ * new one when the country has none), and makes the run a household report.
+ * It replaces any household already in the draft, without asking; the
+ * draft's reform, comparison and dynamics stay as they were. Without
+ * `savedHouseholdId`, the household came from no saved household; with
+ * `edited`, it holds values nothing saved does (see `householdEdited`).
+ */
+export function setDraftHousehold(
+  countryId: CountryId,
+  {
+    household,
+    name,
+    savedHouseholdId,
+    edited = false,
+  }: {
+    household: HouseholdModelData;
+    name: string;
+    savedHouseholdId?: string;
+    edited?: boolean;
+  }
+): void {
+  const draft = resumeDraftFor(countryId) ?? startDraftReform(countryId, 'manual');
+  // A household report has no place: the region goes.
+  writeDraft({
+    ...draft,
+    population: {
+      scope: 'household',
+      household,
+      householdName: name,
+      ...(savedHouseholdId ? { savedHouseholdId } : {}),
+      ...(edited ? { householdEdited: true } : {}),
+    },
+  });
+}
+
+/**
+ * Records the saved household a run saved the draft's household as, or
+ * found it to be unchanged from, so that trying again after a failed run
+ * uses it rather than save another, and Build no longer calls it unsaved.
+ * Only in the draft the run started from (its `startedAt`), and only while
+ * that draft holds the household the run saved: a household changed or
+ * replaced meanwhile, even by a saved one with the same content, keeps
+ * what it has.
+ */
+export function setDraftSavedHousehold(
+  savedHouseholdId: string,
+  runDraft: Pick<DraftReform, 'startedAt' | 'population'>
+): void {
+  const draft = getSnapshot();
+  if (
+    !draft ||
+    draft.startedAt !== runDraft.startedAt ||
+    draft.population?.savedHouseholdId !== runDraft.population?.savedHouseholdId ||
+    JSON.stringify(draft.population?.household) !== JSON.stringify(runDraft.population?.household)
+  ) {
+    return;
+  }
+  writeDraft({
+    ...draft,
+    population: { ...draft.population, savedHouseholdId, householdEdited: undefined },
+  });
+}
+
+/** The household the draft holds for a household report; null when it holds none. */
+export function draftHousehold(draft: DraftReform | null | undefined): Household | null {
+  const household = draft?.population?.household;
+  return household ? Household.fromAppInput(household) : null;
 }
 
 /** Display details and current law for a parameter path. */
@@ -819,10 +1180,13 @@ export function reformToProvisions(reform: Reform, resolve: ProvisionDetails): D
   });
 }
 
-/** Marks the draft as the saved reform `reformId`, so the next save changes it. */
-export function setDraftEditingReform(reformId: string): void {
+/**
+ * Marks the draft that began at `startedAt` as the saved reform `reformId`,
+ * so its next save changes that reform. A draft started since keeps its own.
+ */
+export function setDraftEditingReform(reformId: string, startedAt: DraftReform['startedAt']): void {
   const draft = getSnapshot();
-  if (!draft) {
+  if (!draft || draft.startedAt !== startedAt) {
     return;
   }
   writeDraft({ ...draft, editingReformId: reformId });
@@ -885,4 +1249,129 @@ export function draftToReform(
 /** React hook: subscribe to the draft reform across flagship pages. */
 export function useDraftReform(): DraftReform | null {
   return useSyncExternalStore(subscribe, getSnapshot, () => null);
+}
+
+/**
+ * Splits changes into the reform's policy and its dynamic parameters,
+ * each keeping its order.
+ */
+export function separateDynamics<Change extends Pick<DraftProvision, 'path'>>(
+  changes: Change[],
+  isDynamic: (path: string) => boolean
+): { policy: Change[]; dynamics: Change[] } {
+  return {
+    policy: changes.filter((change) => !isDynamic(change.path)),
+    dynamics: changes.filter((change) => isDynamic(change.path)),
+  };
+}
+
+/** Dynamic parameters with others set over them: a parameter set again keeps its place. */
+function withDynamics(current: DraftProvision[], set: DraftProvision[]): DraftProvision[] {
+  const setByPath = new Map(set.map((dynamic) => [dynamic.path, dynamic]));
+  return [
+    ...current.map((dynamic) => ({ ...(setByPath.get(dynamic.path) ?? dynamic) })),
+    ...set
+      .filter((dynamic) => !current.some((existing) => existing.path === dynamic.path))
+      .map((dynamic) => ({ ...dynamic })),
+  ];
+}
+
+/** A stored draft with its dynamic parameters moved out of its changes; null when it has none there. */
+function draftWithDynamicsSeparated(
+  draft: DraftReform,
+  isDynamic: (path: string) => boolean
+): DraftReform | null {
+  const { policy, dynamics } = separateDynamics(draft.provisions, isDynamic);
+  if (dynamics.length === 0) {
+    return null;
+  }
+  return { ...draft, provisions: policy, dynamics: withDynamics(draft.dynamics ?? [], dynamics) };
+}
+
+/**
+ * Moves the dynamic parameters out of this browser's drafts for a country
+ * (the one in hand, or one set aside) into their dynamics, with their
+ * values. A draft from before dynamics had their own control holds them
+ * as changes, which the policy editor and a saved reform no longer take.
+ * `isDynamic` is that country's category, so another country's draft is
+ * left until its own page reads it. Drafts without any are left as they are.
+ */
+export function separateDraftDynamics(
+  isDynamic: (path: string) => boolean,
+  countryId: string
+): void {
+  let keys: string[];
+  try {
+    keys = storedDraftKeys();
+  } catch {
+    return;
+  }
+  for (const key of keys) {
+    const stored = readDraft(key);
+    const separated =
+      stored?.countryId === countryId && draftWithDynamicsSeparated(stored, isDynamic);
+    if (!separated) {
+      continue;
+    }
+    if (key === STORAGE_KEY) {
+      writeDraft(separated);
+    } else {
+      try {
+        localStorage.setItem(key, JSON.stringify(separated));
+      } catch {
+        // localStorage unavailable: the draft keeps them until it is read again.
+      }
+    }
+  }
+}
+
+/**
+ * Sets a dynamic parameter in the draft in hand: added with the value, or
+ * given the value in place of any dated ones (one value, from now on).
+ */
+export function setDraftDynamicValue(dynamic: DraftProvision, value: unknown): void {
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  writeDraft({
+    ...draft,
+    dynamics: withDynamics(draft.dynamics ?? [], [{ ...dynamic, value, intervals: undefined }]),
+  });
+}
+
+/**
+ * Records the saved dynamic the draft's dynamics came from or were saved
+ * as, and their name; given `dynamics` (the values just saved, with their
+ * dates), they replace the draft's.
+ */
+export function setDraftSavedDynamic(
+  savedDynamic: DraftSavedDynamic,
+  dynamics?: DraftProvision[]
+): void {
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  const { dynamics: current, ...rest } = draft;
+  const next = dynamics ? dynamics.map((dynamic) => ({ ...dynamic })) : (current ?? []);
+  writeDraft({
+    ...rest,
+    ...(next.length > 0 ? { dynamics: next } : {}),
+    savedDynamic: {
+      ...(savedDynamic.id ? { id: savedDynamic.id } : {}),
+      label: savedDynamic.label,
+    },
+  });
+}
+
+/** Removes a dynamic parameter from the draft in hand. */
+export function removeDraftDynamic(path: string): void {
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  const { dynamics: _removed, ...rest } = draft;
+  const dynamics = (draft.dynamics ?? []).filter((dynamic) => dynamic.path !== path);
+  writeDraft(dynamics.length > 0 ? { ...rest, dynamics } : rest);
 }

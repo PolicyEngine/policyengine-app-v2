@@ -233,6 +233,51 @@ describe('PolicyAdapter', () => {
       );
     });
 
+    it('given a parameter named as gone from the model then keeps its stored values and types the rest', () => {
+      // Given
+      const metadata = mockPolicyMetadata({
+        policy_json: {
+          tax_rate: { '2024-01-01.2024-12-31': '0.25' },
+          unknown_parameter: { '2024-01-01.2024-12-31': '1' },
+        },
+      });
+
+      // When
+      const result = PolicyAdapter.fromMetadata(metadata, parameterMetadata, ['unknown_parameter']);
+
+      // Then
+      expect(result.parameters).toEqual([
+        {
+          name: 'tax_rate',
+          values: [{ startDate: '2024-01-01', endDate: '2024-12-31', value: 0.25 }],
+        },
+        {
+          name: 'unknown_parameter',
+          values: [{ startDate: '2024-01-01', endDate: '2024-12-31', value: '1' }],
+        },
+      ]);
+    });
+
+    it('given another parameter named as gone from the model then one absent from metadata is still rejected', () => {
+      const metadata = mockPolicyMetadata({
+        policy_json: { unknown_parameter: { '2024-01-01.2024-12-31': 1 } },
+      });
+
+      expect(() =>
+        PolicyAdapter.fromMetadata(metadata, parameterMetadata, ['another_parameter'])
+      ).toThrow('Missing parameter metadata for unknown_parameter');
+    });
+
+    it('given a parameter gone from the model with a malformed date range then rejects the policy', () => {
+      const metadata = mockPolicyMetadata({
+        policy_json: { unknown_parameter: { '2024-01-01': 1 } },
+      });
+
+      expect(() =>
+        PolicyAdapter.fromMetadata(metadata, parameterMetadata, ['unknown_parameter'])
+      ).toThrow('Invalid date range format: 2024-01-01');
+    });
+
     it('given parameter metadata without typed values then rejects the policy', () => {
       const metadata = mockPolicyMetadata({
         policy_json: {

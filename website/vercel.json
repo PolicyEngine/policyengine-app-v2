@@ -3,7 +3,17 @@
   "installCommand": "cd .. && bun install --frozen-lockfile",
   "buildCommand": "bash scripts/vercel-build.sh",
   "outputDirectory": ".next",
+  "functions": {
+    "src/app/api/household/**/*": {
+      "supportsCancellation": true
+    }
+  },
   "redirects": [
+    {
+      "source": "/us/poverty",
+      "destination": "/poverty",
+      "permanent": false
+    },
     {
       "source": "/uk/cec",
       "destination": "/uk",
@@ -172,6 +182,26 @@
     {
       "source": "/scorecard/:path*",
       "destination": "https://policyengine-scorecard.vercel.app/scorecard/:path*"
+    },
+    {
+      "source": "/poverty",
+      "destination": "https://policyengine-poverty.vercel.app/poverty"
+    },
+    {
+      "source": "/poverty/",
+      "destination": "https://policyengine-poverty.vercel.app/poverty/"
+    },
+    {
+      "source": "/poverty/:path*",
+      "destination": "https://policyengine-poverty.vercel.app/poverty/:path*"
+    },
+    {
+      "source": "/scf-tables",
+      "destination": "https://policyengine-scf-tables.vercel.app/scf-tables"
+    },
+    {
+      "source": "/scf-tables/",
+      "destination": "https://policyengine-scf-tables.vercel.app/scf-tables"
     }
   ]
 }

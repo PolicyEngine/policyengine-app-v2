@@ -23,7 +23,7 @@ export type PublicApiCountryId =
 /** Every country the v2 routes serve: the type requires each one, and no other. */
 const PUBLIC_API_COUNTRIES: Record<PublicApiCountryId, true> = { us: true, uk: true };
 
-function isPublicApiCountryId(countryId: string): countryId is PublicApiCountryId {
+export function isPublicApiCountryId(countryId: string): countryId is PublicApiCountryId {
   return Object.hasOwn(PUBLIC_API_COUNTRIES, countryId);
 }
 
@@ -42,13 +42,22 @@ export interface CreatePublicApiClientOptions {
   fetchImpl?: typeof fetch;
 }
 
+/**
+ * The route's address on this page's origin. openapi-fetch builds a Request
+ * before fetching, and Request needs an absolute URL wherever there is no
+ * document to resolve a path against, such as in tests.
+ */
+function sameOriginBaseUrl(): string {
+  return typeof location === 'undefined' ? BASE_URL : new URL(BASE_URL, location.href).href;
+}
+
 export function createPublicApiClient({
   credentials = { kind: 'none' },
   baseUrl,
   fetchImpl,
 }: CreatePublicApiClientOptions = {}): PublicApiClient {
   const client = createClient<paths>({
-    baseUrl: baseUrl ?? BASE_URL,
+    baseUrl: baseUrl ?? sameOriginBaseUrl(),
     // Resolved per request, so a stubbed global fetch is honoured.
     fetch: (request: Request) => (fetchImpl ?? globalThis.fetch)(request),
   });
@@ -72,8 +81,8 @@ interface ClientOutcome<Data> {
 /**
  * The body of a successful response, for routes that return a document
  * without the v2 envelope (such as the parameter search file). A failed
- * response throws V2ApiError with its status and the API's message, and a
- * request that never reached the API throws status 0.
+ * response throws V2ApiError with its status and the API's message and
+ * error code, and a request that never reached the API throws status 0.
  */
 export async function requireBody<Body>(call: Promise<ClientOutcome<Body>>): Promise<Body> {
   let outcome: ClientOutcome<Body>;
@@ -90,11 +99,16 @@ export async function requireBody<Body>(call: Promise<ClientOutcome<Body>>): Pro
   }
   const { data, error, response } = outcome;
   if (!response.ok || data === undefined) {
-    const apiMessage =
-      error && typeof error === 'object' && 'message' in error
-        ? String((error as { message: unknown }).message)
-        : null;
-    throw new V2ApiError(response.status, failureMessage(response.status, apiMessage));
+    const envelope: { message?: unknown; code?: unknown } =
+      error && typeof error === 'object' ? error : {};
+    throw new V2ApiError(
+      response.status,
+      failureMessage(
+        response.status,
+        envelope.message === undefined ? null : String(envelope.message)
+      ),
+      { code: typeof envelope.code === 'string' ? envelope.code : null }
+    );
   }
   return data;
 }

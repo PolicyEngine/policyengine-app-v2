@@ -64,6 +64,34 @@ describe('billReportProvisions', () => {
     ).toBe(0.0509);
   });
 
+  test('given a bill that is law already then it keeps the law the tracker compared it with on each date', () => {
+    const baselineIntervals = [
+      { startDate: '2025-01-01', endDate: '2025-12-31', value: 0.0519 },
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: 0.0509 },
+    ];
+    const provision = { ...dated(RATE, ['2026-01-01', '2026-12-31', 0.0499]), baselineIntervals };
+
+    expect(
+      billReportProvisions([provision], PARAMETERS, 2026, { priorLaw: true })[0].baselineIntervals
+    ).toEqual(baselineIntervals);
+    // A bill read against today's law has no tracker baseline to carry.
+    expect(
+      billReportProvisions([provision], PARAMETERS, 2026)[0].baselineIntervals
+    ).toBeUndefined();
+  });
+
+  test('given a bill not yet law whose parameter the metadata lacks then it keeps the tracker’s baseline by date', () => {
+    const baselineIntervals = [{ startDate: '2026-01-01', endDate: '2100-12-31', value: false }];
+
+    const [provision] = billReportProvisions(
+      [{ path: 'gov.contrib.states.sc.h4216.in_effect', value: true, baselineIntervals }],
+      PARAMETERS,
+      2026
+    );
+
+    expect(provision.baselineIntervals).toEqual(baselineIntervals);
+  });
+
   test('given a parameter missing from metadata then the tracker’s baseline stands in', () => {
     const [provision] = billReportProvisions(
       [
@@ -135,14 +163,10 @@ describe('billAlreadyCurrentLaw', () => {
 
 describe('changeNamesPath', () => {
   test('given a placeholder then it stands for one path segment', () => {
-    const parameter = 'gov.states.ga.tax.income.main.{filing_status}.brackets[5].rate';
+    const parameter = 'gov.states.ga.tax.income.main.{filing_status}[5].rate';
 
-    expect(changeNamesPath(parameter, 'gov.states.ga.tax.income.main.joint.brackets[5].rate')).toBe(
-      true
-    );
-    expect(changeNamesPath(parameter, 'gov.states.ga.tax.income.main.joint.brackets[4].rate')).toBe(
-      false
-    );
+    expect(changeNamesPath(parameter, 'gov.states.ga.tax.income.main.joint[5].rate')).toBe(true);
+    expect(changeNamesPath(parameter, 'gov.states.ga.tax.income.main.joint[4].rate')).toBe(false);
     expect(changeNamesPath(RATE, RATE)).toBe(true);
   });
 });
@@ -209,10 +233,10 @@ describe('billScoresOtherThanWriteUp', () => {
   });
 
   test('given a change that names its parameter then only that parameter is checked', () => {
-    const parameter = 'gov.states.ga.tax.income.main.{filing_status}.brackets[5].rate';
+    const parameter = 'gov.states.ga.tax.income.main.{filing_status}[5].rate';
     const swapped = [
-      { path: 'gov.states.ga.tax.income.main.single.brackets[5].rate', value: 0.0549 },
-      { path: 'gov.states.ga.tax.income.main.joint.brackets[5].rate', value: 0.0549 },
+      { path: 'gov.states.ga.tax.income.main.single[5].rate', value: 0.0549 },
+      { path: 'gov.states.ga.tax.income.main.joint[5].rate', value: 0.0549 },
       // Another provision that holds the written value does not count.
       { path: DEDUCTION, value: 5.19 },
     ];
@@ -221,11 +245,11 @@ describe('billScoresOtherThanWriteUp', () => {
   });
 
   test('given one filing status holds the written value then the bill agrees', () => {
-    const parameter = 'gov.states.ga.tax.income.main.{filing_status}.brackets[5].rate';
+    const parameter = 'gov.states.ga.tax.income.main.{filing_status}[5].rate';
     const provisions = [
-      { path: 'gov.states.ga.tax.income.main.single.brackets[5].rate', value: 0.0519 },
+      { path: 'gov.states.ga.tax.income.main.single[5].rate', value: 0.0519 },
       // The joint rate stays at the written law before the bill.
-      { path: 'gov.states.ga.tax.income.main.joint.brackets[5].rate', value: 0.0575 },
+      { path: 'gov.states.ga.tax.income.main.joint[5].rate', value: 0.0575 },
     ];
 
     expect(billScoresOtherThanWriteUp(provisions, [change('5.75%', '5.19%', parameter)])).toBe(

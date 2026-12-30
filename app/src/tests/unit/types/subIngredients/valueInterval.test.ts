@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { FOREVER } from '@/constants';
 import {
   MOCK_VALUE_INTERVAL,
   MOCK_VALUE_INTERVAL_2,
@@ -116,6 +117,38 @@ describe('ValueIntervalCollection', () => {
       expect(collection.getIntervals()[0]).toEqual(MOCK_VALUE_INTERVAL);
     });
 
+    test('given adjacent intervals holding equal lists then merges them', () => {
+      // Given: equal lists held as separate arrays
+      const collection = new ValueIntervalCollection([
+        { startDate: '2026-01-01', endDate: '2026-12-31', value: ['ssi', 'tanf'] },
+      ]);
+
+      // When
+      collection.addInterval({
+        startDate: '2027-01-01',
+        endDate: '2027-12-31',
+        value: ['ssi', 'tanf'],
+      });
+
+      // Then
+      expect(collection.getIntervals()).toEqual([
+        { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+      ]);
+    });
+
+    test('given adjacent intervals holding different lists then keeps both', () => {
+      // Given
+      const collection = new ValueIntervalCollection([
+        { startDate: '2026-01-01', endDate: '2026-12-31', value: ['ssi', 'tanf'] },
+      ]);
+
+      // When
+      collection.addInterval({ startDate: '2027-01-01', endDate: '2027-12-31', value: ['ssi'] });
+
+      // Then
+      expect(collection.getIntervals()).toHaveLength(2);
+    });
+
     test('given no input then creates empty collection', () => {
       // When
       const collection = new ValueIntervalCollection();
@@ -124,5 +157,52 @@ describe('ValueIntervalCollection', () => {
       expect(collection.getIntervals()).toEqual([]);
       expect(collection.getIntervals()).toHaveLength(0);
     });
+  });
+
+  test('builds 1,200 unsorted monthly intervals without rechecking earlier months', () => {
+    const monthDate = (month: number, day: number) =>
+      new Date(Date.UTC(1920, month, day)).toISOString().slice(0, 10);
+    const expected = Array.from({ length: 1200 }, (_, month) => ({
+      startDate: monthDate(month, 1),
+      endDate: month === 1199 ? FOREVER : monthDate(month + 1, 0),
+      value: month,
+    }));
+    const values = Object.fromEntries(
+      expected.map(({ startDate, value }) => [startDate, value]).reverse()
+    );
+    const collection = new ValueIntervalCollection();
+    const overlaps = vi.spyOn(collection, 'handleIntervalOverlap' as never);
+
+    collection.addValuesList(values);
+
+    expect(collection.getIntervals()).toEqual(expected);
+    expect(overlaps.mock.calls.length).toBeLessThanOrEqual(expected.length);
+  });
+
+  test('merges equal lists through leap day and keeps the final value open', () => {
+    const collection = new ValueIntervalCollection({
+      '2024-03-01': ['ssi'],
+      '2024-01-01': ['tanf'],
+      '2024-02-01': ['tanf'],
+    });
+    expect(collection.getIntervals()).toEqual([
+      { startDate: '2024-01-01', endDate: '2024-02-29', value: ['tanf'] },
+      { startDate: '2024-03-01', endDate: FOREVER, value: ['ssi'] },
+    ]);
+  });
+
+  test('inserts a history into an existing interval and retains its earlier portion', () => {
+    const collection = new ValueIntervalCollection({ '2024-01-01': 1 });
+    collection.addValuesList({ '2024-04-01': 3, '2024-03-01': 2 });
+    expect(collection.getIntervals()).toEqual([
+      { startDate: '2024-01-01', endDate: '2024-02-29', value: 1 },
+      { startDate: '2024-03-01', endDate: '2024-03-31', value: 2 },
+      { startDate: '2024-04-01', endDate: FOREVER, value: 3 },
+    ]);
+  });
+
+  test('validates date format and interval boundaries on a fresh history', () => {
+    expect(() => new ValueIntervalCollection({ '2024-1-01': 1 })).toThrow('Invalid date format');
+    expect(() => new ValueIntervalCollection({ [FOREVER]: 1 })).toThrow('Invalid interval');
   });
 });

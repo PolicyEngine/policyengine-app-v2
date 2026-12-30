@@ -1,4 +1,4 @@
-import type { ChoroplethDataPoint } from '@/components/visualization/USDistrictChoroplethMap';
+import type { ChoroplethDataPoint } from '@/components/visualization/choropleth/types';
 
 export const ALABAMA_FIRST: ChoroplethDataPoint = {
   geoId: 'AL-01',

@@ -46,7 +46,6 @@ const record = (overrides: Partial<FlagshipReportRecord>): FlagshipReportRecord 
   apiReportId: '55',
   title: 'Bigger CTC',
   sourceNote: 'Hand-built',
-  provisions: [],
   year: '2026',
   createdAt: '2026-10-01T00:00:00Z',
   reformId: 'rf-bigger-ctc',
@@ -63,12 +62,18 @@ const META = {
 function renderReports(
   reports: FlagshipReportRecord[],
   onRerun?: (report: FlagshipReportRecord) => void,
-  reformName?: (reformId: string) => string | undefined
+  reformName?: (reformId: string) => string | undefined,
+  countryId: 'us' | 'uk' = 'us'
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <ReformReports countryId="us" reports={reports} onRerun={onRerun} reformName={reformName} />
+      <ReformReports
+        countryId={countryId}
+        reports={reports}
+        onRerun={onRerun}
+        reformName={reformName}
+      />
     </QueryClientProvider>
   );
 }
@@ -149,6 +154,16 @@ describe('ReformReports', () => {
     expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
   });
 
+  test('given reports then the list is headed, and named, "Reports that include this reform" (audit 43, visual review)', () => {
+    // When
+    renderReports([record({ id: 'rec-1', apiReportId: '55' })]);
+
+    // Then
+    const list = screen.getByRole('region', { name: 'Reports that include this reform' });
+    expect(within(list).getByText('Reports that include this reform')).toBeInTheDocument();
+    expect(within(list).queryByText(/^Reports$/)).not.toBeInTheDocument();
+  });
+
   test('given the same reform run against current law and a saved reform then the two read apart', () => {
     // Given
     saveReportMeta('55', META);
@@ -165,7 +180,7 @@ describe('ReformReports', () => {
 
     // Then
     const [againstPlanB, againstCurrentLaw] = within(
-      screen.getByRole('region', { name: 'Reports' })
+      screen.getByRole('region', { name: 'Reports that include this reform' })
     )
       .getAllByRole('button', { name: /view results|open/i })
       .map((button) => button.closest('[data-report-row]')!);
@@ -179,6 +194,20 @@ describe('ReformReports', () => {
     expect(screen.getByText('2026 report')).toBeInTheDocument();
     expect(screen.queryByText(/Compared with/)).not.toBeInTheDocument();
   });
+
+  test.each([
+    ['us', 'Results from Oct 14, 2026'],
+    ['uk', 'Results from 14 Oct 2026'],
+  ] as const)(
+    'given a finished %s report then the day it finished is written as the country writes dates',
+    async (countryId, expected) => {
+      // When
+      renderReports([record({ apiReportId: '58' })], undefined, undefined, countryId);
+
+      // Then
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+    }
+  );
 
   test('given a finished report then its stored results open as of that run, or it runs again', async () => {
     // Given
@@ -234,6 +263,8 @@ describe('ReformReports comparisons without a link', () => {
   test('given metadata still loading then a current-law report shows no comparison', async () => {
     // Given: current law reads 0 until the model's metadata loads
     store.dispatch(clearMetadata());
+    // Only this test's reads count.
+    vi.mocked(fetchSimulationById).mockClear();
     renderReports([record({ id: 'rec-64', apiReportId: '64', baselineReformId: null })]);
 
     // When: its baseline simulation has been read

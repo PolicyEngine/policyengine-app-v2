@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type { UKLocalAreaBreakdownState } from '@/hooks/useUKLocalAreaBreakdown';
 import { NORMALIZED_BREAKDOWN } from '@/tests/fixtures/hooks/useUKLocalAreaBreakdownMocks';
 
-export const COMPUTE_BUTTON_LABEL = 'Compute local-area impacts';
+export const COMPUTE_BUTTON_LABEL = 'Calculate local-area impacts';
 export const COMPUTING_MESSAGE = 'Computing local-area impacts…';
 export const ERROR_MESSAGE = 'Local-area impacts could not be calculated.';
 
@@ -25,6 +25,9 @@ export const QUEUED_STATE = () =>
   breakdownState({ status: 'computing', progress: 12, queuePosition: 4 });
 export const LOADING_DATA_STATE = () =>
   breakdownState({ status: 'computing', progress: 30, stage: 'loading_data' });
+/** A breakdown computing before the server's time arrives: no progress yet. */
+export const WAITING_FOR_SERVER_TIME_STATE = () =>
+  breakdownState({ status: 'computing', progress: undefined, stage: 'loading_data' });
 export const ERROR_STATE = () => breakdownState({ status: 'error', error: 'The run failed' });
 export const COMPLETE_STATE = () =>
   breakdownState({ status: 'complete', breakdown: NORMALIZED_BREAKDOWN });

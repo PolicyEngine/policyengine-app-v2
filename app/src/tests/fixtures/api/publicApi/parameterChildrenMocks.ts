@@ -9,13 +9,14 @@ import {
 type Child = components['schemas']['MetadataParameterChild'];
 
 function node(path: string, label: string, childCount: number): Child {
-  return { path, label, type: 'node', child_count: childCount, parameter: null };
+  return { path, label, description: null, type: 'node', child_count: childCount, parameter: null };
 }
 
 function parameter(path: string, label: string): Child {
   return {
     path,
     label,
+    description: null,
     type: 'parameter',
     child_count: null,
     parameter: {
@@ -25,6 +26,7 @@ function parameter(path: string, label: string): Child {
       description: null,
       data_type: 'float',
       unit: 'currency-USD',
+      period: null,
       economy: true,
       household: true,
     },

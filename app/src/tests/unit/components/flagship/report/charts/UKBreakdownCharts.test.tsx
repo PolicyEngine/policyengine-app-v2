@@ -8,10 +8,12 @@ import BudgetaryImpactByProgramSubPage, {
 import DistributionalImpactIncomeAverageSubPage from '@/components/flagship/report/charts/DistributionalImpactIncomeAverageSubPage';
 import WinnersLosersIncomeDecileSubPage from '@/components/flagship/report/charts/WinnersLosersIncomeDecileSubPage';
 import {
+  COUNTED_EMPLOYER_NI_TOTAL,
   EMPLOYER_NI_TOTAL,
   REPORT_4332_OUTPUT,
   UC_FREEZE_TOTAL,
   withBudget,
+  withCountedEmployerNIBudget,
   withEmployerNIBudget,
   withFlaggedUCFreezeBudget,
   withUCFreezeBudget,
@@ -40,8 +42,8 @@ describe('getChangedPrograms', () => {
     const programs = getChangedPrograms(UK_OUTPUT, { income_tax: { label: 'Income Tax' } });
 
     expect(programs).toEqual([
-      { key: 'income_tax', label: 'Income Tax', value: 2e9 },
-      { key: 'universal_credit', label: 'universal_credit', value: -0.5e9 },
+      { key: 'income_tax', label: 'Income Tax', value: 2e9, outsideTotal: false },
+      { key: 'universal_credit', label: 'universal_credit', value: -0.5e9, outsideTotal: false },
     ]);
   });
 
@@ -73,8 +75,13 @@ describe('getChangedPrograms with is_tax flags', () => {
 
     // Then: both benefits fell, so both save money, and they add up to the total.
     expect(programs).toEqual([
-      { key: 'universal_credit', label: 'universal_credit', value: 933.5e6 },
-      { key: 'scottish_child_payment', label: 'scottish_child_payment', value: 25e6 },
+      { key: 'universal_credit', label: 'universal_credit', value: 933.5e6, outsideTotal: false },
+      {
+        key: 'scottish_child_payment',
+        label: 'scottish_child_payment',
+        value: 25e6,
+        outsideTotal: false,
+      },
     ]);
     expect(getOtherProgramsAmount(UC_FREEZE_TOTAL, programs)).toBe(0);
   });
@@ -88,7 +95,7 @@ describe('getChangedPrograms with is_tax flags', () => {
     } as typeof UK_OUTPUT;
 
     expect(getChangedPrograms(output, {})).toEqual([
-      { key: 'capital_gains_tax', label: 'capital_gains_tax', value: 40e6 },
+      { key: 'capital_gains_tax', label: 'capital_gains_tax', value: 40e6, outsideTotal: false },
     ]);
   });
 });
@@ -128,7 +135,9 @@ describe('getChangedPrograms with the tax credits row', () => {
     const programs = getChangedPrograms(output, {});
 
     // Then: the claimed amounts are the other programmes.
-    expect(programs).toEqual([{ key: 'tax_credits', label: 'tax_credits', value: 300e6 }]);
+    expect(programs).toEqual([
+      { key: 'tax_credits', label: 'tax_credits', value: 300e6, outsideTotal: true },
+    ]);
     expect(getOtherProgramsAmount(250e6, programs)).toBe(250e6);
   });
 });
@@ -193,6 +202,51 @@ describe('getOtherProgramsAmount', () => {
     // Then: the other rows add up to the total, so there is nothing else.
     expect(other).toBe(0);
   });
+
+  test('given employer NI the total counts then it counts towards the total', () => {
+    // Given: the threshold rise in a report whose total is the government's.
+    const programs = getChangedPrograms(withCountedEmployerNIBudget(REPORT_4332_OUTPUT), {});
+
+    // When
+    const other = getOtherProgramsAmount(COUNTED_EMPLOYER_NI_TOTAL, programs);
+
+    // Then: every row, employer NI included, adds up to the total.
+    expect(other).toBe(0);
+  });
+});
+
+describe('getChangedPrograms with the employer NI row', () => {
+  test('given a total that counts employer NI then the row is in the total', () => {
+    // When
+    const programs = getChangedPrograms(withCountedEmployerNIBudget(REPORT_4332_OUTPUT), {});
+
+    // Then
+    expect(programs.find((program) => program.key === 'ni_employer')).toMatchObject({
+      value: -15.5e9,
+      outsideTotal: false,
+    });
+  });
+
+  test('given a total that counts employer NI then the fall in benefit spending saves money', () => {
+    // Given: without employer NI, the bars would add up to the £10.2bn cost
+    // closer with Universal Credit signed the other way.
+    const output = withCountedEmployerNIBudget(REPORT_4332_OUTPUT);
+
+    // When
+    const programs = getChangedPrograms(output, {});
+
+    // Then
+    expect(programs.find((program) => program.key === 'universal_credit')?.value).toBe(0.4e9);
+  });
+
+  test('given a total of household taxes and benefits then the row is outside it', () => {
+    // When
+    const programs = getChangedPrograms(withEmployerNIBudget(REPORT_4332_OUTPUT), {});
+
+    // Then
+    expect(programs.find((program) => program.key === 'ni_employer')?.outsideTotal).toBe(true);
+    expect(programs.find((program) => program.key === 'universal_credit')?.value).toBe(0.4e9);
+  });
 });
 
 describe('BudgetaryImpactByProgramSubPage', () => {
@@ -238,6 +292,24 @@ describe('BudgetaryImpactByProgramSubPage', () => {
     // The axis label wraps over two lines.
     expect(container).toHaveTextContent(/Total.*Employer NI \(not\s*in total\)/);
     expect(screen.getByText('−£15.5bn')).toBeInTheDocument();
+  });
+
+  test('given a total that counts employer NI then employer NI is a bar before the total', () => {
+    // Given
+    const output = withCountedEmployerNIBudget(REPORT_4332_OUTPUT);
+
+    // When
+    const { container } = render(
+      <BudgetaryImpactByProgramSubPage output={output} fillHeight />,
+      'uk'
+    );
+
+    // Then: every bar adds up to the £10.2bn cost, and nothing stands outside the total.
+    expect(screen.queryByText('Other programmes')).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/not\s*in total/);
+    expect(screen.getByText('−£15.5bn')).toBeInTheDocument();
+    expect(screen.getByText('−£10.2bn')).toBeInTheDocument();
+    expect(container).toHaveTextContent(/ni_employer.*Total/);
   });
 
   test('given programmes that add up to the total then there is no other programmes bar', () => {

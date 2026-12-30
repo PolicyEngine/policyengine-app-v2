@@ -1,5 +1,6 @@
 import { fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import type { SPMMetadata } from '@/types/spm';
 
 const deduction = (segment: string, label: string, base: number) => ({
   [`gov.irs.deductions.standard.amount.${segment}`]: {
@@ -144,18 +145,24 @@ type MetadataRegion = { name: string; label: string; type: string };
  * listing every year from firstYear to lastYear, as the Public API's
  * metadata lists the years its model and data cover.
  */
-function seedMetadata({
+export function seedMetadata({
   countryId,
   parameters,
+  variables = {},
   regions,
   firstYear,
   lastYear,
+  spm,
 }: {
   countryId: string;
   parameters: Record<string, unknown>;
+  /** The model's variables, by name; none unless given. */
+  variables?: Record<string, unknown>;
   regions: MetadataRegion[];
   firstYear: number;
   lastYear: number;
+  /** The model's SPM thresholds; none unless given. */
+  spm?: SPMMetadata;
 }) {
   const meta = { arg: countryId, requestId: 'draft-editor-test', requestStatus: 'pending' };
   store.dispatch({ type: fetchMetadataThunk.pending.type, meta });
@@ -167,7 +174,7 @@ function seedMetadata({
       data: {
         result: {
           parameters,
-          variables: {},
+          variables,
           entities: {},
           variableModules: {},
           economy_options: {
@@ -182,6 +189,7 @@ function seedMetadata({
           basicInputs: [],
           modelled_policies: { core: {}, filtered: {} },
           version: 'test',
+          spm,
         },
       },
     },
@@ -191,17 +199,25 @@ function seedMetadata({
 export function seedDeductionMetadata({
   regions = [],
   lastYear = 2027,
+  variables,
+  spm,
 }: {
   regions?: MetadataRegion[];
   /** The model's last year (economy_options.time_period runs 2025 to it). */
   lastYear?: number;
+  /** The model's variables, by name; none unless given. */
+  variables?: Record<string, unknown>;
+  /** The model's SPM thresholds; none unless given. */
+  spm?: SPMMetadata;
 } = {}) {
   seedMetadata({
     countryId: 'us',
     parameters: DEDUCTION_PARAMETERS,
+    variables,
     regions,
     firstYear: 2025,
     lastYear,
+    spm,
   });
 }
 

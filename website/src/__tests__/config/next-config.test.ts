@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 
 import nextConfig from "../../../next.config";
+import { appZoneApiRewrites, appZoneRewrites } from "@/data/appZoneRoutes";
 import { ALLOWED_WIDTHS } from "../../components/ui/OptimisedImage";
+import { REDIRECTED_RESEARCH_SLUGS } from "../../../../app/src/data/posts/postSlugs";
 
 const tealSquareLogoPath = "/assets/logos/policyengine/teal-square.png";
 
@@ -76,6 +78,53 @@ describe("nextConfig rewrites", () => {
       ),
     ).toBeGreaterThan(expectedPolicyEngineIconRewrites.length - 1);
   });
+
+  // A published report's page is drawn by the app, but its browser is on
+  // policyengine.org. Each of these paths answers only GET there, which
+  // app/src/tests/unit/libs/publicApiRoute/allowList.test.ts checks.
+  test("passes a published report's reads to the app, and no other request", async () => {
+    const app = "https://app.policyengine.org";
+    const reads = [
+      "/api/policyengine/v2/:resource(policies|dynamics|households|reports|household-run-calculations)/:id",
+      "/api/policyengine/v2/model-catalog",
+      "/api/policyengine/v2/model-catalog/:part(parameters|variables|dynamic-parameters)",
+      // The picture on its card, on the research page, and on its page.
+      "/api/policyengine/v2/published-reports/:id/image",
+    ];
+
+    expect(appZoneApiRewrites).toEqual([
+      {
+        source: reads[0],
+        destination: `${app}/api/policyengine/v2/:resource/:id`,
+      },
+      { source: reads[1], destination: `${app}${reads[1]}` },
+      {
+        source: reads[2],
+        destination: `${app}/api/policyengine/v2/model-catalog/:part`,
+      },
+      { source: reads[3], destination: `${app}${reads[3]}` },
+    ]);
+    const beforeFiles = await getBeforeFileRewrites();
+    expect(
+      beforeFiles
+        .map((rewrite) => rewrite.source)
+        .filter((source) => source.startsWith("/api/")),
+    ).toEqual(reads);
+    // The sitemap lists the sources of appZoneRewrites as pages.
+    expect(
+      appZoneRewrites.filter((rewrite) => rewrite.source.startsWith("/api/")),
+    ).toEqual([]);
+  });
+
+  test("passes the app's script and style files to the app", async () => {
+    const beforeFiles = await getBeforeFileRewrites();
+
+    expect(beforeFiles).toContainEqual({
+      source: "/_zones/policyengine-app/:path*",
+      destination:
+        "https://app.policyengine.org/_zones/policyengine-app/:path*",
+    });
+  });
 });
 
 describe("nextConfig images", () => {
@@ -106,6 +155,16 @@ describe("nextConfig images", () => {
 });
 
 describe("nextConfig redirects", () => {
+  test("redirects the bare /donate path to the US donate page", async () => {
+    const redirects = await getRedirects();
+
+    expect(redirects).toContainEqual({
+      source: "/donate",
+      destination: "/us/donate",
+      permanent: false,
+    });
+  });
+
   test("redirects the bare /policybench vanity path to policybench.org", async () => {
     const redirects = await getRedirects();
 
@@ -146,6 +205,15 @@ describe("nextConfig redirects", () => {
     expect(sources).toContain("/:countryId/model");
   });
 
+  test("sends the Scottish Budget 2027-28 research card's address to the dashboard's zone", async () => {
+    const redirects = await getRedirects();
+    expect(redirects).toContainEqual({
+      source: "/uk/scottish-budget-2027-28",
+      destination: "/uk/budgets/scottish-2027-28",
+      permanent: false,
+    });
+  });
+
   test("sends /uk/budgets/autumn-2026 to the Autumn Budget 2026 dashboard, which is proxied", async () => {
     const redirects = await getRedirects();
     expect(redirects).toContainEqual({
@@ -170,6 +238,39 @@ describe("nextConfig redirects", () => {
     ].map((rewrite) => rewrite.source);
     expect(sources).toContain("/uk/autumn-budget-2026");
     expect(sources).toContain("/uk/autumn-budget-2026/:path*");
+  });
+
+  test("proxies /uk/milburn-review to the Milburn review dashboard, under the same path", async () => {
+    const rewrites = await nextConfig.rewrites!();
+    if (Array.isArray(rewrites)) {
+      throw new Error("Expected rewrites to be grouped by phase.");
+    }
+    const zone = (rewrites.beforeFiles ?? []).filter((rewrite) =>
+      rewrite.source.startsWith("/uk/milburn-review"),
+    );
+    expect(zone.map((rewrite) => rewrite.source)).toEqual([
+      "/uk/milburn-review",
+      "/uk/milburn-review/:path*",
+    ]);
+    for (const rewrite of zone) {
+      expect(new URL(rewrite.destination).pathname).toMatch(
+        /^\/uk\/milburn-review(\/:path\*)?$/,
+      );
+    }
+  });
+
+  test("proxies /uk/budgets/scottish-2027-28 to the Scottish Budget 2027-28 dashboard, under the same path", async () => {
+    // The dashboard serves its pages and assets under its base path, so the
+    // public path and the proxied path must match.
+    const source = "/uk/budgets/scottish-2027-28";
+    const destination = `https://uk-scottish-budget-2027-28.vercel.app${source}`;
+    const zone = (await getBeforeFileRewrites()).filter((rewrite) =>
+      rewrite.source.startsWith(source),
+    );
+    expect(zone).toEqual([
+      { source, destination },
+      { source: `${source}/:path*`, destination: `${destination}/:path*` },
+    ]);
   });
 });
 
@@ -240,7 +341,7 @@ describe("OBBBA household explorer routes", () => {
   test.each([
     "/us/research/obbba-household-explorer",
     "/us/research/obbba-household-by-household",
-  ])("308s the mis-prefixed link %s to the tool", async (source) => {
+  ])("308s the mis-prefixed link %s to the explorer", async (source) => {
     const redirects = await getRedirects();
 
     expect(redirects).toContainEqual({
@@ -289,5 +390,32 @@ describe("OBBBA household explorer routes", () => {
     for (const redirect of obbbaRedirects) {
       expect(proxied).toContain(redirect.destination);
     }
+  });
+});
+
+describe("research addresses that the settings redirect", () => {
+  test("lists each one where app v3's authors can't publish a report", async () => {
+    const redirects = await getRedirects();
+
+    const redirectedNames = redirects.flatMap(({ source }) => {
+      const match = /^\/[a-z]+\/research\/([a-z0-9-]+)$/.exec(source);
+      return match ? [match[1]] : [];
+    });
+
+    expect([...new Set(redirectedNames)].sort()).toEqual(
+      [...REDIRECTED_RESEARCH_SLUGS].sort(),
+    );
+  });
+
+  // lib/publishedReports.ts leaves out only a US report at one of these names.
+  test("redirects each one only under /us/", async () => {
+    const redirects = await getRedirects();
+
+    const redirectedCountries = redirects.flatMap(({ source }) => {
+      const match = /^\/([a-z]+)\/research\/[a-z0-9-]+$/.exec(source);
+      return match ? [match[1]] : [];
+    });
+
+    expect([...new Set(redirectedCountries)]).toEqual(["us"]);
   });
 });

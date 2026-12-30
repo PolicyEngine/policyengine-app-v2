@@ -1,7 +1,7 @@
 # Research Content Structure Guide
 
 ## Purpose
-This skill orientates contributors to how PolicyEngine structures articles and interactive applications for the Research page.
+This skill orientates contributors to how PolicyEngine structures articles and interactive applications for the Research page. Tools (apps that work for any household under current law) list under Tools instead; see "Tools stay off the Research page" below.
 
 ## Overview
 
@@ -50,6 +50,9 @@ Interactive applications and calculators that can be embedded on the site. Each 
 - `tags` - Array of tags (location and topic)
 - `countryId` - Country code (`us`, `uk`, etc.) - used for routing
 
+**Optional field (for tools):**
+- `toolsMenu` - `{ "label": "..." }` marks the entry as a tool and lists it in the header Tools menus and the homepage Tools grid under that label. Never combine it with `displayWithResearch`.
+
 **Optional fields (for Research page display):**
 - `displayWithResearch` - Boolean flag to show on Research page alongside articles
 - `image` - Image filename from `/public/images/posts/` (required if `displayWithResearch` is true)
@@ -58,16 +61,17 @@ Interactive applications and calculators that can be embedded on the site. Each 
 
 **Important:** If `displayWithResearch: true` is set but required fields (`image`, `date`, `authors`) are missing, a console error will be logged.
 
-**Example (basic standalone app):**
+**Example (tool, listed under Tools):**
 ```json
 {
-  "type": "streamlit",
+  "type": "iframe",
   "slug": "aca-calc",
-  "title": "ACA-Calc",
-  "description": "Calculate your household's premium tax credits under the Affordable Care Act",
-  "source": "https://policyengine-aca-calc.streamlit.app",
-  "tags": ["us", "featured", "healthcare", "policy"],
-  "countryId": "us"
+  "title": "ACA calculator",
+  "description": "See what a household would pay for its benchmark marketplace plan in 2026 and 2027 under current law, and in 2027 under H.R. 1834, which would revive the enhanced premium tax credits.",
+  "source": "https://aca-calc.vercel.app/?embedded=true",
+  "tags": ["us", "healthcare", "policy", "interactives"],
+  "countryId": "us",
+  "toolsMenu": { "label": "ACA calculator" }
 }
 ```
 
@@ -128,14 +132,18 @@ Both articles and interactive apps can appear on the Research page (`/us/researc
 
 **Articles:** Automatically appear (from `posts.json`)
 
-**Interactive Apps:** Only appear when explicitly configured:
+**Interactive apps**
+
+To list an app in Research, use an entry without `toolsMenu` and set these fields.
+
 1. Set `displayWithResearch: true`
 2. Add `image` field (filename from `/public/images/posts/`)
 3. Add `date` field (YYYY-MM-DD)
 4. Add `authors` array (author IDs from `authors.json`)
-5. Any app `type` can be displayed on the Research page as long as it has these fields
 
-**Note:** The app type (streamlit, iframe, etc.) determines how it's embedded, but any type can be displayed on the Research page if it has the required metadata fields.
+**Tools stay off the Research page.** A tool works for any household under current law, and the Research page holds work on one policy, bill, event or finding. An entry with `toolsMenu` lists under Tools (the header menus and the homepage Tools grid), so leave `displayWithResearch` off it. `posts-and-apps-data.test.ts` fails if a tool sets both.
+
+The Research listing accepts any app type that meets these requirements. The `type` field determines how the app is embedded.
 
 ## Quick Reference
 
@@ -159,6 +167,9 @@ Both articles and interactive apps can appear on the Research page (`/us/researc
 3. App is accessible at `/{countryId}/{slug}`
 
 ### Adding an interactive to Research page
+
+Use this workflow for entries without `toolsMenu`.
+
 1. Host the app externally
 2. Add image to `/public/images/posts/{image-name}.jpg`
 3. Add entry to `apps.json` with appropriate `type` (usually `iframe`)
@@ -172,6 +183,6 @@ Both articles and interactive apps can appear on the Research page (`/us/researc
 - **Images**: Use descriptive names, store in `/public/images/posts/`
 - **Tags**: Include both location (`us`, `uk`) and topic tags (`policy`, `featured`, `interactives`)
 - **Type selection**: Use `iframe` for most embeds, `streamlit` for Streamlit apps, `obbba-iframe` for OBBBA visualizations
-- **Research page apps**: Any app type can appear on the Research page - just set `displayWithResearch: true` and include the required metadata
+- Follow the [Research Page Display](#research-page-display) requirements when listing an app with research
 - **Country routing**: Always set correct `countryId` - users accessing wrong country are auto-redirected
 - **Validation**: If you set `displayWithResearch: true`, make sure to include `image`, `date`, and `authors` to avoid console errors

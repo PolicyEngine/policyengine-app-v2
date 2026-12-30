@@ -1,35 +1,80 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
-  buildHouseholdPayload,
   compareHouseholds,
-  defaultHouseholdInput,
-  describeHouseholdInput,
-  isValidHouseholdInput,
   plainHouseholdError,
   readHouseholdTotal,
-  runFlagshipHousehold,
   runFlagshipHouseholdPayload,
-  stateFromRegion,
+  type FlagshipHouseholdImpact,
 } from '@/libs/flagship/householdRun';
 import { Household } from '@/models/Household';
 import {
   BASELINE_POLICY_ID,
   BASELINE_RESULT,
+  BASELINE_RUN_BUNDLE,
+  calculationResponse,
+  CALIFORNIA_PARENT_HIGHER_TAX_CREDIT_AND_BENEFIT_RESULT,
+  CALIFORNIA_PARENT_LOWER_TAX_AND_BENEFIT_RESULT,
+  CALIFORNIA_PARENT_MORE_BENEFITS_RESULT,
+  CALIFORNIA_PARENT_MORE_OF_ANOTHER_BENEFIT_RESULT,
+  CALIFORNIA_PARENT_RESULT,
+  CALIFORNIA_PARENT_WITH_PREMIUM_TAX_CREDIT_RESULT,
+  CALIFORNIA_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
+  COUNTED_MEDICAID_LOST_RESULT,
+  COUNTED_MEDICAID_RESULT,
+  COUNTED_PREMIUM_TAX_CREDIT_RESULT,
+  COUNTED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
+  COUNTRY_WITHOUT_HOUSEHOLD_RESULT_ROWS,
   CREATED_HOUSEHOLD_ID,
+  EXTENDED_PREMIUM_TAX_CREDIT_WITHOUT_FEDERAL_TAX_RESULT,
+  GLASGOW_PENSIONER_RESULT,
+  GLASGOW_PENSIONER_WITH_LAND_VALUE_TAX_FOR_COUNCIL_TAX_RESULT,
+  GLASGOW_PENSIONER_WITH_LOWER_BENEFITS_RESULT,
+  GLASGOW_PENSIONER_WITHOUT_COUNCIL_TAX_WITH_BASIC_INCOME_RESULT,
+  HIGH_VALUE_HOME_OWNER_RESULT,
+  HIGH_VALUE_HOME_OWNER_WITHOUT_COUNCIL_TAX_RESULT,
+  HIGHER_EARNING_PARENT_RESULT,
+  HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
+  HIGHER_STATE_TAX_AND_CREDIT_RESULT,
+  HIGHER_TAX_USED_UP_RESULT,
   HOUSEHOLD_YEAR,
   householdResult,
   LOW_EARNER_BASELINE_RESULT,
   LOW_EARNER_REFORM_RESULT,
-  MARRIED_TWO_CHILDREN,
+  MEDICAID_LOST_RESULT,
+  MEDICAID_RESULT,
+  MERTON_PARENT_RESULT,
+  MERTON_PARENT_WITHOUT_COUNCIL_TAX_RESULT,
+  NATIONAL_SPM_CONFIG,
+  OHIO_ADULT_HIGHER_TAX_RESULT,
+  OHIO_ADULT_RESULT,
+  OHIO_ADULT_WITH_A_BENEFIT_RESULT,
+  PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+  PREMIUM_TAX_CREDIT_IN_BENEFITS_WITHOUT_FEDERAL_TAX_RESULT,
+  PREMIUM_TAX_CREDIT_RESULT,
   REFORM_POLICY_ID,
   REFORM_RESULT,
   REFORM_RESULT_LOSS,
   REFORM_RESULT_WITH_REMAINDER,
+  REFORM_RUN_BUNDLE,
+  SMALLER_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+  SMALLER_PREMIUM_TAX_CREDIT_RESULT,
+  STATE_CREDITS_RESULT,
+  TAX_USED_UP_RESULT,
+  TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+  TOO_HIGH_INCOME_FOR_PREMIUM_TAX_CREDIT_RESULT,
   UK_BASELINE_RESULT,
   UK_FAMILY_BASELINE_RESULT,
   UK_FAMILY_REFORM_RESULT,
+  UK_PARENT_HIGHER_TAX_RESULT,
+  UK_PARENT_RESULT,
   UK_REFORM_RESULT,
+  UNTAXED_MARKETPLACE_RESULT,
+  UNTAXED_MARKETPLACE_WITHOUT_FEDERAL_TAX_RESULT,
+  UNUSED_PREMIUM_TAX_CREDIT_RESULT,
+  UNUSED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
+  US_COUPLE_WITH_CHILDREN_PAYLOAD,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 
 const mockCreateHousehold = vi.fn();
 const mockFetchHouseholdCalculation = vi.fn();
@@ -37,88 +82,15 @@ const mockFetchHouseholdCalculation = vi.fn();
 vi.mock('@/api/household', () => ({
   createHousehold: (...args: unknown[]) => mockCreateHousehold(...args),
 }));
+/** How each policy's calculation was made, as its response says it: nothing unless a test sets it. */
+const mockCalculationProvenance = vi.fn();
 vi.mock('@/api/householdCalculation', () => ({
-  fetchHouseholdCalculation: (...args: unknown[]) => mockFetchHouseholdCalculation(...args),
+  fetchHouseholdCalculationWithBundle: async (...args: unknown[]) =>
+    calculationResponse(
+      await mockFetchHouseholdCalculation(...args),
+      mockCalculationProvenance(...args)
+    ),
 }));
-
-describe('defaultHouseholdInput', () => {
-  test('given a nationwide report then the household is single, childless, in California', () => {
-    expect(defaultHouseholdInput()).toEqual({
-      state: 'CA',
-      married: false,
-      childAges: [],
-      earnings: 50000,
-      partnerEarnings: 0,
-    });
-  });
-
-  test("given a state or district report then the household starts in that report's state", () => {
-    expect(defaultHouseholdInput('state/ny').state).toBe('NY');
-    expect(defaultHouseholdInput('congressional_district/TX-07').state).toBe('TX');
-  });
-
-  test('given a region that is not a state then no state is read from it', () => {
-    expect(stateFromRegion('us')).toBeUndefined();
-    expect(stateFromRegion('state/zz')).toBeUndefined();
-  });
-});
-
-describe('isValidHouseholdInput', () => {
-  test('given the default household then it can run', () => {
-    expect(isValidHouseholdInput(defaultHouseholdInput())).toBe(true);
-  });
-
-  test('given negative or missing earnings or an adult child then it cannot run', () => {
-    const base = defaultHouseholdInput();
-    expect(isValidHouseholdInput({ ...base, earnings: -1 })).toBe(false);
-    expect(isValidHouseholdInput({ ...base, earnings: Number.NaN })).toBe(false);
-    expect(isValidHouseholdInput({ ...base, childAges: [18] })).toBe(false);
-    expect(isValidHouseholdInput({ ...base, childAges: [2.5] })).toBe(false);
-  });
-
-  test("given a single household then the partner's earnings are not read", () => {
-    expect(isValidHouseholdInput({ ...defaultHouseholdInput(), partnerEarnings: Number.NaN })).toBe(
-      true
-    );
-  });
-});
-
-describe('buildHouseholdPayload', () => {
-  test('given a married couple with two children then every person carries the year', () => {
-    const payload = buildHouseholdPayload(MARRIED_TWO_CHILDREN, HOUSEHOLD_YEAR);
-    const people = payload.data.people;
-
-    expect(payload.country_id).toBe('us');
-    // The API reads the year to calculate from "you"'s age.
-    expect(people.you.age).toEqual({ [HOUSEHOLD_YEAR]: 30 });
-    expect(people.you.employment_income).toEqual({ [HOUSEHOLD_YEAR]: 60000 });
-    expect(people['your partner'].employment_income).toEqual({ [HOUSEHOLD_YEAR]: 25000 });
-    expect(people['your first dependent'].age).toEqual({ [HOUSEHOLD_YEAR]: 4 });
-    expect(people['your second dependent'].age).toEqual({ [HOUSEHOLD_YEAR]: 12 });
-    expect(people['your second dependent'].is_tax_unit_dependent).toEqual({
-      [HOUSEHOLD_YEAR]: true,
-    });
-  });
-
-  test('given a state then the household lives there', () => {
-    const payload = buildHouseholdPayload(MARRIED_TWO_CHILDREN, HOUSEHOLD_YEAR);
-
-    expect(payload.data.households?.['your household'].state_name).toEqual({
-      [HOUSEHOLD_YEAR]: 'NY',
-    });
-    expect(payload.data.marital_units?.['your marital unit'].members).toEqual([
-      'you',
-      'your partner',
-    ]);
-  });
-
-  test('given a single adult then the household has one person', () => {
-    const payload = buildHouseholdPayload(defaultHouseholdInput(), HOUSEHOLD_YEAR);
-
-    expect(Object.keys(payload.data.people)).toEqual(['you']);
-    expect(payload.data.tax_units?.['your tax unit'].members).toEqual(['you']);
-  });
-});
 
 describe('readHouseholdTotal', () => {
   test('given a variable in the API result then its year value is read', () => {
@@ -136,29 +108,224 @@ describe('readHouseholdTotal', () => {
   });
 });
 
+/** A comparison's rows as its table shows them: name, amounts and effect, in whole units. */
+const rowsOf = ({ changes }: FlagshipHouseholdImpact) =>
+  changes.map(({ label, baseline, reform, effect }) => [
+    label,
+    baseline === null ? null : Math.round(baseline),
+    reform === null ? null : Math.round(reform),
+    Math.round(effect),
+  ]);
+
 describe('compareHouseholds', () => {
-  test('given a federal tax cut then net income and the tax line both show it', () => {
-    const impact = compareHouseholds(BASELINE_RESULT, REFORM_RESULT, HOUSEHOLD_YEAR);
+  // Anthony's visual review: the credit and the tax it lowers, both listed, read as two gains.
+  test('given a bigger Child Tax Credit then the credit is the one row, and the tax it lowers is not listed again', () => {
+    const impact = compareHouseholds(BASELINE_RESULT, REFORM_RESULT, HOUSEHOLD_YEAR, 'us');
 
     expect(impact.netIncome).toEqual({ baseline: 72000, reform: 73000, change: 1000 });
-    expect(impact.components).toEqual([
+    expect(impact.changes).toEqual([
       {
-        id: 'federal_income_tax',
-        label: 'Federal income tax',
-        variable: 'income_tax',
-        baseline: 3000,
-        reform: 2000,
-        change: -1000,
+        id: 'ctc_value',
+        label: 'Child Tax Credit',
+        variable: 'ctc_value',
+        baseline: 4400,
+        reform: 5400,
         effect: 1000,
       },
     ]);
   });
 
-  test('given a bigger Child Tax Credit then the credit is listed and unchanged ones are not', () => {
-    const impact = compareHouseholds(BASELINE_RESULT, REFORM_RESULT, HOUSEHOLD_YEAR);
+  test('given a tax, a credit in it and a benefit that all rise then each is a row, the tax without its credits', () => {
+    const impact = compareHouseholds(
+      CALIFORNIA_PARENT_RESULT,
+      CALIFORNIA_PARENT_HIGHER_TAX_CREDIT_AND_BENEFIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
 
-    expect(impact.programs.map((line) => [line.label, line.change])).toEqual([
-      ['Child Tax Credit', 1000],
+    // The Earned Income Tax Credit stays as it is, so it has no row; the tax still leaves it out.
+    expect(rowsOf(impact)).toEqual([
+      ['Federal income tax before credits', 1385, 1662, -277],
+      ['Child Tax Credit', 4400, 5062, 662],
+      ['SNAP', 1122, 2523, 1401],
+    ]);
+  });
+
+  test('given a tax that falls while its credits stay then the tax is still the amount before credits', () => {
+    const impact = compareHouseholds(
+      CALIFORNIA_PARENT_RESULT,
+      CALIFORNIA_PARENT_LOWER_TAX_AND_BENEFIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Federal income tax before credits', 1385, 1108, 277],
+      ['SNAP', 1122, 0, -1122],
+    ]);
+  });
+
+  test('given a household without credits then its tax has its own name, and the description of its variable', () => {
+    const impact = compareHouseholds(
+      OHIO_ADULT_RESULT,
+      OHIO_ADULT_HIGHER_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(impact.changes).toEqual([
+      {
+        id: 'federal_income_tax',
+        label: 'Federal income tax',
+        variable: 'income_tax',
+        baseline: 10970,
+        reform: 11978,
+        effect: -1008,
+      },
+    ]);
+  });
+
+  test('given a benefit without a row of its own then the rest of the benefits is a row', () => {
+    const withSnap = compareHouseholds(
+      CALIFORNIA_PARENT_RESULT,
+      CALIFORNIA_PARENT_MORE_OF_ANOTHER_BENEFIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+    const withoutBenefits = compareHouseholds(
+      OHIO_ADULT_RESULT,
+      OHIO_ADULT_WITH_A_BENEFIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(withSnap)).toEqual([['Other benefits', 2239, 2739, 500]]);
+    expect(rowsOf(withoutBenefits)).toEqual([['Benefits', 0, 500, 500]]);
+  });
+
+  test('given a benefit with a row and one without that both rise then the rest of the benefits comes last', () => {
+    const impact = compareHouseholds(
+      CALIFORNIA_PARENT_RESULT,
+      CALIFORNIA_PARENT_MORE_BENEFITS_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['SNAP', 1122, 1222, 100],
+      ['Other benefits', 2239, 2289, 50],
+    ]);
+  });
+
+  test('given a state tax and a state credit that both rise then the tax leaves out all three state credits', () => {
+    const impact = compareHouseholds(
+      STATE_CREDITS_RESULT,
+      HIGHER_STATE_TAX_AND_CREDIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['State income tax before credits', 2500, 2900, -400],
+      ['State child tax credit', 1000, 1200, 200],
+    ]);
+  });
+
+  // The model still calculates the credits of an abolished tax: added back, they read as a tax still owed.
+  test('given an abolished federal income tax then its credits go with it', () => {
+    const refunded = compareHouseholds(
+      CALIFORNIA_PARENT_WITH_PREMIUM_TAX_CREDIT_RESULT,
+      CALIFORNIA_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+    const owing = compareHouseholds(
+      HIGHER_EARNING_PARENT_RESULT,
+      HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(refunded)).toEqual([
+      ['Federal income tax before credits', 1385, 0, 1385],
+      ['Child Tax Credit', 4400, 0, -4400],
+      ['Earned Income Tax Credit', 4344, 0, -4344],
+      ['Premium Tax Credit', 6340, 0, -6340],
+    ]);
+    expect(rowsOf(owing)).toEqual([
+      ['Federal income tax before credits', 13988, 0, 13988],
+      ['Child Tax Credit', 4400, 0, -4400],
+    ]);
+  });
+
+  test('given an abolished federal income tax and a household without any then its Premium Tax Credit goes too', () => {
+    const impact = compareHouseholds(
+      UNTAXED_MARKETPLACE_RESULT,
+      UNTAXED_MARKETPLACE_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Premium Tax Credit', 32203, 0, -32203]]);
+  });
+
+  test('given an abolished federal income tax and a Premium Tax Credit extended to a household then it still gets none', () => {
+    const impact = compareHouseholds(
+      TOO_HIGH_INCOME_FOR_PREMIUM_TAX_CREDIT_RESULT,
+      EXTENDED_PREMIUM_TAX_CREDIT_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Federal income tax', 6500, 0, 6500]]);
+  });
+
+  test('given a smaller Premium Tax Credit that a household does not use then its amounts stay, with no effect', () => {
+    const impact = compareHouseholds(
+      UNUSED_PREMIUM_TAX_CREDIT_RESULT,
+      UNUSED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Premium Tax Credit', 5000, 2000, 0]]);
+  });
+
+  test('given an abolished federal income tax and a Premium Tax Credit among the benefits then the credit stays', () => {
+    const impact = compareHouseholds(
+      TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+      PREMIUM_TAX_CREDIT_IN_BENEFITS_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Federal income tax', 3000, 0, 3000]]);
+  });
+
+  test('given a credit that uses up the whole tax then no tax owed is not an abolished tax', () => {
+    const impact = compareHouseholds(
+      TAX_USED_UP_RESULT,
+      HIGHER_TAX_USED_UP_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Federal income tax before credits', 1385, 1662, -277],
+      ['Child Tax Credit', 1385, 1662, 277],
+    ]);
+  });
+
+  test('given results without the tax itself then its credit is a row, and no tax is made up from it', () => {
+    const [baseline, reform] = [BASELINE_RESULT, REFORM_RESULT].map((result) => {
+      const withoutTax = structuredClone(result);
+      delete (withoutTax as unknown as Record<string, Record<string, Record<string, unknown>>>)
+        .tax_units['your tax unit'].income_tax;
+      return withoutTax;
+    });
+
+    expect(rowsOf(compareHouseholds(baseline, reform, HOUSEHOLD_YEAR, 'us'))).toEqual([
+      ['Child Tax Credit', 4400, 5400, 1000],
     ]);
   });
 
@@ -166,69 +333,106 @@ describe('compareHouseholds', () => {
     const impact = compareHouseholds(
       LOW_EARNER_BASELINE_RESULT,
       LOW_EARNER_REFORM_RESULT,
-      HOUSEHOLD_YEAR
+      HOUSEHOLD_YEAR,
+      'us'
     );
 
     expect(impact.netIncome.change).toBe(0);
-    expect(impact.programs).toEqual([]);
+    expect(impact.changes).toEqual([]);
   });
 
-  test('given a Child Tax Credit then the line is the credit received, not the gross amount', () => {
+  test('given a Child Tax Credit then the row is the credit received, not the gross amount', () => {
     const impact = compareHouseholds(
       LOW_EARNER_BASELINE_RESULT,
       householdResult({
         netIncome: 22375,
-        incomeTax: 0,
+        incomeTax: -1500,
         stateIncomeTax: 0,
         ctcValue: 1500,
         grossCtc: 6000,
       }),
-      HOUSEHOLD_YEAR
+      HOUSEHOLD_YEAR,
+      'us'
     );
 
-    expect(impact.programs).toEqual([
-      {
-        id: 'ctc_value',
-        label: 'Child Tax Credit',
-        variable: 'ctc_value',
-        baseline: 1125,
-        reform: 1500,
-        change: 375,
-        effect: 375,
-      },
-    ]);
+    expect(rowsOf(impact)).toEqual([['Child Tax Credit', 1125, 1500, 375]]);
   });
 
-  test('given net income moving beyond the listed parts then the rest is "Other"', () => {
-    const impact = compareHouseholds(BASELINE_RESULT, REFORM_RESULT_WITH_REMAINDER, HOUSEHOLD_YEAR);
+  test('given Medicaid that net income leaves out then losing it is a row without an effect on net income', () => {
+    const impact = compareHouseholds(MEDICAID_RESULT, MEDICAID_LOST_RESULT, HOUSEHOLD_YEAR, 'us');
 
-    expect(impact.components.at(-1)).toEqual({
-      id: 'other',
-      label: 'Other',
-      baseline: null,
-      reform: null,
-      change: 40,
-      effect: 40,
-    });
+    expect(rowsOf(impact)).toEqual([['Medicaid', 6000, 0, 0]]);
+  });
+
+  test('given Medicaid that net income counts then losing it lowers net income by its worth', () => {
+    const impact = compareHouseholds(
+      COUNTED_MEDICAID_RESULT,
+      COUNTED_MEDICAID_LOST_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Medicaid', 6000, 0, -6000]]);
+  });
+
+  test('given a smaller Premium Tax Credit then its effect is the part that net income counts', () => {
+    const leftOut = compareHouseholds(
+      PREMIUM_TAX_CREDIT_RESULT,
+      SMALLER_PREMIUM_TAX_CREDIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+    const counted = compareHouseholds(
+      COUNTED_PREMIUM_TAX_CREDIT_RESULT,
+      COUNTED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(leftOut)).toEqual([['Premium Tax Credit', 5000, 2000, 0]]);
+    expect(rowsOf(counted)).toEqual([['Premium Tax Credit', 5000, 2000, -3000]]);
+  });
+
+  test('given a Premium Tax Credit that net income has among the benefits then a smaller one is one row', () => {
+    const impact = compareHouseholds(
+      PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+      SMALLER_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Premium Tax Credit', 5000, 2000, -3000]]);
+  });
+
+  test('given net income moving beyond the listed parts then the rest is "Other", last', () => {
+    const impact = compareHouseholds(
+      BASELINE_RESULT,
+      REFORM_RESULT_WITH_REMAINDER,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Child Tax Credit', 4400, 5400, 1000],
+      ['Other', null, null, 40],
+    ]);
   });
 
   test('given a tax rise and a benefit cut then both read as losses', () => {
-    const impact = compareHouseholds(BASELINE_RESULT, REFORM_RESULT_LOSS, HOUSEHOLD_YEAR);
+    const impact = compareHouseholds(BASELINE_RESULT, REFORM_RESULT_LOSS, HOUSEHOLD_YEAR, 'us');
 
     expect(impact.netIncome.change).toBe(-900);
-    expect(impact.components.map((line) => [line.id, line.effect])).toEqual([
-      ['state_income_tax', -600],
-      ['benefits', -300],
+    expect(rowsOf(impact)).toEqual([
+      ['State income tax', 2500, 3100, -600],
+      ['SNAP', 1200, 900, -300],
     ]);
-    expect(impact.programs.map((line) => [line.label, line.change])).toEqual([['SNAP', -300]]);
   });
 
   test('given the same result twice then nothing changes', () => {
-    const impact = compareHouseholds(BASELINE_RESULT, BASELINE_RESULT, HOUSEHOLD_YEAR);
+    const impact = compareHouseholds(BASELINE_RESULT, BASELINE_RESULT, HOUSEHOLD_YEAR, 'us');
 
     expect(impact.netIncome.change).toBe(0);
-    expect(impact.components).toEqual([]);
-    expect(impact.programs).toEqual([]);
+    expect(impact.changes).toEqual([]);
   });
 
   test('given a result without net income then the comparison fails, not reads as no change', () => {
@@ -236,33 +440,57 @@ describe('compareHouseholds', () => {
     delete (missing.households as Record<string, Record<string, unknown>>)['your household']
       .household_net_income;
 
-    expect(() => compareHouseholds(BASELINE_RESULT, missing, HOUSEHOLD_YEAR)).toThrow(
+    expect(() => compareHouseholds(BASELINE_RESULT, missing, HOUSEHOLD_YEAR, 'us')).toThrow(
       `The result has no net income for ${HOUSEHOLD_YEAR}.`
     );
-    expect(() => compareHouseholds(missing, BASELINE_RESULT, HOUSEHOLD_YEAR)).toThrow();
+    expect(() => compareHouseholds(missing, BASELINE_RESULT, HOUSEHOLD_YEAR, 'us')).toThrow();
+  });
+
+  test('given a country without household result rows then the comparison fails, not reads as the US', () => {
+    expect(() =>
+      compareHouseholds(
+        BASELINE_RESULT,
+        REFORM_RESULT,
+        HOUSEHOLD_YEAR,
+        COUNTRY_WITHOUT_HOUSEHOLD_RESULT_ROWS
+      )
+    ).toThrow(`Household results are not available for ${COUNTRY_WITHOUT_HOUSEHOLD_RESULT_ROWS}.`);
   });
 });
 
 describe('compareHouseholds for the UK', () => {
-  test('given an Income Tax cut then Income Tax is the one changed part', () => {
+  test('given an Income Tax cut then Income Tax is the one row', () => {
     const impact = compareHouseholds(UK_BASELINE_RESULT, UK_REFORM_RESULT, HOUSEHOLD_YEAR, 'uk');
 
     expect(impact.netIncome).toEqual({ baseline: 24939.55, reform: 25439.55, change: 500 });
-    expect(impact.components).toEqual([
+    expect(impact.changes).toEqual([
       {
         id: 'income_tax',
         label: 'Income Tax',
         variable: 'income_tax',
         baseline: 3486,
         reform: 2986,
-        change: -500,
         effect: 500,
       },
     ]);
-    expect(impact.programs).toEqual([]);
   });
 
-  test('given more Universal Credit and Council Tax Reduction then each benefit lists, and Benefits counts them once', () => {
+  test('given a tax and a benefit that both rise then the tax lowers net income and the benefit raises it', () => {
+    const impact = compareHouseholds(
+      UK_PARENT_RESULT,
+      UK_PARENT_HIGHER_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    expect(Math.round(impact.netIncome.change)).toBe(-103);
+    expect(rowsOf(impact)).toEqual([
+      ['Income Tax', 2286, 2515, -229],
+      ['Universal Credit', 13372, 13498, 126],
+    ]);
+  });
+
+  test('given more Universal Credit and Council Tax Reduction then each is one row, and no row totals them', () => {
     const impact = compareHouseholds(
       UK_FAMILY_BASELINE_RESULT,
       UK_FAMILY_REFORM_RESULT,
@@ -271,20 +499,81 @@ describe('compareHouseholds for the UK', () => {
     );
 
     expect(impact.netIncome.change).toBeCloseTo(900);
-    // The gross bill does not move, so no "Other" makes up a double count.
-    expect(impact.components.map((line) => [line.label, Math.round(line.effect)])).toEqual([
-      ['Benefits', 900],
-    ]);
-    expect(impact.programs.map((line) => [line.label, Math.round(line.change)])).toEqual([
-      ['Universal Credit', 600],
-      ['Council Tax Reduction', 300],
+    // The gross Council Tax bill does not move, so no "Other" makes up a double count.
+    expect(rowsOf(impact)).toEqual([
+      ['Universal Credit', 19911, 20511, 600],
+      ['Council Tax Reduction', 0, 300, 300],
     ]);
   });
 
-  test('given a UK result then no US line is read', () => {
-    const impact = compareHouseholds(UK_BASELINE_RESULT, UK_REFORM_RESULT, HOUSEHOLD_YEAR, 'uk');
+  test('given an abolished council tax then the tax and its reduction both go to zero', () => {
+    const impact = compareHouseholds(
+      MERTON_PARENT_RESULT,
+      MERTON_PARENT_WITHOUT_COUNCIL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
 
-    expect(impact.components.map((line) => line.id)).not.toContain('federal_income_tax');
+    expect(rowsOf(impact)).toEqual([
+      ['Council Tax', 1800, 0, 1800],
+      ['Council Tax Reduction', 53, 0, -53],
+    ]);
+  });
+
+  test('given an abolished council tax and a new basic income then only the basic income is in other benefits', () => {
+    const impact = compareHouseholds(
+      GLASGOW_PENSIONER_RESULT,
+      GLASGOW_PENSIONER_WITHOUT_COUNCIL_TAX_WITH_BASIC_INCOME_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Council Tax', 1500, 0, 1500],
+      ['Council Tax Reduction', 1500, 0, -1500],
+      ['Other benefits', 373, 893, 520],
+    ]);
+  });
+
+  test('given a land value tax in place of council tax then only the land value tax is in "Other"', () => {
+    const impact = compareHouseholds(
+      GLASGOW_PENSIONER_RESULT,
+      GLASGOW_PENSIONER_WITH_LAND_VALUE_TAX_FOR_COUNCIL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Council Tax', 1500, 0, 1500],
+      ['Council Tax Reduction', 1500, 0, -1500],
+      ['Other', null, null, -660],
+    ]);
+  });
+
+  test('given an abolished council tax and the surcharge that goes with it then only the surcharge is in "Other"', () => {
+    const impact = compareHouseholds(
+      HIGH_VALUE_HOME_OWNER_RESULT,
+      HIGH_VALUE_HOME_OWNER_WITHOUT_COUNCIL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Council Tax', 3800, 0, 3800],
+      ['Other', null, null, 3500],
+    ]);
+  });
+
+  test('given lower benefits while council tax stays then the reduction stays', () => {
+    const impact = compareHouseholds(
+      GLASGOW_PENSIONER_RESULT,
+      GLASGOW_PENSIONER_WITH_LOWER_BENEFITS_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    // The model takes the 5% off the total, not off each benefit, so no one benefit has it.
+    expect(rowsOf(impact)).toEqual([['Other benefits', 373, -339, -712]]);
   });
 
   test('given a benefit unit total then it is read from the benefit units', () => {
@@ -320,13 +609,21 @@ describe('runFlagshipHouseholdPayload for the UK', () => {
       ['uk', String(CREATED_HOUSEHOLD_ID), REFORM_POLICY_ID],
     ]);
     expect(run.netIncome.change).toBe(500);
-    expect(run.components.map((line) => line.label)).toEqual(['Income Tax']);
+    expect(run.changes.map((line) => line.label)).toEqual(['Income Tax']);
   });
 });
 
-describe('runFlagshipHousehold', () => {
+describe('runFlagshipHouseholdPayload', () => {
+  const runArgs = {
+    year: HOUSEHOLD_YEAR,
+    payload: US_COUPLE_WITH_CHILDREN_PAYLOAD,
+    baselinePolicyId: BASELINE_POLICY_ID,
+    reformPolicyId: REFORM_POLICY_ID,
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCalculationProvenance.mockReset();
     mockCreateHousehold.mockResolvedValue({ result: { household_id: CREATED_HOUSEHOLD_ID } });
     mockFetchHouseholdCalculation.mockImplementation(
       async (_country: string, _household: string, policyId: string) =>
@@ -335,16 +632,9 @@ describe('runFlagshipHousehold', () => {
   });
 
   test('given a household then it is created once and calculated under both policies', async () => {
-    const run = await runFlagshipHousehold({
-      year: HOUSEHOLD_YEAR,
-      input: MARRIED_TWO_CHILDREN,
-      baselinePolicyId: BASELINE_POLICY_ID,
-      reformPolicyId: REFORM_POLICY_ID,
-    });
+    const run = await runFlagshipHouseholdPayload(runArgs);
 
-    expect(mockCreateHousehold).toHaveBeenCalledWith(
-      buildHouseholdPayload(MARRIED_TWO_CHILDREN, HOUSEHOLD_YEAR)
-    );
+    expect(mockCreateHousehold).toHaveBeenCalledWith(US_COUPLE_WITH_CHILDREN_PAYLOAD);
     expect(mockFetchHouseholdCalculation.mock.calls).toEqual([
       ['us', String(CREATED_HOUSEHOLD_ID), BASELINE_POLICY_ID],
       ['us', String(CREATED_HOUSEHOLD_ID), REFORM_POLICY_ID],
@@ -357,10 +647,8 @@ describe('runFlagshipHousehold', () => {
   });
 
   test('given the same policy as baseline and reform then it is calculated once', async () => {
-    const run = await runFlagshipHousehold({
-      year: HOUSEHOLD_YEAR,
-      input: MARRIED_TWO_CHILDREN,
-      baselinePolicyId: BASELINE_POLICY_ID,
+    const run = await runFlagshipHouseholdPayload({
+      ...runArgs,
       reformPolicyId: BASELINE_POLICY_ID,
     });
 
@@ -368,33 +656,69 @@ describe('runFlagshipHousehold', () => {
     expect(run.netIncome.change).toBe(0);
   });
 
+  test('given each response names its .py bundle and SPM provenance then the run keeps them per policy', async () => {
+    mockCalculationProvenance.mockImplementation(
+      (_country: string, _household: string, policyId: string) => ({
+        policyengine_bundle:
+          policyId === BASELINE_POLICY_ID ? BASELINE_RUN_BUNDLE : REFORM_RUN_BUNDLE,
+        spm_config: NATIONAL_SPM_CONFIG,
+        spm_provenance: SPM_RECEIPT,
+      })
+    );
+
+    const run = await runFlagshipHouseholdPayload(runArgs);
+
+    expect(run.provenance).toEqual({
+      baseline: {
+        policyengineBundle: BASELINE_RUN_BUNDLE,
+        spmConfig: NATIONAL_SPM_CONFIG,
+        spmProvenance: SPM_RECEIPT,
+      },
+      reform: {
+        policyengineBundle: REFORM_RUN_BUNDLE,
+        spmConfig: NATIONAL_SPM_CONFIG,
+        spmProvenance: SPM_RECEIPT,
+      },
+    });
+  });
+
+  test('given one calculation for both policies then the reform reads its provenance', async () => {
+    mockCalculationProvenance.mockReturnValue({ policyengine_bundle: BASELINE_RUN_BUNDLE });
+
+    const run = await runFlagshipHouseholdPayload({
+      ...runArgs,
+      reformPolicyId: BASELINE_POLICY_ID,
+    });
+
+    expect(run.provenance.reform).toEqual(run.provenance.baseline);
+    expect(run.provenance.reform.policyengineBundle).toEqual(BASELINE_RUN_BUNDLE);
+  });
+
+  test('given responses without a bundle or SPM provenance then the run says none, not a guess', async () => {
+    const run = await runFlagshipHouseholdPayload(runArgs);
+
+    expect(run.provenance.baseline).toEqual({ policyengineBundle: null });
+    expect(run.provenance.reform).toEqual({ policyengineBundle: null });
+  });
+
   test('given a calculation failure then the run fails with it', async () => {
     mockFetchHouseholdCalculation.mockRejectedValue(new Error('Household calculation failed'));
 
-    await expect(
-      runFlagshipHousehold({
-        year: HOUSEHOLD_YEAR,
-        input: MARRIED_TWO_CHILDREN,
-        baselinePolicyId: BASELINE_POLICY_ID,
-        reformPolicyId: REFORM_POLICY_ID,
-      })
-    ).rejects.toThrow('Household calculation failed');
+    await expect(runFlagshipHouseholdPayload(runArgs)).rejects.toThrow(
+      'Household calculation failed'
+    );
   });
 
   test('given a timeout or a network failure then the run fails in plain words', async () => {
-    const args = {
-      year: HOUSEHOLD_YEAR,
-      input: MARRIED_TWO_CHILDREN,
-      baselinePolicyId: BASELINE_POLICY_ID,
-      reformPolicyId: REFORM_POLICY_ID,
-    };
     mockFetchHouseholdCalculation.mockRejectedValue(
       new Error('Household calculation timed out after 50 seconds (client-side timeout)')
     );
-    await expect(runFlagshipHousehold(args)).rejects.toThrow('The calculation took too long.');
+    await expect(runFlagshipHouseholdPayload(runArgs)).rejects.toThrow(
+      'The calculation took too long.'
+    );
 
     mockCreateHousehold.mockRejectedValue(new TypeError('Failed to fetch'));
-    await expect(runFlagshipHousehold(args)).rejects.toThrow(
+    await expect(runFlagshipHouseholdPayload(runArgs)).rejects.toThrow(
       'Could not reach PolicyEngine. Check your connection.'
     );
   });
@@ -411,22 +735,5 @@ describe('plainHouseholdError', () => {
     const error = new TypeError('Load failed');
 
     expect(plainHouseholdError(error).cause).toBe(error);
-  });
-});
-
-describe('describeHouseholdInput', () => {
-  test('given a household then it reads as one short line', () => {
-    expect(describeHouseholdInput(MARRIED_TWO_CHILDREN)).toBe(
-      'Married · 2 children · $60,000 and $25,000 earnings · New York'
-    );
-    expect(describeHouseholdInput(defaultHouseholdInput())).toBe(
-      'Single · no children · $50,000 earnings · California'
-    );
-  });
-
-  test('given the UK then amounts read in pounds', () => {
-    expect(describeHouseholdInput(MARRIED_TWO_CHILDREN, 'uk')).toContain(
-      '£60,000 and £25,000 earnings'
-    );
   });
 });

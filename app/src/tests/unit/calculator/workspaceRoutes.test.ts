@@ -6,7 +6,7 @@ import {
 } from '../../../../../calculator-app/src/app/[countryId]/(workspace)/workspaceRoutes';
 
 describe('workspace navigation boundary', () => {
-  test.each(['build', 'reforms'])(
+  test.each(['build', 'reforms', 'bills'])(
     'given the %s workspace screen then it can switch locally with query parameters',
     (screen) => {
       expect(isWorkspaceTransition('/us/build', `/us/${screen}?filter=yours`)).toBe(true);
@@ -23,6 +23,7 @@ describe('workspace navigation boundary', () => {
     ['/us/build', '/us/report/bill'],
     ['/us/build', '/us/report/bill/us-hr904/extra'],
     ['/us/build', '/us/reforms/123'],
+    ['/us/build', '/us/bills/ga'],
     ['/us/build', 'https://example.com/us/build'],
     ['/us/build', '//example.com/us/build'],
     ['/us/build', '/us/policies'],
@@ -35,6 +36,8 @@ describe('workspace navigation boundary', () => {
     ['/us/report/bill/us-hr904', '/us/reforms'],
     ['/us/report/bill/us-hr904', '/us/report/3741'],
     ['/us/report/3741', '/us/build'],
+    ['/us/bills?session=2027', '/us/report/bill/ga-hb111-2027'],
+    ['/us/report/bill/ga-hb111-2027', '/us/bills?session=archive&state=ga'],
   ])('given navigation from %s to %s then it switches locally', (from, to) => {
     expect(isWorkspaceTransition(from, to)).toBe(true);
   });
@@ -55,6 +58,32 @@ describe('workspace navigation boundary', () => {
   test('given a trailing slash and hash then identifies the matching screen', () => {
     expect(workspaceRoute('/uk/build/#parameters')).toEqual({ country: 'uk', screen: 'build' });
   });
+
+  test.each(['us', 'uk'])(
+    'given /%s/households then it is the saved households screen, reached from Build without a page load',
+    (country) => {
+      expect(workspaceRoute(`/${country}/households`)).toEqual({ country, screen: 'households' });
+      expect(isWorkspaceTransition(`/${country}/build`, `/${country}/households/`)).toBe(true);
+    }
+  );
+
+  test.each(['us', 'uk'])(
+    "given /%s/households/<id> then it is that saved household's own page, reached from the list without a page load",
+    (country) => {
+      const savedHouseholdId = '0b9f6f0e-7c1f-4a43-9bd6-0d4d8c6f1e2a';
+      expect(workspaceRoute(`/${country}/households/${savedHouseholdId}`)).toEqual({
+        country,
+        screen: 'household',
+        id: savedHouseholdId,
+      });
+      expect(
+        isWorkspaceTransition(
+          `/${country}/households`,
+          `/${country}/households/${savedHouseholdId}`
+        )
+      ).toBe(true);
+    }
+  );
 });
 
 describe('same-screen navigation', () => {

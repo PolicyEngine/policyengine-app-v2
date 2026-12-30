@@ -44,13 +44,17 @@ export interface RerunSettingsOptions {
 export async function rerunSettings(
   countryId: CountryId,
   report: FlagshipReportRecord,
-  { savedReform, currentLawPolicyId, requireRun = false }: RerunSettingsOptions = {}
+  options: RerunSettingsOptions = {}
 ): Promise<RerunSettings> {
+  const { savedReform, currentLawPolicyId, requireRun = false } = options;
   const meta = readReportMeta(reportLink(report));
   let year = report.year;
   let region: string | undefined;
   let baselinePolicyId: number | undefined;
   try {
+    if (!report.apiReportId) {
+      throw new Error('The report names no v1 report to read its population from');
+    }
     const apiReport = await fetchReportById(countryId, report.apiReportId);
     year = year || apiReport.year || undefined;
     const simulation = await fetchSimulationById(countryId, apiReport.simulation_1_id);

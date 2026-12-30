@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { isApiReportId } from '@/hooks/useFlagshipReport';
-import { provenanceFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { provisionPeriods } from '@/libs/flagship/runReport';
 import {
   EXEMPTION_METADATA,
@@ -125,32 +125,6 @@ describe('provisionsFromPolicy in the UK', () => {
 
     expect(provision.baselineValue).toBe(434.67);
     expect(provision.value).toBe(424.9);
-  });
-});
-
-describe('provenanceFromPolicy', () => {
-  test('given a policy then the report label leads and the policy label backs it', () => {
-    expect(provenanceFromPolicy(reformPolicy, metadataParameters, 'Shared CTC run')?.title).toBe(
-      'Shared CTC run'
-    );
-    expect(provenanceFromPolicy(reformPolicy, metadataParameters, null)?.title).toBe(
-      'CTC to $2,500'
-    );
-  });
-
-  test('given the report year then the provisions read that year', () => {
-    const meta = provenanceFromPolicy(
-      EXEMPTION_SCHEDULE_POLICY,
-      EXEMPTION_METADATA,
-      null,
-      REPORT_YEAR_2028
-    );
-
-    expect(meta?.provisions[0].value).toBe(8000);
-  });
-
-  test('given no policy yet then there is no provenance', () => {
-    expect(provenanceFromPolicy(undefined, metadataParameters, 'x')).toBeNull();
   });
 });
 

@@ -3,6 +3,7 @@ import { FOREVER } from '@/constants';
 import type { DraftProvision } from '@/libs/draftReform';
 import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { humanizeSegment } from './parameterGroups';
+import { growthPhrase } from './uprating';
 
 /** Breakdown members need their parent to make sense alone. */
 const MEMBER_SEGMENT = /^([A-Z][A-Z0-9 _]*|\d+)$/;
@@ -23,39 +24,21 @@ export function provisionName(provision: Pick<DraftProvision, 'breadcrumb' | 'pa
     : humanizeSegment(last);
 }
 
+/** The child tax credit's base amount: the whole schedule, or its first bracket's amount. */
+const CTC_BASE_AMOUNT = /^gov\.irs\.credits\.ctc\.amount\.base(\[0\]\.amount)?$/;
+
 /**
  * A report provision's name, as the report's table and adjust panel say
  * it. The child tax credit's base amount reads as what it is, the
- * maximum credit per child; everything else as `provisionName`.
+ * maximum credit per child; everything else, the schedule's other fields
+ * included, as `provisionName`.
  */
 export function reportProvisionName(
   provision: Pick<DraftProvision, 'breadcrumb' | 'path'>
 ): string {
-  return provision.path.startsWith('gov.irs.credits.ctc.amount.base')
+  return CTC_BASE_AMOUNT.test(provision.path)
     ? 'Maximum credit per child'
     : provisionName(provision);
-}
-
-/**
- * A change as a reader says it: "$1,700 → $2,500", or for a set of
- * variables, what the reform takes out and puts in.
- */
-export function describeChange(
-  baseline: unknown,
-  value: unknown,
-  formatScalar: (value: unknown) => string,
-  variableLabel: (name: string) => string = (name) => name
-): string {
-  if (Array.isArray(baseline) && Array.isArray(value)) {
-    const removed = baseline.filter((name) => !value.includes(name)).map(variableLabel);
-    const added = value.filter((name) => !baseline.includes(name)).map(variableLabel);
-    const parts = [
-      removed.length ? `removes ${removed.join(', ')}` : '',
-      added.length ? `adds ${added.join(', ')}` : '',
-    ].filter(Boolean);
-    return parts.length ? parts.join('; ') : 'no change';
-  }
-  return `${formatScalar(baseline)} → ${formatScalar(value)}`;
 }
 
 const isYearStart = (date: string) => date.endsWith('-01-01');
@@ -117,22 +100,57 @@ export function changeDateLabel(date: string, countryId: string = 'us'): string 
   return dayLabel(date, countryId);
 }
 
-const startLabel = (date: string, countryId: string) =>
-  isYearStart(date) ? date.slice(0, 4) : dayLabel(date, countryId);
+/** A change with no end: "2026 onward", or from another day, "Mar 1, 2026 onward". */
+export function onwardLabel(startDate: string, countryId: string = 'us'): string {
+  const start = isYearStart(startDate) ? startDate.slice(0, 4) : dayLabel(startDate, countryId);
+  return `${start} onward`;
+}
 
-/** When one change applies: "from 2027", "2027 only", "2027–2029", or its dates. */
+/** When one change applies: "2027 onward", "2027 only", "2027–2029", or its dates. */
 export function periodLabel(
   { startDate, endDate }: Pick<ValueInterval, 'startDate' | 'endDate'>,
   countryId: string = 'us'
 ) {
   if (endDate === FOREVER) {
-    return `from ${startLabel(startDate, countryId)}`;
+    return onwardLabel(startDate, countryId);
   }
   if (isYearStart(startDate) && isYearEnd(endDate)) {
     const [from, to] = [startDate.slice(0, 4), endDate.slice(0, 4)];
     return from === to ? `${from} only` : `${from}–${to}`;
   }
   return `${dayLabel(startDate, countryId)} – ${dayLabel(endDate, countryId)}`;
+}
+
+/** ", from 2028 on a 2026 base" — only when growth doesn't start the year after, from that year. */
+function timingNote(
+  { growthStart, growthBase }: Pick<DraftProvision, 'growthStart' | 'growthBase'>,
+  startYear: number
+): string {
+  if (!growthStart || (growthStart === startYear + 1 && growthBase === startYear)) {
+    return '';
+  }
+  return `, from ${growthStart} on a ${growthBase} base`;
+}
+
+/**
+ * When a value that rises with an index applies, short for its column
+ * ("2026 onward · CPI-U") and in full for hover. Null for any other value.
+ */
+export function indexedPeriod(
+  provision: Pick<DraftProvision, 'growth' | 'growthStart' | 'growthBase'>,
+  intervals: readonly ValueInterval[],
+  countryId: string = 'us'
+): { when: string; whenFull: string } | null {
+  const growth = growthPhrase(provision.growth, countryId);
+  if (!growth || intervals.length === 0) {
+    return null;
+  }
+  const { startDate } = intervals[0];
+  const start = onwardLabel(startDate, countryId);
+  return {
+    when: `${start} · ${growthPhrase(provision.growth, countryId, true)}`,
+    whenFull: `${start}, ${growth}${timingNote(provision, Number(startDate.slice(0, 4)))}`,
+  };
 }
 
 /**
@@ -155,15 +173,59 @@ export function summarizeIntervals(
   const [from, to] = [formatScalar(first.value), formatScalar(last.value)];
   return {
     value: from === to ? from : `${from} → ${to}`,
-    when: `${intervals.length} periods from ${startLabel(first.startDate, countryId)}`,
+    when: `${intervals.length} periods, ${onwardLabel(first.startDate, countryId)}`,
   };
 }
 
 /** What an unnamed reform, and its report, is called. */
 export const UNTITLED_REFORM = 'Untitled reform';
 
+/** What a report of current law alone is called. */
+export const CURRENT_LAW_REPORT_TITLE = 'Current law';
+
+/** What a household with no name is called: in Build's household section and in Your households. */
+export const UNTITLED_HOUSEHOLD = 'Untitled household';
+
+/** What an unnamed saved dynamic is called. */
+export const UNTITLED_DYNAMIC = 'Untitled dynamic';
+
+/** The longest saved-dynamic name `/v2/user-dynamics` keeps. */
+export const SAVED_DYNAMIC_NAME_MAX_LENGTH = 255;
+
+/** What a saved dynamic is called: its name, or "Untitled dynamic" without one. */
+export function savedDynamicName(savedDynamic: { label?: string | null }): string {
+  return savedDynamic.label?.trim() || UNTITLED_DYNAMIC;
+}
+
+/** What unnamed model assumptions are called in Build's assumptions panel. */
+export const UNTITLED_ASSUMPTIONS = 'Untitled assumptions';
+
 /** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
-export function isUntitledReform(name: string | null | undefined): boolean {
+function isUntitledReform(name: string | null | undefined): boolean {
   const trimmed = (name ?? '').trim();
   return trimmed === '' || trimmed === UNTITLED_REFORM || trimmed === 'Draft reform';
+}
+
+/** Whether a report's name is one the app gave it. Only one that ran no reform was called "Current law". */
+export function isUntitledReport(name: string | null | undefined, ranReform: boolean): boolean {
+  return isUntitledReform(name) || (!ranReform && name?.trim() === CURRENT_LAW_REPORT_TITLE);
+}
+
+/** What a report with no name of its own is called: by whether it runs a reform. */
+export function unnamedReportTitle(runsReform: boolean): string {
+  return runsReform ? UNTITLED_REFORM : CURRENT_LAW_REPORT_TITLE;
+}
+
+/**
+ * The app's name for a report after a change: "Untitled reform" once it runs
+ * a reform, "Current law" once it runs none. Null when the report keeps the
+ * name it has: a person gave it, or the report runs a reform as it did.
+ */
+export function appTitleAfterChange(
+  name: string,
+  { ranReform, runsReform }: { ranReform: boolean; runsReform: boolean }
+): string | null {
+  return isUntitledReport(name, ranReform) && !(ranReform && runsReform)
+    ? unnamedReportTitle(runsReform)
+    : null;
 }

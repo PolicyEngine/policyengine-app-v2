@@ -1,4 +1,5 @@
 import type { TrackedBill } from '@/api/billFeed';
+import { GA_HOUSEHOLD_EXAMPLES } from '@/tests/fixtures/components/flagship/report/householdExamplesMocks';
 import { TRACKER_HOME } from '@/tests/fixtures/libs/flagship/billTrackerMocks';
 
 const DECILE_SHARES = {
@@ -62,3 +63,42 @@ export const TRACKED_BILL: TrackedBill = {
 
 /** A tracker bill that the feed does not list, and its tracker page. */
 export const UNLISTED_BILL = { id: 'ks-hb2620', trackerUrl: `${TRACKER_HOME}/ks/ks-hb2620` };
+
+/** A 2027 bill with the intake fields the tracker's OpenStates import records. */
+export const INTAKE_TRACKED_BILL: TrackedBill = {
+  ...TRACKED_BILL,
+  sponsors: [
+    { name: 'Primary Name', primary: true, party: 'Republican', district: '7' },
+    { name: 'Cosponsor Name', primary: false, party: 'Democratic', district: '41' },
+  ],
+  introducedDate: '2027-01-12',
+  session: { name: '2027_28', year: 2027 },
+  billTextUrl: 'https://example.gov/hb12-sub.pdf',
+};
+
+/** The saved App v3 report an approved bill's review linked, as the tracker stores it. */
+export const APPROVED_REPORT_URL =
+  'https://policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b';
+
+/** Where the overview opens that report: the calculator, which serves saved reports. */
+export const APPROVED_REPORT_CALCULATOR_URL =
+  'https://app.policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b';
+
+/** A 2027 bill whose review approved a saved App v3 report. */
+export const APPROVED_TRACKED_BILL: TrackedBill = {
+  ...INTAKE_TRACKED_BILL,
+  appReportUrl: APPROVED_REPORT_URL,
+  approvedAt: '2027-01-20T15:00:00Z',
+};
+
+/** A 2027 Georgia bill whose review stored three example households. */
+export const HOUSEHOLD_EXAMPLES_TRACKED_BILL: TrackedBill = {
+  ...TRACKED_BILL,
+  id: 'ga-hb111-2027',
+  jurisdiction: 'Georgia',
+  state: 'GA',
+  title: 'GA HB 111: Georgia child tax credit',
+  provisions: [{ path: 'gov.states.ga.tax.income.credits.ctc.amount', value: 500 }],
+  trackerUrl: `${TRACKER_HOME}/ga/ga-hb111-2027`,
+  householdExamples: GA_HOUSEHOLD_EXAMPLES,
+};

@@ -12,12 +12,14 @@ const EXCLUDED_HOST_PREFIXES = ["legacy.", "app."] as const;
 // - /:countryId/household/*
 //
 // Any request matching those paths is redirected to the legacy app host by
-// this file. Reusing them for v2 would silently break those pages.
+// this file. Reusing them for the calculator would silently break those pages.
 //
-// Keep v2 routes on distinct namespaces instead, for example:
-// - /:countryId/policies
-// - /:countryId/households
-// - /:countryId/report-output/:reportId
+// Keep calculator routes on distinct namespaces instead, for example app v3's:
+// - /:countryId/build
+// - /:countryId/reforms
+// - /:countryId/report/:userReportId
+// App v2's addresses (/:countryId/policies, /:countryId/report-output/… and
+// others) redirect to those pages (calculator-app/next.config.ts).
 const LEGACY_V1_REPORT_PATH_PATTERN = new RegExp(
   `^/(?:${LEGACY_V1_REPORT_COUNTRY_IDS.join("|")})/(?:${LEGACY_V1_REPORT_SURFACES.join("|")})(?:/.*)?$`,
 );

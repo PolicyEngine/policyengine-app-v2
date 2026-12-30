@@ -1,5 +1,5 @@
 import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { CountryProvider } from '@/contexts/CountryContext';
 import {
   useFlagshipReportStore,
   useReformStore,
-  useReportRecord,
+  useReportRecordQuery,
   useSharedReport,
   useV3SavedWork,
 } from '@/hooks/useFlagshipStores';
@@ -18,6 +18,7 @@ import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { getBrowserUserId } from '@/libs/auth/browserUser';
 import type { CountryId } from '@/libs/countries';
 import { store } from '@/store';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import {
   ASSOCIATION_IDS,
   errorResponse,
@@ -37,6 +38,20 @@ import {
 } from '@/tests/fixtures/libs/auth/authMocks';
 import { REMOVED_COUNTRY_AS_COUNTRY_ID } from '@/tests/fixtures/libs/countriesMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
+/** A household the owner saved on the shared report's Household tab, and its household report. */
+const SHARED_HOUSEHOLD = {
+  LINK: '33333333-3333-4333-8333-333333333333',
+  REPORT: '55555555-5555-4555-8555-555555555555',
+  RUN: 'abababab-abab-4bab-8bab-abababababab',
+  HOUSEHOLD: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+} as const;
+
 const REFORM_POLICY_ID = 95762;
 const REFORM_ROW = policyItem({
   id: ASSOCIATION_IDS.REFORM,
@@ -50,7 +65,7 @@ const fetchMock = vi.fn();
 
 /** Answers the account's reform list and the reform's v1 policy. */
 function respond(url: string): Response {
-  if (new URL(url).pathname === `/us/policy/${REFORM_POLICY_ID}`) {
+  if (publicApiPathOf(url) === `/us/policy/${REFORM_POLICY_ID}`) {
     return okResponse({
       policy_json: { 'gov.irs.credits.ctc.amount.base[0]': { '2026-01-01.2100-12-31': 3600 } },
     });
@@ -70,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 function wrapperFor(auth: AuthContextValue, countryId: CountryId = 'us') {
@@ -182,9 +198,24 @@ describe('useReformStore', () => {
     expect(second[0].parameters).toEqual(first[0].parameters);
     expect(v1PolicyRequests()).toBe(1);
   });
+
+  test("given the browser counts itself offline then a saved reform's v1 policy is still asked for, not waited for", async () => {
+    // Given
+    const reformStore = renderHook(() => useReformStore(), {
+      wrapper: wrapperFor(signedInAuthValue()),
+    }).result.current;
+    onlineManager.setOnline(false);
+
+    // When
+    const listing = reformStore.findMine('us');
+
+    // Then
+    await waitFor(() => expect(v1PolicyRequests()).toBe(1));
+    expect((await listing)[0].parameters).toHaveLength(1);
+  });
 });
 
-describe('useReportRecord', () => {
+describe('useReportRecordQuery', () => {
   test('given a run kept in this browser then its record names the reform it was run from', async () => {
     // Given
     localStorage.clear();
@@ -193,13 +224,12 @@ describe('useReportRecord', () => {
       apiReportId: '615',
       title: 'CTC expansion',
       sourceNote: null,
-      provisions: [],
       year: '2026',
       reformId: 'rf-ran',
     });
 
     // When: sign-in off, so records are this browser's
-    const { result } = renderHook(() => useReportRecord('615'), {
+    const { result } = renderHook(() => useReportRecordQuery('615').data, {
       wrapper: wrapperFor(makeAuthValue({ status: 'disabled' })),
     });
 
@@ -209,22 +239,22 @@ describe('useReportRecord', () => {
   });
 });
 
-describe('useReportRecord by link', () => {
+describe('useReportRecordQuery by link', () => {
   test("given a signed-in session and its saved report's link then it reads the account's row", async () => {
     // Given
     fetchMock.mockImplementation(async (url: string) =>
-      new URL(url).pathname === `/v2/user-reports/${ASSOCIATION_IDS.REPORT}`
+      publicApiPathOf(url) === `/v2/user-reports/${ASSOCIATION_IDS.REPORT}`
         ? itemResponse(reportItem({ user_policy_id: ASSOCIATION_IDS.REFORM }))
         : errorResponse(404, 'not found')
     );
 
     // When
-    const { result } = renderHook(() => useReportRecord(ASSOCIATION_IDS.REPORT), {
+    const { result } = renderHook(() => useReportRecordQuery(ASSOCIATION_IDS.REPORT), {
       wrapper: wrapperFor(signedInAuthValue()),
     });
 
     // Then
-    await waitFor(() => expect(result.current?.reformId).toBe(ASSOCIATION_IDS.REFORM));
+    await waitFor(() => expect(result.current.data?.reformId).toBe(ASSOCIATION_IDS.REFORM));
   });
 
   test("given someone else's saved report then this session has no record of it", async () => {
@@ -232,13 +262,13 @@ describe('useReportRecord by link', () => {
     fetchMock.mockResolvedValue(errorResponse(404, 'not found'));
 
     // When
-    const { result } = renderHook(() => useReportRecord(ASSOCIATION_IDS.REPORT), {
+    const { result } = renderHook(() => useReportRecordQuery(ASSOCIATION_IDS.REPORT), {
       wrapper: wrapperFor(signedInAuthValue()),
     });
 
     // Then
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(result.current).toBeNull();
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toBeNull();
   });
 });
 
@@ -265,8 +295,46 @@ describe('useSharedReport', () => {
     });
     expect(result.current.data?.baselineReform).toEqual({ name: 'Plan B' });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(new URL(url).pathname).toBe(`/v2/shared-reports/${ASSOCIATION_IDS.REPORT}`);
+    expect(publicApiPathOf(url)).toBe(`/v2/shared-reports/${ASSOCIATION_IDS.REPORT}`);
     expect(init.headers).toEqual({ Accept: 'application/json' });
+  });
+
+  test("given a saved report with households on its Household tab then the shared read lists them, in the tab's terms", async () => {
+    // Given
+    fetchMock.mockImplementation(async () =>
+      itemResponse(
+        sharedReportItem({
+          households: [
+            {
+              id: SHARED_HOUSEHOLD.LINK,
+              name: 'Our family',
+              year: 2026,
+              report_id: SHARED_HOUSEHOLD.REPORT,
+              current_run_id: SHARED_HOUSEHOLD.RUN,
+              household_id: SHARED_HOUSEHOLD.HOUSEHOLD,
+            },
+          ],
+        })
+      )
+    );
+
+    // When
+    const { result } = renderHook(() => useSharedReport(ASSOCIATION_IDS.REPORT), {
+      wrapper: wrapperFor(signedInAuthValue()),
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.data).toBeTruthy());
+    expect(result.current.data?.households).toEqual([
+      {
+        id: SHARED_HOUSEHOLD.LINK,
+        name: 'Our family',
+        year: 2026,
+        householdId: SHARED_HOUSEHOLD.HOUSEHOLD,
+        reportId: SHARED_HOUSEHOLD.REPORT,
+        runId: SHARED_HOUSEHOLD.RUN,
+      },
+    ]);
   });
 
   test("given a v1 report's number then nothing is asked: only saved reports are shared", async () => {

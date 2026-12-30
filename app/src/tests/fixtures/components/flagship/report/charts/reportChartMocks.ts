@@ -361,9 +361,11 @@ export function withFlaggedUCFreezeBudget(
 }
 
 /**
- * An employer NI threshold rise from £5,000 to £9,100 (2027-28): employers
- * pay £15.5bn less employer NI, which the total leaves out, and pass it on
- * as pay, so income tax, NI and Universal Credit add up to the £5.3bn total.
+ * An employer NI threshold rise from £5,000 to £9,100 (2027-28), in a
+ * report run when the total counted only household taxes and benefits:
+ * employers pay £15.5bn less employer NI, which that total leaves out, and
+ * pass it on as pay, so income tax, NI and Universal Credit add up to the
+ * £5.3bn total.
  */
 export const EMPLOYER_NI_TOTAL = 5.3e9;
 export const EMPLOYER_NI_DETAILED_BUDGET = {
@@ -377,6 +379,24 @@ export const EMPLOYER_NI_DETAILED_BUDGET = {
 export function withEmployerNIBudget(output: SocietyWideReportOutput): SocietyWideReportOutput {
   return {
     ...withBudget(output, { federal: 4.9e9, state: 0, benefits: -0.4e9 }),
+    detailed_budget: EMPLOYER_NI_DETAILED_BUDGET,
+  } as unknown as SocietyWideReportOutput;
+}
+
+/**
+ * The same threshold rise in a report whose total is the government's:
+ * tax revenue falls by the £15.5bn of employer NI less the £4.9bn of income
+ * tax and NI on the extra pay, and Universal Credit spending by £0.4bn, so
+ * the total is a £10.2bn cost.
+ */
+export const COUNTED_EMPLOYER_NI_TOTAL = -10.2e9;
+
+/** A report's output with the threshold rise's budget, employer NI counted. */
+export function withCountedEmployerNIBudget(
+  output: SocietyWideReportOutput
+): SocietyWideReportOutput {
+  return {
+    ...withBudget(output, { federal: 4.9e9 - 15.5e9, state: 0, benefits: -0.4e9 }),
     detailed_budget: EMPLOYER_NI_DETAILED_BUDGET,
   } as unknown as SocietyWideReportOutput;
 }

@@ -11,6 +11,5 @@ Required document lookup:
 - Repository layout, assets, embedded sites, or general workflow: `docs/engineering/skills/repository-guidance.md`
 - Interface text, design tokens, colors, spacing, or typography: `docs/engineering/skills/design-tokens.md`
 - Charts: `docs/engineering/skills/chart-standards.md`
-- Policy, report, simulation, household, or geography list pages: `docs/engineering/skills/ingredient-patterns.md`
 - Component styling or file organization: `docs/engineering/skills/styling.md`
 - Tests, fixtures, or mocks: `docs/engineering/skills/testing.md`

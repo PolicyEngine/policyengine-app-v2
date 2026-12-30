@@ -61,13 +61,18 @@ export interface Reform {
    */
   parametersUnavailable?: boolean;
   /**
-   * The parameters the reform's v1 policy sets that the current model no
-   * longer has, as the API reports them. Set only when there are some: the
-   * reform must not be run.
+   * The parameters the reform's policy (API v1 or API v2) sets that the
+   * current model no longer has, as the API reports them. Set only when
+   * there are some: the reform must not be run.
    */
   missingParameters?: string[];
   baseline: ReformBaseline;
   provenance: ReformProvenance;
+  /**
+   * Set when its owner archived it: app v3 lists it nowhere, and Build
+   * neither changes it nor compares with it. Absent means not archived.
+   */
+  archived?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

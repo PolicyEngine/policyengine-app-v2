@@ -1,8 +1,25 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BudgetWindowResponse } from '@/api/budgetWindow';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
+import { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
+import { v2FinishedBudgetWindowReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  expectAppTable,
+  expectPostTable,
+  InArticle,
+} from '@/tests/fixtures/contexts/reportLookMocks';
+import {
+  chartSharedBy,
+  InPicture,
+  InSharedReport,
+} from '@/tests/fixtures/contexts/sharedChartMocks';
+import {
+  BUDGET_WINDOW_CHECK_FAILURE,
+  BUDGET_WINDOW_COMPUTING,
+  BUDGET_WINDOW_POLL_INTERVAL_MS,
+} from '@/tests/fixtures/hooks/useBudgetWindowMocks';
 
 const mockFetchBudgetWindow = vi.fn();
 
@@ -126,5 +143,144 @@ describe('BudgetWindowCard', () => {
     expect(await screen.findByText('The 2031 simulation failed.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(mockFetchBudgetWindow).toHaveBeenCalledTimes(2));
+  });
+
+  test('given a retry of a failed window fails then the latest failure shows', async () => {
+    // Given
+    mockFetchBudgetWindow
+      .mockResolvedValueOnce({
+        status: 'error',
+        result: null,
+        error: 'The 2031 simulation failed.',
+      })
+      .mockRejectedValue(new Error('Failed to fetch'));
+    const user = userEvent.setup();
+    renderCard();
+    await screen.findByText('The 2031 simulation failed.');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(await screen.findByText('Failed to fetch')).toBeInTheDocument();
+    expect(screen.queryByText('The 2031 simulation failed.')).not.toBeInTheDocument();
+  });
+
+  describe('while its checks keep failing', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test('given one more failed check after MAX_FAILED_POLLS then the error shows with a retry', async () => {
+      // Given
+      mockFetchBudgetWindow
+        .mockResolvedValueOnce(BUDGET_WINDOW_COMPUTING)
+        .mockRejectedValue(BUDGET_WINDOW_CHECK_FAILURE);
+      renderCard();
+      await waitFor(() => expect(mockFetchBudgetWindow).toHaveBeenCalledTimes(1));
+
+      // When
+      await act(() =>
+        vi.advanceTimersByTimeAsync(BUDGET_WINDOW_POLL_INTERVAL_MS * (MAX_FAILED_POLLS + 1))
+      );
+
+      // Then
+      expect(
+        await screen.findByText('The budget window could not be calculated')
+      ).toBeInTheDocument();
+      expect(screen.getByText(BUDGET_WINDOW_CHECK_FAILURE.message)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
+  });
+
+  describe('on a published report', () => {
+    test('given the finished window then it is a figure with the table of a research post', async () => {
+      mockFetchBudgetWindow.mockResolvedValue(COMPLETE);
+
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <InArticle caption="Source: PolicyEngine.">
+            <BudgetWindowCard
+              countryId="us"
+              reformPolicyId="123"
+              baselinePolicyId="2"
+              window={THREE_YEARS}
+            />
+          </InArticle>
+        </QueryClientProvider>
+      );
+
+      expectPostTable(await screen.findByRole('table'));
+      const figure = screen.getByRole('figure', { name: 'Budget window' });
+      expect(figure.querySelector('figcaption')).toHaveTextContent('Source: PolicyEngine.');
+    });
+
+    test("given the app's own page then the table keeps its look", async () => {
+      mockFetchBudgetWindow.mockResolvedValue(COMPLETE);
+
+      renderCard(THREE_YEARS);
+
+      expectAppTable(await screen.findByRole('table'));
+      expect(screen.queryByRole('figure')).not.toBeInTheDocument();
+    });
+
+    test("given the app's own page then its note scrolls with the table, as before", async () => {
+      mockFetchBudgetWindow.mockResolvedValue(COMPLETE);
+
+      renderCard(THREE_YEARS);
+
+      const table = await screen.findByRole('table');
+      const note = screen.getByText(/^Budgetary impact is the change in tax revenue/);
+      expect(note.parentElement).toBe(table.parentElement);
+      expect(table.parentElement).toHaveStyle({ overflowX: 'auto' });
+    });
+  });
+});
+
+describe('BudgetWindowCard shared from a report', () => {
+  const card = (
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <BudgetWindowCard
+        countryId="us"
+        reformPolicyId="123"
+        baselinePolicyId="2"
+        window={THREE_YEARS}
+      />
+    </QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    mockFetchBudgetWindow.mockReset().mockResolvedValue(COMPLETE);
+  });
+
+  test('given a finished window then "Share" beside its title posts it, with the year shown', async () => {
+    // When
+    render(
+      <InSharedReport report={v2FinishedBudgetWindowReport()} shownYear={2027}>
+        {card}
+      </InSharedReport>
+    );
+
+    // Then
+    await screen.findByRole('table');
+    const section = screen.getByRole('region', { name: 'Budget window' });
+    expect(await chartSharedBy(section)).toBe('budget_by_year.2027');
+  });
+
+  test("given a link's picture then it is the table alone, without its explanation", async () => {
+    // When
+    render(<InPicture>{card}</InPicture>);
+
+    // Then
+    await screen.findByRole('table');
+    expect(screen.getByRole('heading', { name: 'A chart: as it is set' })).toBeInTheDocument();
+    expect(screen.queryByText(/^Budgetary impact is the change in/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

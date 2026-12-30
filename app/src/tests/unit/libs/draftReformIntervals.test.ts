@@ -172,10 +172,11 @@ describe('draft provisions over time', () => {
     expect(provisionChanged({ value: ['employee_medicare_tax'], baselineValue: list })).toBe(true);
   });
 
-  test('given a value then only numbers and switches are editable', () => {
+  test('given a value then numbers, switches and lists of names are editable', () => {
     expect(isEditableValue(2000)).toBe(true);
     expect(isEditableValue(false)).toBe(true);
-    expect(isEditableValue(['employee_medicare_tax'])).toBe(false);
+    expect(isEditableValue(['employee_medicare_tax'])).toBe(true);
+    expect(isEditableValue([1.5, 2])).toBe(false);
   });
 
   test('given a report year then each provision reads as it stands that year', () => {
@@ -256,7 +257,7 @@ describe('a run hands the draft over to its report', () => {
   });
 
   test('given its report opens then the draft clears, so Build starts blank', () => {
-    markDraftRun('report-1');
+    markDraftRun('report-1', getDraftReform()?.startedAt);
 
     clearDraftAfterRun('report-1');
 
@@ -264,7 +265,7 @@ describe('a run hands the draft over to its report', () => {
   });
 
   test('given another report opens then the draft stays', () => {
-    markDraftRun('report-1');
+    markDraftRun('report-1', getDraftReform()?.startedAt);
 
     clearDraftAfterRun('report-2');
 

@@ -1,5 +1,5 @@
 import type { CountryId } from '@/libs/countries';
-import { cloneAppHouseholdInputData } from './appCodec';
+import { canonicalizeGeographyIdYearMap, cloneAppHouseholdInputData } from './appCodec';
 import type {
   AppHouseholdInputData,
   AppHouseholdInputGroup,
@@ -53,14 +53,18 @@ function buildPythonPackageGroupMapFromAppInput(
       const groupData: PythonPackageHouseholdGroupData = {
         members: cloneValue(members),
         ...Object.fromEntries(
-          Object.entries(rawValues).map(([fieldKey, fieldValue]) => [
-            fieldKey,
-            buildPythonPackageFieldValueFromAppInput(
-              fieldValue,
-              year,
-              `${context}.${groupName}.${fieldKey}`
-            ),
-          ])
+          Object.entries(rawValues).map(([fieldKey, fieldValue]) => {
+            const fieldContext = `${context}.${groupName}.${fieldKey}`;
+
+            return [
+              fieldKey,
+              canonicalizeGeographyIdYearMap(
+                fieldKey,
+                buildPythonPackageFieldValueFromAppInput(fieldValue, year, fieldContext),
+                fieldContext
+              ),
+            ];
+          })
         ),
       };
 
@@ -121,7 +125,8 @@ export function getPythonPackageHouseholdVariationMaxEarnings(currentEarnings: n
   return Math.max(VARIATION_EARNINGS_FLOOR, 2 * currentEarnings);
 }
 
-function getPythonPackageVariationPersonKey(
+/** The person an earning variation varies: `personName`, else "you", else the first person. */
+export function getPythonPackageVariationPersonKey(
   householdInput: PythonPackageHouseholdData,
   personName?: string | null
 ): string {

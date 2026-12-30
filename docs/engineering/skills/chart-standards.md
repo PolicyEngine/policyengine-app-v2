@@ -5,7 +5,8 @@ This skill ensures consistent chart styling across PolicyEngine visualizations.
 ## Chart libraries
 
 - **Recharts** (default) — used for all standard charts (bar, line, area, stacked bar)
-- **Plotly** (exceptions only) — choropleth maps, hexagonal maps, waterfall charts, notebook embedded JSON, and legacy blog posts
+- **Plotly** (exceptions only, on the website) — notebook embedded JSON and legacy blog posts
+- **Canvas** (exceptions only) — a chart with tens of thousands of marks, which are too many elements for Recharts on a phone (see [Canvas charts](#canvas-charts))
 - **Blog posts on policyengine.org** — ` ```chart ` blocks, rendered by the website with the ui-kit chart defaults (see [Blog post charts](#blog-post-charts))
 
 ## Recharts chart pattern
@@ -26,10 +27,11 @@ import { spacing } from "@/designTokens/spacing";
 import { ChartContainer } from "@/components/ChartContainer";
 import {
   ChartWatermark,
-  ImpactBarLabel,
   ImpactTooltip,
   TOOLTIP_STYLE,
 } from "@/components/charts";
+import { getValueBarLayout } from "@/components/flagship/report/charts/barLayout";
+import { ReportBarLabel } from "@/components/flagship/report/charts/ReportBarLabel";
 import {
   downloadCsv,
   getClampedChartHeight,
@@ -52,7 +54,10 @@ Always wrap charts in `ChartContainer` for consistent styling:
         <XAxis dataKey="name" style={RECHARTS_FONT_STYLE} />
         <YAxis style={RECHARTS_FONT_STYLE} />
         <Tooltip content={<ImpactTooltip />} />
-        <Bar dataKey="value" label={<ImpactBarLabel data={chartData} />}>
+        <Bar
+          dataKey="value"
+          label={<ReportBarLabel data={chartData} layout={layout} />}
+        >
           {chartData.map((entry, i) => (
             <Cell
               key={i}
@@ -70,14 +75,16 @@ Always wrap charts in `ChartContainer` for consistent styling:
 
 ### Shared chart components
 
-Located in `app/src/components/charts/`:
+Located in `app/src/components/charts/`, except `ReportBarLabel`, which is in `app/src/components/flagship/report/charts/`:
 
 | Component        | Purpose                             | Used by                                    |
 | ---------------- | ----------------------------------- | ------------------------------------------ |
 | `ChartWatermark` | PolicyEngine logo below chart       | All Recharts charts                        |
 | `ImpactTooltip`  | Tooltip with bold name + hover text | Poverty, inequality, distributional charts |
-| `ImpactBarLabel` | Formatted value above/below bars    | Poverty, inequality, distributional charts |
+| `ReportBarLabel` | Formatted value above/below bars    | Poverty, inequality, distributional charts |
 | `TOOLTIP_STYLE`  | Shared tooltip container CSS        | All Recharts custom tooltips               |
+
+`ReportBarLabel` takes the chart's `layout` from `getValueBarLayout(values, labels, plotSize)` (`barLayout.ts`), which points each label away from zero and leaves room for it in the axis domain.
 
 For charts with unique tooltip formats (earnings, MTR, winners/losers, historical), create a local tooltip component using `TOOLTIP_STYLE`:
 
@@ -213,30 +220,39 @@ These charts remain on Plotly (`react-plotly.js`):
 
 | Chart                                               | Reason                                                                   |
 | --------------------------------------------------- | ------------------------------------------------------------------------ |
-| `USDistrictChoroplethMap.tsx`                       | No Recharts geo support                                                  |
-| `HexagonalMap.tsx`                                  | Custom scatter with hex markers                                          |
-| `BudgetaryImpactSubPage.tsx`                        | Waterfall chart (no native Recharts waterfall)                           |
-| `BudgetaryImpactByProgramSubPage.tsx`               | Waterfall chart                                                          |
 | `website/src/components/blog/MarkdownFormatter.tsx` | Legacy posts embed native Plotly JSON; new posts use ` ```chart ` blocks |
-| `NotebookRenderer.tsx`                              | Notebooks embed native Plotly JSON                                       |
+| `website/src/components/blog/NotebookRenderer.tsx`  | Notebooks embed native Plotly JSON                                       |
 
-For these files, continue using the Plotly patterns:
+Both draw Plotly through the blog's `LazyPlot`, which loads `react-plotly.js` only in the browser:
 
 ```tsx
-import type { Layout } from "plotly.js";
-import Plot from "react-plotly.js";
-import {
-  DEFAULT_CHART_CONFIG,
-  getClampedChartHeight,
-} from "@/utils/chartUtils";
+import { LazyPlot } from "./LazyPlot";
 
-<Plot
+<LazyPlot
   data={chartData}
   layout={layout}
-  config={DEFAULT_CHART_CONFIG}
-  style={{ width: "100%", height: chartHeight }}
+  config={{ displayModeBar: false, responsive: true }}
+  style={{ width: "100%" }}
+  useResizeHandler
 />;
 ```
+
+## Canvas charts
+
+A US nationwide report's charts of survey households (`HouseholdIncomeChart.tsx`,
+`HouseholdDistrictChart.tsx` and `HouseholdChangeChart.tsx`) draw one circle for each of tens of
+thousands of households on a canvas. For a chart like them:
+
+- Draw the marks on the canvas, and everything with text (axis, legend, card) as HTML, with
+  `TOOLTIP_STYLE` for the card. Give the canvas `role="img"` and an `aria-label`.
+- Scale the canvas by `window.devicePixelRatio`, and draw all the marks of one color in one path.
+- Place the marks in a Web Worker (`useCircleLayout.ts`), so the page keeps answering.
+- Find the mark under the pointer by its position, with a wider reach for a finger than a mouse
+  (`useHouseholdCard.ts`).
+- Draw a chart that doesn't zoom with `HouseholdCanvas.tsx`, which joins the canvas, the card and its
+  ring, rather than with a copy of that code.
+- Give a map `useMapZoom` and `MapZoomControls`, as the app's other maps have.
+- It has no `ChartContainer` and no CSV download.
 
 ## Blog post charts
 
@@ -245,7 +261,8 @@ Posts draw charts as ` ```chart ` fenced blocks holding a JSON spec.
 title, subtitle, watermark and source line. `bar` (in `BlogChart.tsx`), `line`
 (`BlogLineChart.tsx`) and `waterfall` (`BlogWaterfallChart.tsx`) draw with Recharts, Inter,
 the `--chart-*` tokens and ui-kit's shared axis, grid, tooltip and legend styles. `stateMap` (`BlogStateMap.tsx`) draws an 11 by
-8 tile grid shaded from `--background` to `--primary`. Each file's header comment documents
+8 tile grid shaded from `--background` to `--primary`. `heatmap` (`BlogHeatmap.tsx`) draws a shaded table
+of one value per row and column pair. Each file's header comment documents
 its spec.
 
 - Put data and labels in the spec, never styling. Pick series colors by token name:

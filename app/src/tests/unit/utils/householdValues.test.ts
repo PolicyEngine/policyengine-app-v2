@@ -218,6 +218,72 @@ describe('getValueFromHousehold', () => {
   });
 });
 
+describe('getValueFromHousehold with groups under API v1’s names', () => {
+  /** A US tax unit's income, and the model metadata that places it on the tax unit. */
+  const TAX_UNIT_METADATA = {
+    ...MOCK_METADATA,
+    variables: {
+      ...MOCK_METADATA.variables,
+      adjusted_gross_income: {
+        entity: 'tax_unit',
+        label: 'Adjusted gross income',
+        unit: 'currency-USD',
+        valueType: 'float',
+      },
+    },
+    entities: {
+      ...MOCK_METADATA.entities,
+      tax_unit: { plural: 'tax_units', label: 'Tax unit', description: 'A tax filing unit' },
+    },
+  };
+
+  /**
+   * A household as API v1 and API v2 answer a calculation: groups under API
+   * v1's names ("tax_units"), not the app's ("taxUnits").
+   */
+  const householdWithTaxUnits = (adjustedGrossIncome: number | number[]) =>
+    ({
+      countryId: 'us',
+      householdData: {
+        people: { you: { age: { [TEST_TIME_PERIODS.CURRENT]: 30 } } },
+        tax_units: {
+          'your tax unit': {
+            members: ['you'],
+            adjusted_gross_income: { [TEST_TIME_PERIODS.CURRENT]: adjustedGrossIncome },
+          },
+        },
+      },
+    }) as unknown as Parameters<typeof getValueFromHousehold>[3];
+
+  test('given a tax unit variable under the group name the API answers with then returns its value', () => {
+    // When
+    const result = getValueFromHousehold(
+      'adjusted_gross_income',
+      TEST_TIME_PERIODS.CURRENT,
+      'your tax unit',
+      householdWithTaxUnits(52000),
+      TAX_UNIT_METADATA
+    );
+
+    // Then
+    expect(result).toBe(52000);
+  });
+
+  test('given a variation with a tax unit variable under the group name the API answers with then returns each point', () => {
+    // When
+    const result = getValueFromHousehold(
+      'adjusted_gross_income',
+      TEST_TIME_PERIODS.CURRENT,
+      null,
+      householdWithTaxUnits([2000, 2500, 3000]),
+      TAX_UNIT_METADATA
+    );
+
+    // Then
+    expect(result).toEqual([2000, 2500, 3000]);
+  });
+});
+
 describe('formatVariableValue', () => {
   test('given USD currency variable then returns formatted value with dollar sign', () => {
     // Given

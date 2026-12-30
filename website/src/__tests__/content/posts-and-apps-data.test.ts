@@ -130,6 +130,20 @@ describe("apps.json", () => {
     expect(invalid.map((app) => `${app.countryId}/${app.slug}`)).toEqual([]);
   });
 
+  // A tool works for any household under current law; the Research listing
+  // holds work on one policy, bill, event or finding. Tools list under Tools.
+  // The UK's current policy dashboards are the exception: they list under both.
+  test("no tool is also listed with research, except the UK policy dashboards", () => {
+    const both = apps.filter(
+      (app) => app.toolsMenu !== undefined && app.displayWithResearch,
+    );
+    expect(both.map((app) => `${app.countryId}/${app.slug}`).sort()).toEqual([
+      "uk/autumn-budget-2026",
+      "uk/milburn-review",
+      "uk/scottish-budget-2027-28",
+    ]);
+  });
+
   test("apps listed with research have an image, a date and authors", () => {
     const researchApps = apps.filter((app) => app.displayWithResearch);
     expect(researchApps.length).toBeGreaterThan(0);

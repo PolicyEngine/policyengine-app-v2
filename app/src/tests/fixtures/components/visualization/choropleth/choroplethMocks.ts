@@ -1,5 +1,5 @@
 /**
- * Mock data and fixtures for USDistrictChoroplethMap tests
+ * Mock data and fixtures for the congressional district map's tests
  */
 
 import type {

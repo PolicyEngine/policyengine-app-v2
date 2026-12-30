@@ -12,10 +12,12 @@ import {
   EXISTING_SIMULATIONS,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
 import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
-import {
-  KEPT_PROVISION,
-  REMOVED_PROVISION,
-} from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 /**
  * The report page at a saved report's link where accounts exist: the
@@ -32,7 +34,6 @@ const SAVED_REPORT: FlagshipReportRecord = {
   apiReportId: EXISTING_REPORT_ID,
   title: 'Bigger CTC',
   sourceNote: 'Hand-built',
-  provisions: [KEPT_PROVISION, REMOVED_PROVISION],
   createdAt: '2026-10-13T00:00:00Z',
   reformId: ASSOCIATION_IDS.REFORM,
 };
@@ -55,7 +56,11 @@ vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
     error: null,
     refetch: vi.fn(),
   }),
-  useReportRecord: () => mockOwnRecord.current,
+  useReportRecordQuery: () => ({
+    data: mockOwnRecord.current,
+    isPending: false,
+    isError: false,
+  }),
   useReformStore: () => ({ findById: vi.fn().mockResolvedValue(null) }),
 }));
 

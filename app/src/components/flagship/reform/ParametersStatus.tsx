@@ -1,9 +1,11 @@
 import { IconSearch } from '@tabler/icons-react';
 import { ErrorState, SkeletonLine, SkeletonRegion } from '@/components/flagship/states';
-import { colors, spacing, typography } from '@/designTokens';
+import { colors, spacing } from '@/designTokens';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import { groupKeyFromPath } from '@/libs/flagship/parameterGroups';
-import { ACTIONS_CELL, ROW_GRID, VALUE_CELL, WIDE_ONLY } from './DraftTable';
+import { useDraftListWords } from './draftListEditor';
+import { SECTION_BOX } from './DraftSection';
+import { ParameterValueRowsSkeleton } from './ParameterValueRows';
 
 /** The search bar and its filter row, as placeholders at their own size. */
 export function SearchBarSkeleton() {
@@ -35,76 +37,22 @@ export function SearchBarSkeleton() {
   );
 }
 
-const headerCell: React.CSSProperties = {
-  fontSize: typography.fontSize.xs,
-  fontWeight: typography.fontWeight.medium,
-  color: colors.text.secondary,
-};
-
-/** The reform table with placeholder rows, the add bar's placeholder at its foot. */
+/**
+ * The reform table, or the model assumptions' (as the editor in context
+ * says), with placeholder rows, over the placeholder of its search.
+ */
 function DraftTableSkeleton({ rows }: { rows: number }) {
-  const count = Math.max(1, Math.min(rows, 8));
+  const words = useDraftListWords();
   return (
-    <div
-      className="tw:@container"
-      style={{
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-        background: colors.background.primary,
-        fontFamily: typography.fontFamily.primary,
-      }}
-    >
-      <div
-        className={ROW_GRID}
-        style={{
-          padding: `${spacing.sm} ${spacing.lg}`,
-          borderBottom: `1px solid ${colors.border.light}`,
-        }}
-      >
-        <span style={headerCell}>Parameter</span>
-        <span className={WIDE_ONLY} style={headerCell}>
-          Current law
-        </span>
-        <span className="tw:@max-[480px]:hidden" style={headerCell}>
-          New value
-        </span>
-        <span className={WIDE_ONLY} style={headerCell}>
-          Effective
-        </span>
-        <span />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
+      <div style={SECTION_BOX}>
+        <ParameterValueRowsSkeleton
+          firstHeading={words.item}
+          rows={Math.max(1, Math.min(rows, 8))}
+          ruledHeadings
+        />
       </div>
-      {Array.from({ length: count }, (_, index) => (
-        <div
-          key={index}
-          className={ROW_GRID}
-          style={{
-            padding: `${spacing.sm} ${spacing.lg}`,
-            borderTop: index > 0 ? `1px solid ${colors.border.light}` : undefined,
-          }}
-        >
-          <SkeletonLine width="60%" />
-          <span className={WIDE_ONLY}>
-            <SkeletonLine width="70%" />
-          </span>
-          <div className={VALUE_CELL}>
-            <SkeletonLine height={36} />
-          </div>
-          <span className={WIDE_ONLY}>
-            <SkeletonLine width="80%" height={12} />
-          </span>
-          <span className={ACTIONS_CELL} />
-        </div>
-      ))}
-      <div
-        style={{
-          padding: `${spacing.md} ${spacing.lg}`,
-          borderTop: `1px solid ${colors.border.light}`,
-          borderRadius: `0 0 ${spacing.radius.feature} ${spacing.radius.feature}`,
-          background: colors.gray[50],
-        }}
-      >
-        <SearchBarSkeleton />
-      </div>
+      <SearchBarSkeleton />
     </div>
   );
 }
@@ -132,13 +80,14 @@ export default function ParametersStatus({
   loader?: ParametersLoader;
 }) {
   const metadata = useFlagshipMetadataStatus();
+  const words = useDraftListWords();
   const awaited = loader ?? metadata;
   const rows = new Set(paths.map(groupKeyFromPath)).size;
 
   if (awaited.status === 'error') {
     return (
       <div style={{ display: 'flex', justifyContent: 'center' }}>
-        <ErrorState title="Could not load the parameters" onRetry={awaited.retry} />
+        <ErrorState title={words.loadFailed} onRetry={awaited.retry} />
       </div>
     );
   }

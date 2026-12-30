@@ -22,6 +22,7 @@ import {
   tickDecimals,
 } from '@/components/flagship/report/charts/barLayout';
 import { categoryAxisProps } from '@/components/flagship/report/charts/categoryAxis';
+import { getPovertyByGenderCsvRows } from '@/components/flagship/report/charts/povertyChartUtils';
 import {
   rateChangeMessage,
   rateChangeTitle,
@@ -31,13 +32,12 @@ import {
 import { ReportBarLabel } from '@/components/flagship/report/charts/ReportBarLabel';
 import { usePlotSize } from '@/components/flagship/report/charts/usePlotSize';
 import { Stack, Text } from '@/components/ui';
+import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
 import { colors } from '@/designTokens/colors';
-import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import { tooltipText } from '@/libs/flagship/tooltipText';
-import { getPovertyByGenderCsvRows } from '@/pages/report-output/poverty-impact/povertyChartUtils';
 import type { RootState } from '@/store';
 import { getClampedChartHeight, getYAxisLayout, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatPercent } from '@/utils/formatters';
@@ -59,7 +59,8 @@ export default function PovertyImpactByGenderSubPage({
   fillHeight = false,
   compact = false,
 }: Props) {
-  const mobile = useMediaQuery(MOBILE_BREAKPOINT_QUERY);
+  const mobile = useMobileChartLayout();
+  const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
   const { height: viewportHeight } = useViewportSize();
@@ -179,7 +180,11 @@ export default function PovertyImpactByGenderSubPage({
       </YAxis>
       <ReferenceLine y={0} stroke={colors.gray[600]} strokeWidth={1} />
       <Tooltip content={<ImpactTooltip />} />
-      <Bar dataKey="value" label={<ReportBarLabel data={chartData} layout={layout} />}>
+      <Bar
+        dataKey="value"
+        isAnimationActive={isAnimationActive}
+        label={<ReportBarLabel data={chartData} layout={layout} />}
+      >
         {chartData.map((entry, index) => (
           <Cell key={index} fill={entry.value < 0 ? colors.primary[500] : colors.gray[600]} />
         ))}

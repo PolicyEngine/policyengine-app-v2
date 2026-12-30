@@ -21,6 +21,9 @@ interface V3PolicyBrowserProps {
   path: string | null;
   onNavigate: (path: string | null) => void;
   onAdd: (path: string) => void;
+  onClose: () => void;
+  /** What the close button in an open folder's breadcrumb row is called. */
+  closeLabel: string;
   /** Formatted current-law value for a parameter row. */
   valueFor: (path: string) => string | null;
 }
@@ -87,7 +90,8 @@ function LevelPlaceholder() {
  * at first, then each folder as it opens. The trail's labels come from the
  * levels above the open folder, which opening it read already (or which
  * load for a folder opened from search). The folder's parameters load
- * their current law in one request, so their rows show it.
+ * their current law together (see useEnsureV3Parameters), so their rows
+ * show it.
  */
 function OnDemandPolicyBrowser({
   addablePaths,
@@ -95,6 +99,8 @@ function OnDemandPolicyBrowser({
   path,
   onNavigate,
   onAdd,
+  onClose,
+  closeLabel,
   valueFor,
 }: V3PolicyBrowserProps) {
   const countryId = useCurrentCountry();
@@ -174,6 +180,8 @@ function OnDemandPolicyBrowser({
       draftPaths={draftPaths}
       onNavigate={onNavigate}
       onAdd={onAdd}
+      onClose={onClose}
+      closeLabel={closeLabel}
       valueFor={valueFor}
       valuesLoading={parameterValues.waiting}
       valuesNotice={

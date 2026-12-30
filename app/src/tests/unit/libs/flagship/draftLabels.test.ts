@@ -3,9 +3,10 @@ import { FOREVER } from '@/constants';
 import {
   changeDateLabel,
   dayLabel,
-  describeChange,
+  onwardLabel,
   periodLabel,
   provisionName,
+  reportProvisionName,
   reportYearLabel,
   reportYearSpanLabel,
   summarizeIntervals,
@@ -43,21 +44,6 @@ describe('reportYearLabel', () => {
   });
 });
 
-describe('describeChange', () => {
-  test('given numbers then the change reads current law to new value', () => {
-    expect(describeChange(1700, 2500, (v) => `$${v}`)).toBe('$1700 → $2500');
-  });
-
-  test('given sets of variables then it says what is taken out and put in', () => {
-    const label = (name: string) => ({ a_tax: 'A tax', c_tax: 'C tax' })[name] ?? name;
-
-    expect(describeChange(['a_tax', 'b_tax'], ['b_tax', 'c_tax'], String, label)).toBe(
-      'removes A tax; adds C tax'
-    );
-    expect(describeChange(['a_tax'], ['a_tax'], String)).toBe('no change');
-  });
-});
-
 describe('provisionName', () => {
   test('given a breakdown member then it borrows its parent', () => {
     expect(
@@ -78,15 +64,43 @@ describe('provisionName', () => {
   });
 });
 
+describe('reportProvisionName', () => {
+  test("given the CTC's base amount for young children then it reads as the maximum credit per child", () => {
+    for (const path of [
+      'gov.irs.credits.ctc.amount.base',
+      'gov.irs.credits.ctc.amount.base[0].amount',
+    ]) {
+      expect(reportProvisionName({ path, breadcrumb: 'IRS → Credits → CTC → Base' })).toBe(
+        'Maximum credit per child'
+      );
+    }
+  });
+
+  test("given another field of the CTC's base schedule then it keeps its own name", () => {
+    expect(
+      reportProvisionName({
+        path: 'gov.irs.credits.ctc.amount.base[1].threshold',
+        breadcrumb: 'IRS → Credits → CTC base amount → Bracket 2 → Threshold',
+      })
+    ).toBe('CTC base amount · Bracket 2 threshold');
+    expect(
+      reportProvisionName({
+        path: 'gov.irs.credits.ctc.amount.base[0].threshold',
+        breadcrumb: 'IRS → Credits → CTC base amount → Bracket 1 → Threshold',
+      })
+    ).toBe('CTC base amount · Bracket 1 threshold');
+  });
+});
+
 describe('periodLabel', () => {
   test('given whole years then it says them as years', () => {
-    expect(periodLabel({ startDate: '2027-01-01', endDate: FOREVER })).toBe('from 2027');
+    expect(periodLabel({ startDate: '2027-01-01', endDate: FOREVER })).toBe('2027 onward');
     expect(periodLabel({ startDate: '2026-01-01', endDate: '2026-12-31' })).toBe('2026 only');
     expect(periodLabel({ startDate: '2027-01-01', endDate: '2029-12-31' })).toBe('2027–2029');
   });
 
   test('given dates inside a year then it says the dates', () => {
-    expect(periodLabel({ startDate: '2026-07-01', endDate: FOREVER })).toBe('from Jul 1, 2026');
+    expect(periodLabel({ startDate: '2026-07-01', endDate: FOREVER })).toBe('Jul 1, 2026 onward');
     expect(periodLabel({ startDate: '2026-07-01', endDate: '2027-06-30' })).toBe(
       'Jul 1, 2026 – Jun 30, 2027'
     );
@@ -94,12 +108,20 @@ describe('periodLabel', () => {
 
   test('given UK dates inside a year then it says them day first', () => {
     expect(periodLabel({ startDate: '2026-04-06', endDate: FOREVER }, 'uk')).toBe(
-      'from 6 Apr 2026'
+      '6 Apr 2026 onward'
     );
     expect(periodLabel({ startDate: '2026-04-06', endDate: '2027-04-05' }, 'uk')).toBe(
       '6 Apr 2026 – 5 Apr 2027'
     );
-    expect(periodLabel({ startDate: '2027-01-01', endDate: FOREVER }, 'uk')).toBe('from 2027');
+    expect(periodLabel({ startDate: '2027-01-01', endDate: FOREVER }, 'uk')).toBe('2027 onward');
+  });
+});
+
+describe('onwardLabel', () => {
+  test('given a start with no end then a year reads as the year, and another day as the country writes it', () => {
+    expect(onwardLabel('2026-01-01')).toBe('2026 onward');
+    expect(onwardLabel('2026-03-01', 'us')).toBe('Mar 1, 2026 onward');
+    expect(onwardLabel('2026-03-01', 'uk')).toBe('1 Mar 2026 onward');
   });
 });
 
@@ -131,6 +153,6 @@ describe('summarizeIntervals', () => {
         ],
         dollars
       )
-    ).toEqual({ value: '$1800 → $2000', when: '2 periods from 2026' });
+    ).toEqual({ value: '$1800 → $2000', when: '2 periods, 2026 onward' });
   });
 });

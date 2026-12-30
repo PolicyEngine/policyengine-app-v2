@@ -4,7 +4,7 @@ import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { countryIds } from '@/libs/countries';
+import { COUNTRY_PREFERENCE_KEY, CountryId, countryIds } from '@/libs/countries';
 import { getCountryDisplayName } from '@/models/geography';
 
 const countries = countryIds.map((id) => ({ id, label: getCountryDisplayName(id) }));
@@ -57,12 +57,23 @@ export default function CountrySelector({
   const [visible, setVisible] = useState(false);
 
   const handleCountryChange = useCallback(
-    (newCountryId: string) => {
+    (newCountryId: CountryId) => {
       setOpen(false);
+      try {
+        localStorage.setItem(COUNTRY_PREFERENCE_KEY, newCountryId);
+      } catch {
+        // Switching countries still works when the browser blocks storage.
+      }
       if (newCountryId === countryId) {
         return;
       }
       const pathParts = location.pathname.split('/').filter(Boolean);
+      // A saved household (/us/households/…) is one country's: switching
+      // from its page opens the other country's saved households.
+      if (pathParts[1] === 'households' && pathParts.length > 2) {
+        nav.push(`/${newCountryId}/households`);
+        return;
+      }
       // A v3 report (/us/report/…, /us/report/bill/…) is one country's, so
       // switching from it opens the other country's landing page instead.
       if (pathParts.length > 0 && pathParts[1] !== 'report') {

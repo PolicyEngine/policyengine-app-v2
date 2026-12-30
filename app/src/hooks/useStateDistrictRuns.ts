@@ -47,7 +47,8 @@ export const STATE_DISTRICT_REQUEST_CONCURRENCY = 4;
 export const STATE_DISTRICT_POLL_INTERVAL_MS = 5000;
 
 // The panel puts one or several states' names before these, so they name no state.
-const TIME_LIMIT_MESSAGE =
+/** A state's run still calculating past the time limit, on either routes. */
+export const STATE_RUN_TIME_LIMIT_MESSAGE =
   'Taking much longer than expected. The run may still finish on the server: retry to check it again.';
 
 const NO_DISTRICTS_MESSAGE = 'The result has no congressional districts.';
@@ -374,7 +375,7 @@ async function lookUpStateRecords(
   signal: AbortSignal
 ): Promise<StateDistrictRecords> {
   const limit = requestLimitFor(queryClient);
-  const metadata = await createReportRecords(
+  const { report: metadata } = await createReportRecords(
     'us',
     { region, baselinePolicyId, reformPolicyId, year },
     (request) => limit.run(request, signal)
@@ -410,7 +411,7 @@ function storedDistricts(output: EconomyOutput | null | undefined): District[] |
 const STATE_RUN_POLL_OPTIONS: PollRunOptions<SocietyWideReportOutput, SocietyWideReportOutput> = {
   expectedMs: US_STATE_SOCIETY_WIDE_DURATION_MS,
   timeLimitMs: US_STATE_DISTRICT_RUN_TIME_LIMIT_MS,
-  timeLimitMessage: TIME_LIMIT_MESSAGE,
+  timeLimitMessage: STATE_RUN_TIME_LIMIT_MESSAGE,
   failureMessage: 'The calculation failed',
   requestFailureMessage: REQUEST_FAILED_MESSAGE,
   readResult: (result) => ({ result }),
@@ -708,7 +709,7 @@ async function pollStateRun(
  * Each state's districts as one list, kept the same list until a state's
  * districts change, so the map is not drawn again on every poll.
  */
-function useMergedDistricts(stateDistricts: Array<District[] | null>): District[] {
+export function useMergedDistricts(stateDistricts: Array<District[] | null>): District[] {
   const merged = useRef<{ inputs: Array<District[] | null>; districts: District[] } | null>(null);
   const previous = merged.current;
   if (
@@ -801,6 +802,8 @@ export function useStateDistrictRuns(request: StateDistrictRunsRequest): StateDi
         retry: false,
         refetchInterval: (query: { state: { data?: StateRun } }) =>
           query.state.data?.status === 'computing' ? STATE_DISTRICT_POLL_INTERVAL_MS : false,
+        // Keep polling while the tab is hidden.
+        refetchIntervalInBackground: true,
         staleTime: Infinity,
         gcTime: Infinity,
       };

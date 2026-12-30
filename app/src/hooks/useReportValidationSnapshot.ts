@@ -29,12 +29,14 @@ export function useReportValidationSnapshot(
   live: LiveValidation,
   sharedSnapshot: ReportValidationSnapshot | null = null,
   /**
-   * The v1 report the link shows. A saved report moved onto a new run
-   * keeps its link, so its record is read again when this changes.
+   * The run the link shows: the v1 report's number, or a v2 report's run.
+   * A saved report moved onto a new run keeps its link, so its record is
+   * read again when this changes. Without an account, a v2 report's link
+   * pins this browser's record of this run (findReportRecordByLink).
    */
   runId?: string
 ): ReportValidationState {
-  const { store } = useFlagshipReportStore();
+  const { store, isAccount } = useFlagshipReportStore();
   // The record is read again only when one known run is replaced by
   // another, not when the page first learns which run it shows: a
   // second read would let a record with no pin be pinned twice.
@@ -58,7 +60,7 @@ export function useReportValidationSnapshot(
     if (!userReportId) {
       return;
     }
-    findReportRecordByLink(store, userReportId)
+    findReportRecordByLink(store, userReportId, { isAccount, runId })
       .then((record) => {
         if (cancelled || !record) {
           return;
@@ -75,7 +77,9 @@ export function useReportValidationSnapshot(
     return () => {
       cancelled = true;
     };
-  }, [store, userReportId, runsReplaced]);
+    // `runId` is read when the record is: a run replacing another reads it
+    // again (`runsReplaced`), and the first run named does not.
+  }, [store, isAccount, userReportId, runsReplaced]);
 
   const settled = isLiveValidationSettled(live);
   useEffect(() => {

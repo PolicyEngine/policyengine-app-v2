@@ -110,17 +110,6 @@ Set at the [Report](#report) level and propagated via `ReportYearContext`.
 
 ---
 
-## Pathway
-
-A multi-step user flow for creating an ingredient. Examples:
-
-- **Report Pathway:** Create report → select year → choose population → configure policy → view results
-- **Population Pathway:** Choose type → build household or select geography
-
-Implemented as state machines in `src/pathways/`.
-
----
-
 ## Metadata
 
 Country-specific configuration loaded from the API containing:

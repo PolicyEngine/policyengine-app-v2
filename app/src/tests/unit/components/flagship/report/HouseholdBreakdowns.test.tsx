@@ -9,6 +9,7 @@ import HouseholdBreakdowns, {
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useReportYear } from '@/hooks/useReportYear';
+import { v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   BASELINE_POLICY_ID,
   BASELINE_RESULT,
@@ -17,6 +18,12 @@ import {
   REFORM_POLICY_ID,
   REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockFetchPolicyById = vi.fn();
 const mockUseHouseholdVariation = vi.fn();
@@ -104,13 +111,15 @@ describe('HouseholdBreakdowns', () => {
     mockUseHouseholdVariation.mockReturnValue({ data: undefined, isLoading: true, error: null });
   });
 
-  test('given net income then the v2 tree reads the household in the report year', () => {
+  test('given net income then its card holds the v2 tree, which reads the household in the report year', () => {
     renderBreakdowns('net-income');
 
     expect(screen.getByLabelText('Net income tree')).toHaveTextContent(
       `${CREATED_HOUSEHOLD_ID} · reform · ${HOUSEHOLD_YEAR} · 72000`
     );
-    expect(screen.getByText('Click on any item to see its detailed breakdown')).toBeInTheDocument();
+    expect(screen.getByText('Net income')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Expand/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Click on any item/)).not.toBeInTheDocument();
     // The tree reads the run: no policy and no variation is fetched.
     expect(mockFetchPolicyById).not.toHaveBeenCalled();
     expect(enabledVariationCalls()).toEqual([]);
@@ -214,11 +223,8 @@ describe('useFlagshipHouseholdPolicies on the v1 routes', () => {
           policyIds: [REFORM_POLICY_ID],
           enabled: true,
         }),
-      {
-        wrapper: ({ children }: { children: React.ReactNode }) => (
-          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-        ),
-      }
+      // An API v1 report's page, which provides no ReportCalculationRoutesContext.
+      { wrapper: v3Wrapper(queryClient) }
     );
     await waitFor(() => expect(result.current.policies).toHaveLength(1));
 

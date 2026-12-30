@@ -13,6 +13,7 @@ import {
   setDraftBaseline,
   setDraftLabel,
   setDraftPopulation,
+  setDraftReport,
   setDraftWindowYears,
   setDraftYear,
   startDraftReform,
@@ -317,13 +318,75 @@ describe('draftReform', () => {
     expect(provision.value).toBe(1500);
   });
 
-  it('given no limit then a number box can set it, while lists and text stay read only', () => {
+  it('given no limit then a number box can set it, a list of names a checklist, while text stays read only', () => {
     // Metadata sends no limit as the text "Infinity".
     expect(isEditableValue('Infinity')).toBe(true);
     expect(isEditableValue('-Infinity')).toBe(true);
     expect(isEditableValue(2200)).toBe(true);
-    expect(isEditableValue(['employee_medicare_tax'])).toBe(false);
+    expect(isEditableValue(['employee_medicare_tax'])).toBe(true);
     expect(isEditableValue('CITIZEN')).toBe(false);
+    // A list of numbers is a schedule, not a list of names.
+    expect(isEditableValue([0.021, 0.0419])).toBe(false);
+  });
+});
+
+describe('draftReform of a report changed in its Modify reform panel', () => {
+  const REPORT = {
+    id: 'lfr-family',
+    link: '902',
+    name: 'Family credit',
+    reformId: 'rf-family',
+    parameters: [],
+  };
+  const CHANGED_REPORT = { ...REPORT, link: '903', name: 'Family credit, final' };
+
+  beforeEach(() => {
+    localStorage.clear();
+    clearDraftReform();
+    loadProvisionsIntoDraft('us', [{ ...CTC_PROVISION, value: 2500 }], {
+      label: REPORT.name,
+      report: REPORT,
+    });
+  });
+
+  it('given the report was renamed then a draft under its name takes the new name', () => {
+    setDraftReport('us', CHANGED_REPORT);
+
+    expect(getDraftReform()).toMatchObject({
+      label: 'Family credit, final',
+      report: CHANGED_REPORT,
+    });
+  });
+
+  it('given a name typed for the draft then it stays', () => {
+    setDraftLabel('Family credit at $2,500');
+
+    setDraftReport('us', CHANGED_REPORT);
+
+    expect(getDraftReform()).toMatchObject({
+      label: 'Family credit at $2,500',
+      report: CHANGED_REPORT,
+    });
+  });
+
+  it("given the draft is set aside for another country's then it follows the change too", () => {
+    addDraftProvision('uk', PERSONAL_ALLOWANCE);
+
+    setDraftReport('us', CHANGED_REPORT);
+
+    expect(getDraftReform()?.countryId).toBe('uk');
+    expect(resumeDraftFor('us')).toMatchObject({
+      label: 'Family credit, final',
+      report: CHANGED_REPORT,
+    });
+  });
+
+  it('given a draft of another report then it stays as it is', () => {
+    const before = getDraftReform();
+
+    setDraftReport('us', { ...CHANGED_REPORT, id: 'lfr-other' });
+
+    expect(getDraftReform()).toEqual(before);
   });
 });
 
@@ -352,5 +415,93 @@ describe('draftReform Northern Ireland region', () => {
     localStorage.setItem('pe-draft-reform:uk', JSON.stringify(legacyNorthernIrelandDraft));
 
     expect(resumeDraftFor('uk')?.population.region).toBe(NORTHERN_IRELAND_REGION_CODE);
+  });
+});
+
+describe('draftReform keeps the lists a list came in with', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearDraftReform();
+  });
+
+  const SNAP_LIST = {
+    path: 'gov.usda.snap.categorical_eligibility',
+    breadcrumb: 'USDA → SNAP → Categorical eligibility',
+    unit: null,
+    baselineValue: ['ssi', 'is_tanf_non_cash_eligible', 'tanf'],
+  };
+  /** One list for every date, as the draft records a list set once. */
+  const always = (value: string[]) => [{ startDate: '0001-01-01', endDate: '2100-12-31', value }];
+
+  it('given a report reform with a list then the draft keeps its dated lists', () => {
+    const programs = ['ssi', 'tanf', 'state_program'];
+    const intervals = [
+      { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+      { startDate: '2028-01-01', endDate: '2100-12-31', value: programs },
+    ];
+    loadProvisionsIntoDraft('us', [
+      { ...SNAP_LIST, value: ['ssi', 'tanf'], intervals },
+      {
+        path: 'gov.irs.credits.ctc.amount.base[0].amount',
+        breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
+        unit: 'currency-USD',
+        baselineValue: 2200,
+        value: 3000,
+      },
+    ]);
+
+    const [list, amount] = getDraftReform()!.provisions;
+    expect(list.listOrigin).toEqual(intervals);
+    expect(amount.listOrigin).toBeUndefined();
+  });
+
+  it('given a draft saved before drafts kept lists then unticking a name keeps the list it held', () => {
+    const programs = ['ssi', 'tanf', 'state_program'];
+    localStorage.setItem(
+      'pe-draft-reform',
+      JSON.stringify({
+        countryId: 'us',
+        label: '',
+        provisions: [{ ...SNAP_LIST, value: programs }],
+        population: { scope: 'national' },
+        source: 'manual',
+      })
+    );
+
+    updateDraftProvisionValue(SNAP_LIST.path, ['ssi', 'tanf']);
+
+    const [list] = getDraftReform()!.provisions;
+    expect(list.value).toEqual(['ssi', 'tanf']);
+    expect(list.listOrigin).toEqual(always(programs));
+  });
+
+  it('given a list added from outside Build then the draft keeps it as it came, through later edits', () => {
+    const programs = ['ssi', 'tanf', 'state_program'];
+    addDraftProvision('us', { ...SNAP_LIST, value: programs }, 'chat');
+
+    updateDraftProvisionValue(SNAP_LIST.path, ['ssi', 'tanf']);
+    updateDraftProvisionValue(SNAP_LIST.path, ['ssi', 'is_tanf_non_cash_eligible', 'tanf']);
+
+    expect(getDraftReform()!.provisions[0].listOrigin).toEqual(always(programs));
+  });
+
+  it('given a list added at current law then nothing is recorded until it changes', () => {
+    addDraftProvision('us', { ...SNAP_LIST, value: SNAP_LIST.baselineValue });
+
+    expect(getDraftReform()!.provisions[0].listOrigin).toBeUndefined();
+  });
+
+  it("given a report's model assumptions hold a list then the draft keeps it", () => {
+    const programs = ['ssi', 'tanf', 'state_program'];
+    loadProvisionsIntoDraft('us', [], { dynamics: [{ ...SNAP_LIST, value: programs }] });
+
+    expect(getDraftReform()!.dynamics?.[0].listOrigin).toEqual(always(programs));
+  });
+
+  it('given a saved list holds a name twice then the draft keeps both entries', () => {
+    const credits = ['door', 'heat_pump', 'heat_pump'];
+    loadProvisionsIntoDraft('us', [{ ...SNAP_LIST, value: credits }]);
+
+    expect(getDraftReform()!.provisions[0].listOrigin).toEqual(always(credits));
   });
 });

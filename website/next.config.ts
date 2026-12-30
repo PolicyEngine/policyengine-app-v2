@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
-import { appZoneRewrites } from "./src/data/appZoneRoutes";
+import { appZoneApiRewrites, appZoneRewrites } from "./src/data/appZoneRoutes";
 import { policyEngineIconRewrites } from "./src/data/policyEngineIconRewrites";
 
 const nextConfig: NextConfig = {
+  // Workspace packages that ship TypeScript source rather than a build.
+  transpilePackages: ["@policyengine/public-api-forwarding"],
+
   // Vercel's image optimiser (/_vercel/image) only accepts widths from this
   // allowlist (imageSizes ∪ deviceSizes). For Next.js projects this config is
   // the source of truth — the `images` block in vercel.json is ignored — and
@@ -24,6 +27,12 @@ const nextConfig: NextConfig = {
       {
         source: "/",
         destination: "/us",
+        permanent: false,
+      },
+      // Bare /donate, as shared without a country, → the US donate page
+      {
+        source: "/donate",
+        destination: "/us/donate",
         permanent: false,
       },
       // Claude-branded skills page → runtime-agnostic AI agents page
@@ -87,7 +96,7 @@ const nextConfig: NextConfig = {
           permanent: true,
         },
       ]),
-      // Tool slugs published as if they were research articles.
+      // OBBBA explorer slugs published under /research.
       {
         source: "/us/research/obbba-household-explorer",
         destination: "/us/obbba-households",
@@ -137,6 +146,14 @@ const nextConfig: NextConfig = {
         destination: "/uk/autumn-budget-2026/:path*",
         permanent: false,
       },
+      // Research cards link to /<country>/<slug>, and app slugs can't
+      // contain "/", so the Scottish Budget 2027-28 card's address
+      // forwards to the dashboard's zone at /uk/budgets/scottish-2027-28.
+      {
+        source: "/uk/scottish-budget-2027-28",
+        destination: "/uk/budgets/scottish-2027-28",
+        permanent: false,
+      },
       // Vanity redirects to the standalone PolicyBench site (external).
       // policybench.org is country-agnostic, so both the bare and
       // country-prefixed paths land on its root.
@@ -183,6 +200,16 @@ const nextConfig: NextConfig = {
           permanent: true,
         },
       ]),
+      // NZ CliffWatch lives under the canonical /cliffwatch/nz route, ahead
+      // of the generic /:countryId/cliff-watch rename below (one hop).
+      ...["/nz/cliffwatch", "/nz/cliff-watch"].flatMap((source) => [
+        { source, destination: "/cliffwatch/nz", permanent: true },
+        {
+          source: `${source}/:path*`,
+          destination: "/cliffwatch/nz/:path*",
+          permanent: true,
+        },
+      ]),
       // CliffWatch renamed from cliff-watch → cliffwatch. The US zone is
       // built with basePath /us/cliff-watch, so its _next assets and /api
       // calls also arrive through this redirect.
@@ -219,6 +246,7 @@ const nextConfig: NextConfig = {
       beforeFiles: [
         ...policyEngineIconRewrites,
         ...appZoneRewrites,
+        ...appZoneApiRewrites,
         // PolicyEngine Belgium prototype (Vercel) — static demo over Microcosm-BE
         {
           source: "/be",

@@ -1,0 +1,34 @@
+/** A household report's run as API v2 answers with it, for tests of its result. */
+import type { HouseholdCalculationResult } from '@/api/householdCalculation';
+import type {
+  FlagshipHouseholdRun,
+  HouseholdCalculationProvenance,
+} from '@/libs/flagship/householdRun';
+import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/components/flagship/report/household/householdSPMReproductionMocks';
+import { BASELINE_RESULT, REFORM_RESULT } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import { STORED_V2_HOUSEHOLD_ID } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
+
+/**
+ * A side's model version, SPM settings and SPM receipt, as a US
+ * household's Python block needs them to reproduce it.
+ */
+function reproducibleProvenance(sideIndex: number): HouseholdCalculationProvenance {
+  const output = REPRODUCTION_SIMULATIONS[sideIndex].output as HouseholdCalculationResult;
+  return {
+    policyengineBundle: output.policyengine_bundle ?? null,
+    spmConfig: output.spm_config,
+    spmProvenance: output.spm_provenance,
+  };
+}
+
+/** The run API v2 answers with: one household report of the stored household under each policy. */
+export const V2_RUN: FlagshipHouseholdRun = {
+  householdId: STORED_V2_HOUSEHOLD_ID,
+  baseline: BASELINE_RESULT,
+  reform: REFORM_RESULT,
+  netIncome: { baseline: 71000, reform: 72000, change: 1000 },
+  changes: [],
+  provenance: { baseline: reproducibleProvenance(0), reform: reproducibleProvenance(1) },
+  report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
+};

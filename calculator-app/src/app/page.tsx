@@ -3,33 +3,27 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Spinner } from "@/components/ui";
-import { countryIds } from "@/libs/countries";
+import { COUNTRY_PREFERENCE_KEY, isCountryId } from "@/libs/countries";
 import { geolocationService } from "@/routing/geolocation/GeolocationService";
 
 /**
- * Root page — redirects to /:countryId based on IP geolocation. The
- * country index route owns the landing decision (ask vs reports).
+ * Root page — redirects to /:countryId based on preference or geolocation, which
+ * next.config.ts's redirects send on to that country's Build page.
  */
 export default function RootPage() {
   const router = useRouter();
 
   useEffect(() => {
     async function detect() {
-      const cached = getCachedCountry();
-      if (cached) {
-        router.replace(`/${cached}`);
+      const saved = getSavedCountry();
+      if (saved) {
+        router.replace(`/${saved}`);
         return;
       }
 
       try {
         const detected = await geolocationService.detectCountry();
-        // Validate against the supported country list before caching so a
-        // bad provider response (or an unsupported country) cannot poison
-        // the cache or drive the router into an unknown route. We widen
-        // `countryIds` to `readonly string[]` here so `.includes()` narrows
-        // the arbitrary detected value for us.
-        const allowedCountryIds: readonly string[] = countryIds;
-        const country = allowedCountryIds.includes(detected) ? detected : "us";
+        const country = isCountryId(detected) ? detected : "us";
         cacheCountry(country);
         router.replace(`/${country}`);
       } catch (error) {
@@ -52,16 +46,19 @@ export default function RootPage() {
   );
 }
 
-function getCachedCountry(): string | null {
-  const cachedData = localStorage.getItem("detectedCountry");
-  if (!cachedData) return null;
-
+function getSavedCountry(): string | null {
   try {
+    const preferred = localStorage.getItem(COUNTRY_PREFERENCE_KEY);
+    if (isCountryId(preferred)) return preferred;
+
+    const cachedData = localStorage.getItem("detectedCountry");
+    if (!cachedData) return null;
+
     const { country, timestamp } = JSON.parse(cachedData);
     const fourHoursInMs = 4 * 60 * 60 * 1000;
     if (Date.now() - timestamp < fourHoursInMs) {
       // Validate cached country is still a supported country ID
-      if (countryIds.includes(country)) {
+      if (isCountryId(country)) {
         return country;
       }
       console.warn(
@@ -70,16 +67,19 @@ function getCachedCountry(): string | null {
       );
     }
     localStorage.removeItem("detectedCountry");
-  } catch (error) {
-    console.warn("[RootPage] Invalid cached country data:", error);
-    localStorage.removeItem("detectedCountry");
+  } catch {
+    // Fall back to detection for unreadable storage or malformed cache data.
   }
   return null;
 }
 
 function cacheCountry(country: string): void {
-  localStorage.setItem(
-    "detectedCountry",
-    JSON.stringify({ country, timestamp: Date.now() }),
-  );
+  try {
+    localStorage.setItem(
+      "detectedCountry",
+      JSON.stringify({ country, timestamp: Date.now() }),
+    );
+  } catch {
+    // A failed cache write must not override successful detection.
+  }
 }

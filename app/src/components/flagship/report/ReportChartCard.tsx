@@ -1,5 +1,13 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
-import { IconArrowsMaximize, IconDownload } from '@tabler/icons-react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
+import { PolicyEngineWatermark } from '@policyengine/ui-kit/display';
+import { IconArrowsMaximize } from '@tabler/icons-react';
+import { ArticleFigure } from '@/components/article/ArticleFigure';
+import { DownloadMenu, type Download } from '@/components/DownloadMenu';
+import {
+  PICTURE_CHART_HEIGHT,
+  PictureFrame,
+} from '@/components/flagship/chartPicture/PictureFrame';
+import ShareChartButton, { type ShownChart } from '@/components/flagship/report/ShareChartButton';
 import {
   Button,
   Group,
@@ -10,6 +18,8 @@ import {
   TooltipTrigger,
 } from '@/components/ui';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { spacing, typography } from '@/designTokens';
 import { trackChartCsvDownloaded, trackChartSvgDownload } from '@/utils/analytics';
 import { downloadChartAsSvg, downloadCsv, type CsvData } from '@/utils/chartUtils';
@@ -25,21 +35,60 @@ interface ReportChartCardProps {
   controls?: ReactNode;
   /** Span every grid column. */
   fullWidth?: boolean;
-  /** SVG download filename; renders a download button when set. */
+  /**
+   * How tall the content is: a chart that shares its page with others, a
+   * chart alone in its tab, or content such as a tree of amounts, which is
+   * as tall as it is long and has no enlarged copy.
+   */
+  contentHeight?: 'shared' | 'alone' | 'own';
+  /** SVG download filename; "Download" offers the chart as an SVG when set. */
   downloadFilename?: string;
   csvData?: CsvData;
-  /** CSV download filename; renders a CSV download button when csvData is provided. */
+  /** CSV download filename; "Download" offers csvData as a CSV when both are set. */
   csvFilename?: string;
   /**
    * Why the CSV cannot be downloaded yet (its labels are loading, or failed
-   * to): the button shows, disabled, with this as its tooltip.
+   * to): its item in the menu shows, greyed, with this as its tooltip.
    */
   csvUnavailableReason?: string;
+  /** The chart as a link names it, with its switches where they are; the card has "Share" with it. */
+  share?: ShownChart;
+}
+
+/** A chart's height on a published report's page: that of a full-width card in the app. */
+const ARTICLE_CHART_HEIGHT = 280;
+
+/**
+ * A card of a report as a research post draws a figure, for a published
+ * report's page: its title, unless the page gives it another, the chart or
+ * table, PolicyEngine's mark, and the caption that the page's author wrote. In
+ * a link's picture, the picture's frame.
+ */
+export function ReportFigure({ title, children }: { title: string; children: ReactNode }) {
+  const { look, caption, title: titleOnPage } = useContext(ReportLookContext);
+  if (look === 'picture') {
+    return <PictureFrame title={title}>{children}</PictureFrame>;
+  }
+  return (
+    <ArticleFigure
+      title={titleOnPage ?? title}
+      watermark={
+        <PolicyEngineWatermark
+          styles={{ root: { display: 'flex', justifyContent: 'flex-end', marginTop: spacing.md } }}
+        />
+      }
+      caption={caption}
+    >
+      {children}
+    </ArticleFigure>
+  );
 }
 
 /**
  * Always-open chart card for the flagship report's economic impacts grid.
  * An expand button opens the chart, or its full-detail variant, in a dialog.
+ * On a published report's page it is a figure instead, without the buttons,
+ * and in a link's picture the chart alone.
  */
 export default function ReportChartCard({
   title,
@@ -48,12 +97,50 @@ export default function ReportChartCard({
   focusedChartHeight = 440,
   controls,
   fullWidth = false,
+  contentHeight = 'shared',
   downloadFilename,
   csvData,
   csvFilename,
   csvUnavailableReason,
+  share,
 }: ReportChartCardProps) {
+  const { look } = useContext(ReportLookContext);
   const [focused, setFocused] = useState(false);
+  const { ref: linkedCardRef } = useSharedChart(share?.card, share?.positions[0]);
+  const controlsRow = controls && (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm }}>
+      {controls}
+    </div>
+  );
+  if (look === 'picture') {
+    return (
+      <ReportFigure title={title}>
+        <div
+          style={{
+            height: contentHeight === 'own' ? undefined : PICTURE_CHART_HEIGHT,
+            minWidth: 0,
+          }}
+        >
+          {children}
+        </div>
+      </ReportFigure>
+    );
+  }
+  if (look === 'article') {
+    return (
+      <ReportFigure title={title}>
+        {controlsRow}
+        <div
+          style={{
+            height: contentHeight === 'own' ? undefined : ARTICLE_CHART_HEIGHT,
+            minWidth: 0,
+          }}
+        >
+          {children}
+        </div>
+      </ReportFigure>
+    );
+  }
   const chart = (enlarged: boolean) => (
     <ChartFrame
       title={title}
@@ -63,30 +150,31 @@ export default function ReportChartCard({
       csvUnavailableReason={csvUnavailableReason}
       headerActions={
         !enlarged && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Expand ${title}`}
-                onClick={() => setFocused(true)}
-              >
-                <IconArrowsMaximize size={18} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Expand chart</TooltipContent>
-          </Tooltip>
+          <>
+            {share && <ShareChartButton {...share} />}
+            {contentHeight !== 'own' && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Expand ${title}`}
+                    onClick={() => setFocused(true)}
+                  >
+                    <IconArrowsMaximize size={18} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Expand chart</TooltipContent>
+              </Tooltip>
+            )}
+          </>
         )
       }
     >
-      {controls && (
-        <div
-          style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm }}
-        >
-          {controls}
-        </div>
-      )}
-      {enlarged ? (
+      {controlsRow}
+      {contentHeight === 'own' ? (
+        <div style={{ minWidth: 0 }}>{children}</div>
+      ) : enlarged ? (
         <div style={{ height: `min(55dvh, ${focusedChartHeight}px)`, minWidth: 0 }}>
           {focusedContent ?? children}
         </div>
@@ -99,7 +187,12 @@ export default function ReportChartCard({
           style={{
             position: 'relative',
             flex: '1 1 auto',
-            minHeight: fullWidth ? '280px' : 'clamp(210px, calc((100vh - 620px) / 2), 280px)',
+            minHeight:
+              contentHeight === 'alone'
+                ? 'clamp(320px, 50vh, 480px)'
+                : fullWidth
+                  ? '280px'
+                  : 'clamp(210px, calc((100vh - 620px) / 2), 280px)',
             minWidth: 0,
           }}
         >
@@ -112,6 +205,7 @@ export default function ReportChartCard({
   );
   return (
     <section
+      ref={linkedCardRef}
       style={{
         minWidth: 0,
         gridColumn: fullWidth ? '1 / -1' : undefined,
@@ -140,7 +234,7 @@ export default function ReportChartCard({
   );
 }
 
-/** Title row with download actions above a bordered chart body. */
+/** Title row with the card's buttons above a bordered chart body. */
 function ChartFrame({
   children,
   headerActions,
@@ -159,9 +253,30 @@ function ChartFrame({
   csvUnavailableReason?: string;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const csvReasonId = useId();
-  const csvUnavailable = !!csvFilename && !!csvUnavailableReason;
-  const hasCsvDownload = !!csvFilename && (!!csvData || csvUnavailable);
+  const downloads: Download[] = [];
+  if (csvFilename && (csvData || csvUnavailableReason)) {
+    downloads.push({
+      label: 'Download CSV',
+      unavailableReason: csvUnavailableReason,
+      onDownload: () => {
+        if (csvData) {
+          trackChartCsvDownloaded();
+          downloadCsv(csvData, csvFilename);
+        }
+      },
+    });
+  }
+  if (downloadFilename) {
+    downloads.push({
+      label: 'Download SVG',
+      onDownload: () => {
+        if (contentRef.current) {
+          trackChartSvgDownload();
+          downloadChartAsSvg(contentRef.current, { title, filename: downloadFilename });
+        }
+      },
+    });
+  }
 
   return (
     // Fills the card, so the bordered body below can take the rest of its height.
@@ -172,63 +287,7 @@ function ChartFrame({
         </Text>
         <Group gap="xs" wrap="nowrap" className="tw:shrink-0">
           {headerActions}
-          {hasCsvDownload && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                {/* While unavailable it stays focusable (aria-disabled, not disabled), so its
-                    tooltip opens, and the reason is also its description. */}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="tw:shrink-0"
-                  aria-disabled={csvUnavailable || undefined}
-                  aria-describedby={csvUnavailable ? csvReasonId : undefined}
-                  onClick={() => {
-                    if (csvUnavailable) {
-                      return;
-                    }
-                    trackChartCsvDownloaded();
-                    downloadCsv(csvData!, csvFilename!);
-                  }}
-                  aria-label="Download CSV"
-                >
-                  <IconDownload size={18} />
-                  {csvUnavailable && (
-                    <span id={csvReasonId} className="tw:sr-only">
-                      {csvUnavailableReason}
-                    </span>
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="left">
-                {csvUnavailable ? csvUnavailableReason : 'Download CSV'}
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {downloadFilename && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="tw:shrink-0"
-                  onClick={() => {
-                    if (contentRef.current) {
-                      trackChartSvgDownload();
-                      downloadChartAsSvg(contentRef.current, {
-                        title,
-                        filename: downloadFilename,
-                      });
-                    }
-                  }}
-                  aria-label="Download as SVG"
-                >
-                  <IconDownload size={18} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="left">Download as SVG</TooltipContent>
-            </Tooltip>
-          )}
+          {downloads.length > 0 && <DownloadMenu label="Download" downloads={downloads} />}
         </Group>
       </Group>
 

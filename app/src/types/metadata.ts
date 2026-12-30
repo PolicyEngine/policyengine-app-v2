@@ -37,6 +37,33 @@ export interface V2CatalogReference {
   taxBenefitModelId: string;
 }
 
+/**
+ * One load of the v2 model catalog into the store: what parameters and
+ * variables loaded on demand are asked for under, and kept only while the
+ * store still holds it.
+ */
+export interface V2CatalogLoad {
+  countryId: string;
+  policyengineVersion: string;
+  /** The load's ID (`v2LoadId`), new each time the model catalog loads. */
+  loadId: string;
+}
+
+export interface ModelledProgram {
+  id: string;
+  name: string;
+  full_name?: string;
+  category?: string;
+  parameter_prefix?: string | null;
+  verified_start_year?: number;
+  verified_end_year?: number;
+}
+
+export type ModelledPolicies =
+  | { programs: ModelledProgram[] }
+  | { core: Record<string, any>; filtered: Record<string, any> }
+  | string; // The UK API may send the server-side path to programs.yaml.
+
 export interface MetadataApiPayload {
   status: string;
   message: string | null;
@@ -52,10 +79,7 @@ export interface MetadataApiPayload {
     };
     current_law_id: number;
     basicInputs: string[];
-    modelled_policies: {
-      core: Record<string, any>;
-      filtered: Record<string, any>;
-    };
+    modelled_policies: ModelledPolicies;
     version: string;
     spm?: SPMMetadata;
     /** Set only when the metadata came from the v2 routes. */
@@ -99,10 +123,7 @@ export interface MetadataState {
   };
   currentLawId: number;
   basicInputs: string[];
-  modelledPolicies: {
-    core: Record<string, any>;
-    filtered: Record<string, any>;
-  };
+  modelledPolicies: ModelledPolicies;
   version: string | null;
   spm?: SPMMetadata;
   /** The routes the current (or pending) metadata comes from; absent means v1. */

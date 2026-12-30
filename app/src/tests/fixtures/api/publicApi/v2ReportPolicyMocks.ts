@@ -2,6 +2,7 @@ import {
   STANDARD_DEDUCTION_JOINT,
   STANDARD_DEDUCTION_SINGLE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { PolicyMetadata } from '@/types/metadata/policyMetadata';
 
@@ -12,6 +13,19 @@ export const REFORM_POLICY_METADATA: PolicyMetadata = {
   api_version: 'v1',
   policy_json: { [STANDARD_DEDUCTION_SINGLE]: { '2026-01-01.2100-12-31': 20000 } },
   policy_hash: 'reform-hash',
+};
+
+/**
+ * A reform policy that changes two parameters, one of which the current
+ * model no longer has, as API v1 reports it.
+ */
+export const REFORM_WITH_REMOVED_PARAMETER_METADATA: PolicyMetadata = {
+  ...REFORM_POLICY_METADATA,
+  policy_json: {
+    ...REFORM_POLICY_METADATA.policy_json,
+    [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 5000 },
+  },
+  missing_parameters: [REMOVED_US_PARAMETER],
 };
 
 /** The same reform policy, as the report hooks hand it to the page once parsed. */

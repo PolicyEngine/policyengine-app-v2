@@ -5,6 +5,12 @@ import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { buildParameterSearchEntries, createParameterSearchIndex } from '@/libs/parameterSearch';
 import AskPage from '@/pages/flagship/Ask.page';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const FIXTURE_COLLECTION = {
   'gov.irs': { type: 'parameterNode', parameter: 'gov.irs', label: 'IRS' },
   'gov.irs.credits': { type: 'parameterNode', parameter: 'gov.irs.credits', label: 'credits' },

@@ -4,12 +4,21 @@
  * imports so the article page can use it without loading Recharts.
  */
 
+import { readingTimeForWords } from "../../../../app/src/components/article/readingTime";
+
 /** A ```chart fence; either fence line may carry trailing spaces or a CR. */
 export const CHART_FENCE = /^```chart[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm;
+/** A ```household fence (BlogHousehold), read the same way as a chart. */
+export const HOUSEHOLD_FENCE =
+  /^```household[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm;
 const PROSE_FIELDS = ["title", "subtitle", "note", "source"];
 
 export function chartBlocksAsProse(markdown: string): string {
-  return markdown.replace(CHART_FENCE, (_, raw: string) => {
+  return blocksAsProse(blocksAsProse(markdown, CHART_FENCE), HOUSEHOLD_FENCE);
+}
+
+function blocksAsProse(markdown: string, fence: RegExp): string {
+  return markdown.replace(fence, (_, raw: string) => {
     try {
       const spec: unknown = JSON.parse(raw);
       if (!spec || typeof spec !== "object") return " ";
@@ -23,8 +32,8 @@ export function chartBlocksAsProse(markdown: string): string {
   });
 }
 
-/** "N min read" at 200 words a minute. */
+/** "N min read" for a post. */
 export function readingTimeLabel(markdown: string): string {
   const words = chartBlocksAsProse(markdown).trim().split(/\s+/).length;
-  return `${Math.ceil(words / 200)} min read`;
+  return readingTimeForWords(words);
 }

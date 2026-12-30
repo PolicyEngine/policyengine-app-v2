@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { transformConstituencyAbsoluteChange } from '@/adapters/constituency/constituencyDataAdapter';
 import { normalizeSocietyWideOutput } from '@/adapters/societyWideOutputNormalizer';
 import {
   EXPECTED_BY_CONSTITUENCY,
@@ -48,22 +47,6 @@ describe('normalizeSocietyWideOutput', () => {
       ...Object.values(result.local_authority_impact.by_local_authority),
     ] as object[];
     expect(areas.some((area) => 'x' in area || 'y' in area)).toBe(false);
-  });
-
-  test('given a normalized result then the map adapter reads every area', () => {
-    // When
-    const result = normalizeSocietyWideOutput(LIST_SHAPE_UK_RESULT) as any;
-    const points = transformConstituencyAbsoluteChange(result.constituency_impact.by_constituency);
-
-    // Then
-    expect(points).toHaveLength(LIST_SHAPE_CONSTITUENCY_IMPACT.length);
-    // The point keeps the area's ONS code, which joins it to its boundary on the map.
-    expect(points[0]).toEqual({
-      id: 'Aldershot',
-      label: 'Aldershot',
-      value: 571.146162,
-      code: 'E14001063',
-    });
   });
 
   test('given the keyed shape then returns the same result unchanged', () => {

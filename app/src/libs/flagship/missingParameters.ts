@@ -1,17 +1,24 @@
+import type { components } from '@/api/publicApi/schema';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { V1PolicyContent } from '@/types/metadata/policyMetadata';
 
 /**
- * The parameters a v1 policy sets that the current model no longer has, as
- * the API reports them. Empty when there are none, and when the API did not
- * check (an older API, or a check it could not run): the API's answer blocks
- * a run only with a list. The browser's own check of a draft's or a
- * report's changes (`pathsMissingFromModel`) stands apart from it.
+ * The parameters a policy sets that the current model no longer has, as the
+ * API reports them: an API v1 policy (`GET /{country}/policy/{id}`) or an
+ * API v2 policy (`GET /v2/policies/{id}`). Empty when there are none, and
+ * when the API did not check (an older API, or a check it could not run):
+ * the API's answer blocks a run only with a list. The browser's own check of
+ * a draft's or a report's changes (`pathsMissingFromModel`) stands apart
+ * from it.
  */
 export function policyMissingParameters(
-  policy: Pick<V1PolicyContent, 'missing_parameters'> | null | undefined
+  policy:
+    | Pick<V1PolicyContent, 'missing_parameters'>
+    | Pick<components['schemas']['PolicyItem'], 'missing_parameters'>
+    | null
+    | undefined
 ): string[] {
   const reported = policy?.missing_parameters;
   return Array.isArray(reported) ? reported.filter((path) => typeof path === 'string') : [];

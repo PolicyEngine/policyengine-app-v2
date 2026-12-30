@@ -1,7 +1,7 @@
 /**
- * The report's waterfall chart: the shared WaterfallChart's stacked bars
- * (a transparent base under a visible change), with a value axis that hugs
- * the data and a label on every bar.
+ * The report's waterfall chart: stacked bars (a transparent base under a
+ * visible change), with a value axis that hugs the data and a label on
+ * every bar.
  */
 
 import type { ReactElement } from 'react';

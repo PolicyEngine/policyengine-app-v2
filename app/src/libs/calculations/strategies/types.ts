@@ -20,26 +20,6 @@ export interface RefetchConfig {
 }
 
 /**
- * Progress information for in-progress calculations
- */
-export interface ProgressInfo {
-  /**
-   * Progress percentage (0-100)
-   */
-  progress: number;
-
-  /**
-   * Human-readable status message
-   */
-  message: string;
-
-  /**
-   * Estimated time remaining in milliseconds
-   */
-  estimatedTimeRemaining: number;
-}
-
-/**
  * Strategy interface for executing calculations
  * Each calculation type (economy, household) implements this interface
  */
@@ -48,9 +28,15 @@ export interface CalcExecutionStrategy {
    * Execute a calculation with the given parameters
    * @param params - Calculation parameters
    * @param metadata - Calculation metadata (includes reportId for household sim-level calcs)
+   * @param previous - The calculation's status from its last poll, as the
+   *   query cache holds it; none for its first request
    * @returns Promise resolving to calculation status
    */
-  execute: (params: CalcParams, metadata: CalcMetadata) => Promise<CalcStatus>;
+  execute: (
+    params: CalcParams,
+    metadata: CalcMetadata,
+    previous?: CalcStatus
+  ) => Promise<CalcStatus>;
 
   /**
    * Get the refetch configuration for this strategy

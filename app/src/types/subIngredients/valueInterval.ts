@@ -56,10 +56,7 @@ export class ValueIntervalCollection {
   // addInterval(startDate: string, endDate: string, value: any): void {
   addInterval(interval: ValueInterval): void {
     const { startDate, endDate, value } = interval;
-    this.validateISODateString(startDate);
-    this.validateISODateString(endDate);
-
-    this.validateValidInterval(startDate, endDate);
+    this.validateInterval(startDate, endDate);
 
     const newInterval: ValueInterval = { startDate, endDate, value };
 
@@ -81,23 +78,24 @@ export class ValueIntervalCollection {
    * { "2023-01-01": 100, "2023-02-01": 200 }
    */
   addValuesList(valuesList: ValuesList): void {
-    const sortedList = this.sortValuesList(valuesList);
-    const allStartDates = Object.keys(sortedList);
-
-    for (const [date, value] of Object.entries(sortedList)) {
-      // If last entry in Object, add an interval until FOREVER
-      if (allStartDates.indexOf(date) === allStartDates.length - 1) {
-        this.addInterval({ startDate: date, endDate: FOREVER, value } as ValueInterval);
+    const dates = Object.keys(valuesList).sort((a, b) => this.parseDate(a) - this.parseDate(b));
+    // A fresh history is already disjoint because each interval ends before the next.
+    const fresh = this.intervals.length === 0;
+    const intervals: ValueInterval[] = [];
+    for (let i = 0; i < dates.length; i++) {
+      const startDate = dates[i];
+      const endDate =
+        i === dates.length - 1 ? FOREVER : this.getDayBefore(this.parseDate(dates[i + 1]));
+      const interval = { startDate, endDate, value: valuesList[startDate] };
+      if (fresh) {
+        this.validateInterval(startDate, endDate);
+        intervals.push(interval);
+      } else {
+        this.addInterval(interval);
       }
-      // Otherwise, add an interval with end date of the day before the next date in the Object
-      else {
-        const nextDate = allStartDates[allStartDates.indexOf(date) + 1];
-        this.addInterval({
-          startDate: date,
-          endDate: this.getDayBefore(this.parseDate(nextDate)),
-          value,
-        } as ValueInterval);
-      }
+    }
+    if (fresh) {
+      this.intervals = this.mergeSortedAdjacentSameValueIntervals(intervals);
     }
   }
 
@@ -273,7 +271,10 @@ export class ValueIntervalCollection {
     }
   }
 
-  private validateValidInterval(startDate: string, endDate: string) {
+  private validateInterval(startDate: string, endDate: string) {
+    this.validateISODateString(startDate);
+    this.validateISODateString(endDate);
+
     if (startDate === '' || endDate === '') {
       throw new Error(`Invalid interval: start date and end date cannot be empty`);
     }
@@ -283,12 +284,6 @@ export class ValueIntervalCollection {
         `Invalid interval: start date ${startDate} must be before end date ${endDate}`
       );
     }
-  }
-
-  private sortValuesList(valuesList: ValuesList): ValuesList {
-    return Object.fromEntries(
-      Object.entries(valuesList).sort(([a], [b]) => new Date(a).getTime() - new Date(b).getTime())
-    );
   }
 
   /**
@@ -312,7 +307,12 @@ export class ValueIntervalCollection {
       const dayAfterCurrentEnd = this.getDayAfter(this.parseDate(currentInterval.endDate));
       const isAdjacent =
         this.parseDate(nextInterval.startDate) === this.parseDate(dayAfterCurrentEnd);
-      const hasSameValue = currentInterval.value === nextInterval.value;
+      // By content: two intervals can hold equal lists as separate arrays.
+      const hasSameValue =
+        currentInterval.value === nextInterval.value ||
+        (Array.isArray(currentInterval.value) &&
+          Array.isArray(nextInterval.value) &&
+          JSON.stringify(currentInterval.value) === JSON.stringify(nextInterval.value));
 
       if (isAdjacent && hasSameValue) {
         // Merge: extend current interval's end date to include next interval

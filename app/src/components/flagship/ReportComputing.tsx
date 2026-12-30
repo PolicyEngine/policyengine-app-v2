@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IconCheck } from '@tabler/icons-react';
-import ProvisionList from '@/components/flagship/ProvisionList';
+import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
 import { Progress, Spinner, Stack, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { formatElapsed, ReportStage } from '@/libs/flagship/reportStages';
@@ -152,7 +152,10 @@ export function ReportComputingScreen({
             </Text>
           </Stack>
         ) : provisions.length > 0 ? (
-          <ProvisionList provisions={provisions} />
+          <PolicyValuesTable
+            columns={[provisionsColumn(provisions, 'After')]}
+            recorded={provisions}
+          />
         ) : (
           <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
             Provision detail is unavailable for this report.

@@ -1,7 +1,13 @@
 import { render, screen } from '@test-utils';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { ReportComputingScreen, ReportUnresolvable } from '@/components/flagship/ReportComputing';
 import type { ReportStage } from '@/libs/flagship/reportStages';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const stages: ReportStage[] = [
   { id: 'report', label: 'Loading the report', state: 'done' },

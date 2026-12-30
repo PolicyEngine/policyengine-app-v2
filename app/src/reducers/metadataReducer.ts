@@ -4,7 +4,7 @@ import { fetchMetadata as fetchMetadataApi } from '@/api/metadata';
 import type { V1ShapedVariable } from '@/api/publicApi/catalogVariables';
 import { fetchV2ModelCatalogMetadata } from '@/api/publicApi/modelCatalog';
 import { buildParameterTree } from '@/libs/buildParameterTree';
-import { MetadataRoutes, MetadataState, V2CatalogReference } from '@/types/metadata';
+import { MetadataRoutes, MetadataState, V2CatalogLoad, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { ValuesList } from '@/types/subIngredients/valueInterval';
 
@@ -25,6 +25,21 @@ function requestCountry(request: MetadataRequest): string {
 
 function requestRoutes(request: MetadataRequest): MetadataRoutes {
   return typeof request === 'string' ? 'v1' : request.routes;
+}
+
+/**
+ * Whether the store still holds this load of the v2 model catalog. Parameters
+ * and variables loaded on demand join the store only under the load they
+ * were asked for: a response for an earlier load, country or catalog version
+ * is dropped.
+ */
+export function holdsCatalogLoad(state: MetadataState, load: V2CatalogLoad): boolean {
+  return (
+    state.routes === 'v2' &&
+    state.v2LoadId === load.loadId &&
+    state.currentCountry === load.countryId &&
+    state.v2Catalog?.policyengineVersion === load.policyengineVersion
+  );
 }
 
 const initialState: MetadataState = {
@@ -100,30 +115,21 @@ const metadataSlice = createSlice({
       return { ...initialState, currentCountry: state.currentCountry };
     },
     /**
-     * Parameters loaded on demand from the v2 routes join the store, for
-     * the catalog version they came from only: a response for an earlier
-     * country or version is dropped.
+     * Parameters loaded on demand from the v2 routes join the store, under
+     * the model catalog load they were asked for only (see holdsCatalogLoad).
      */
     catalogParametersLoaded(
       state,
-      action: PayloadAction<{
-        countryId: string;
-        policyengineVersion: string;
-        /** The model catalog load the parameters were asked for under. */
-        loadId: string;
-        parameters: ParameterMetadataCollection;
-        parameterIds: Record<string, string>;
-        missingNames: string[];
-      }>
+      action: PayloadAction<
+        V2CatalogLoad & {
+          parameters: ParameterMetadataCollection;
+          parameterIds: Record<string, string>;
+          missingNames: string[];
+        }
+      >
     ) {
-      const { countryId, policyengineVersion, loadId, parameters, parameterIds, missingNames } =
-        action.payload;
-      if (
-        state.routes !== 'v2' ||
-        state.v2LoadId !== loadId ||
-        state.currentCountry !== countryId ||
-        state.v2Catalog?.policyengineVersion !== policyengineVersion
-      ) {
+      const { parameters, parameterIds, missingNames } = action.payload;
+      if (!holdsCatalogLoad(state, action.payload)) {
         return;
       }
       Object.assign(state.parameters, parameters);
@@ -137,28 +143,20 @@ const metadataSlice = createSlice({
     /**
      * Every variable of a catalog version, loaded once in the background on
      * the v2 routes, joins the store in v1's shape, with the dated values of
-     * the parameters their adds or subtracts name. A response for an earlier
-     * model catalog load, country or version is dropped.
+     * the parameters their adds or subtracts name, under the model catalog
+     * load they were asked for only (see holdsCatalogLoad).
      */
     catalogVariablesLoaded(
       state,
-      action: PayloadAction<{
-        countryId: string;
-        policyengineVersion: string;
-        /** The model catalog load the variables were asked for under. */
-        loadId: string;
-        variables: Record<string, V1ShapedVariable>;
-        partParameterValues: Record<string, ValuesList>;
-      }>
+      action: PayloadAction<
+        V2CatalogLoad & {
+          variables: Record<string, V1ShapedVariable>;
+          partParameterValues: Record<string, ValuesList>;
+        }
+      >
     ) {
-      const { countryId, policyengineVersion, loadId, variables, partParameterValues } =
-        action.payload;
-      if (
-        state.routes !== 'v2' ||
-        state.v2LoadId !== loadId ||
-        state.currentCountry !== countryId ||
-        state.v2Catalog?.policyengineVersion !== policyengineVersion
-      ) {
+      const { loadId, variables, partParameterValues } = action.payload;
+      if (!holdsCatalogLoad(state, action.payload)) {
         return;
       }
       state.variables = variables;

@@ -178,14 +178,14 @@ describe("UK CliffWatch routes", () => {
     expect(ukCliffRewrites).toEqual([]);
   });
 
-  test("proxies the US CliffWatch zone only under /us/", async () => {
+  test("proxies the CliffWatch zone only under /cliffwatch and /us/", async () => {
     const usZoneRewrites = (await getAllRewrites()).filter(
       (rewrite) => new URL(rewrite.destination, "https://x").host === US_ZONE,
     );
 
     expect(usZoneRewrites.length).toBeGreaterThan(0);
     for (const rewrite of usZoneRewrites) {
-      expect(rewrite.source).toMatch(/^\/us\//);
+      expect(rewrite.source).toMatch(/^\/(?:us\/)?cliffwatch(\/|$)/);
     }
   });
 
@@ -352,7 +352,34 @@ describe("US CliffWatch routes", () => {
   });
 });
 
-describe("CliffWatch research card image", () => {
+describe("Canonical /cliffwatch and NZ CliffWatch routes", () => {
+  test("proxies /cliffwatch and /cliffwatch/nz with no redirect", async () => {
+    await fc.assert(
+      fc.asyncProperty(suffix, query, async (rest, search) => {
+        const resolved = await resolveRoute(`/cliffwatch${rest}${search}`);
+
+        expect(resolved.hops).toEqual([]);
+        expect(resolved.upstream?.host).toBe(US_ZONE);
+        expect(resolved.upstream?.pathname).toBe(rest || "/");
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  test.each(["/nz/cliffwatch", "/nz/cliff-watch"])(
+    "308s %s straight to /cliffwatch/nz in one hop",
+    async (source) => {
+      const resolved = await resolveRoute(`${source}?profile=example`);
+
+      expect(resolved.hops).toEqual(["/cliffwatch/nz?profile=example"]);
+      expect(resolved.upstream?.host).toBe(US_ZONE);
+      expect(resolved.upstream?.pathname).toBe("/nz");
+    },
+  );
+});
+
+// CliffWatch is a tool, so it has no Research card; apps.json keeps its image.
+describe("CliffWatch apps.json image", () => {
   test("uses a current CliffWatch screenshot that exists on disk", () => {
     const cliffwatch = (appsData as { slug?: string; image?: string }[]).find(
       (app) => app.slug === "cliffwatch",

@@ -109,14 +109,16 @@ describe('EconomicImpactCharts for the UK with v3 on the v2 routes', () => {
     expect(programmes).toHaveTextContent('Budgetary impact (£bn)');
   });
 
-  function programmeCsvButton() {
+  /** "Download CSV" in the programme card's menu, which this opens. */
+  async function programmeCsvItem() {
     const programmes = screen
       .getByRole('button', { name: 'Expand Budgetary impact by programme' })
       .closest('section') as HTMLElement;
-    return within(programmes).getByRole('button', { name: 'Download CSV' });
+    await userEvent.click(within(programmes).getByRole('button', { name: 'Download' }));
+    return screen.getByRole('menuitem', { name: 'Download CSV' });
   }
 
-  test('given the variables still loading then the programme CSV waits for their names', () => {
+  test('given the variables still loading then the programme CSV waits for their names', async () => {
     // Given
     answerVariables = () => new Promise<Response>(() => {});
 
@@ -124,8 +126,9 @@ describe('EconomicImpactCharts for the UK with v3 on the v2 routes', () => {
     renderCharts();
 
     // Then
-    expect(programmeCsvButton()).toHaveAttribute('aria-disabled', 'true');
-    expect(programmeCsvButton()).toHaveAccessibleDescription('Loading programme names');
+    const csvItem = await programmeCsvItem();
+    expect(csvItem).toHaveAttribute('aria-disabled', 'true');
+    expect(csvItem).toHaveAccessibleDescription('Loading programme names');
   });
 
   test('given the variables fail then the programme CSV stays unavailable', async () => {
@@ -137,8 +140,9 @@ describe('EconomicImpactCharts for the UK with v3 on the v2 routes', () => {
 
     // Then
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(programmeCsvButton()).toHaveAttribute('aria-disabled', 'true');
-    expect(programmeCsvButton()).toHaveAccessibleDescription('Could not load the programme names');
+    const csvItem = await programmeCsvItem();
+    expect(csvItem).toHaveAttribute('aria-disabled', 'true');
+    expect(csvItem).toHaveAccessibleDescription('Could not load the programme names');
   });
 
   test('given the variables arrive then the programme CSV can be downloaded', async () => {
@@ -146,7 +150,8 @@ describe('EconomicImpactCharts for the UK with v3 on the v2 routes', () => {
     renderCharts();
 
     // Then
-    await waitFor(() => expect(programmeCsvButton()).not.toHaveAttribute('aria-disabled'));
+    const csvItem = await programmeCsvItem();
+    await waitFor(() => expect(csvItem).not.toHaveAttribute('aria-disabled'));
   });
 
   test('given the programme CSV unavailable then clicking it downloads nothing', async () => {
@@ -156,7 +161,7 @@ describe('EconomicImpactCharts for the UK with v3 on the v2 routes', () => {
     renderCharts();
 
     // When
-    await user.click(programmeCsvButton());
+    await user.click(await programmeCsvItem());
 
     // Then
     expect(mockDownloadCsv).not.toHaveBeenCalled();

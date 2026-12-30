@@ -1,16 +1,22 @@
 import { useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useDispatch, useSelector } from 'react-redux';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useSelector, useStore } from 'react-redux';
+import type { Store } from 'redux';
 import { fetchCatalogVariables } from '@/api/publicApi/catalogVariables';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
+import {
+  fetchWhileFollowing,
+  putUnderCatalogLoad,
+  retryCatalogLoad,
+} from '@/libs/flagship/catalogLoad';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import {
   catalogVariablesLoaded,
   selectV2CatalogVersion,
   selectV2LoadId,
 } from '@/reducers/metadataReducer';
-import type { AppDispatch, RootState } from '@/store';
+import type { RootState } from '@/store';
 
 /**
  * Whether every variable of the model is in the metadata store
@@ -84,30 +90,35 @@ function useV2VariablesTarget(): VariablesTarget {
 /**
  * The one query both the readers and the background load use: it fetches
  * the catalog version's variables and puts them in the store, under the
- * load they were asked for (a response for an earlier load is dropped).
- * A catalog version's variables never change, so it is never stale, and the
+ * load they were asked for. If the store's model catalog was replaced
+ * meanwhile, the store drops them and the query fails
+ * (CatalogReloadedError), so its cached entry is never a success whose
+ * variables are not in the store. A failed download is retried by
+ * retryCatalogLoad's rule, set here so the background load and the readers
+ * sharing its request retry alike; the background load follows the query
+ * (fetchWhileFollowing), so the retries go on when readers go away. A
+ * catalog version's variables never change, so it is never stale, and the
  * current load's entry is kept for the session (`gcTime: Infinity`); an
  * earlier load's entry is removed when a new load starts (see
  * useV2VariablesInBackground), so only one load's variables stay cached.
  */
-function catalogVariablesQuery(dispatch: AppDispatch, target: VariablesTarget) {
+function catalogVariablesQuery(
+  store: Store<RootState>,
+  queryClient: QueryClient,
+  target: VariablesTarget
+) {
   const { countryId, policyengineVersion, loadId } = target;
   return {
     queryKey: v2CatalogVariablesKey(countryId, policyengineVersion, loadId),
     queryFn: async () => {
-      const loaded = await fetchCatalogVariables(countryId, policyengineVersion!);
-      dispatch(
-        catalogVariablesLoaded({
-          countryId,
-          policyengineVersion: policyengineVersion!,
-          loadId: loadId!,
-          ...loaded,
-        })
-      );
+      const load = { countryId, policyengineVersion: policyengineVersion!, loadId: loadId! };
+      const loaded = await fetchCatalogVariables(countryId, load.policyengineVersion);
+      putUnderCatalogLoad(store, load, catalogVariablesLoaded({ ...load, ...loaded }));
       return loaded;
     },
     staleTime: Infinity,
     gcTime: Infinity,
+    retry: retryCatalogLoad(queryClient),
   };
 }
 
@@ -117,10 +128,14 @@ function useV1Variables(): V3VariablesStatus {
 }
 
 function useV2Variables(): V3VariablesStatus {
-  const dispatch = useDispatch<AppDispatch>();
+  const store = useStore<RootState>();
+  const queryClient = useQueryClient();
   const metadata = useFlagshipMetadataStatus();
   const target = useV2VariablesTarget();
-  const query = useQuery({ ...catalogVariablesQuery(dispatch, target), enabled: target.enabled });
+  const query = useQuery({
+    ...catalogVariablesQuery(store, queryClient, target),
+    enabled: target.enabled,
+  });
 
   if (target.inStore) {
     return { status: 'ready', message: null, retry: query.refetch };
@@ -156,7 +171,7 @@ export const useV3Variables: () => V3VariablesStatus =
  * v1 routes, where the whole metadata holds the variables.
  */
 function useV2VariablesInBackground(): void {
-  const dispatch = useDispatch<AppDispatch>();
+  const store = useStore<RootState>();
   const target = useV2VariablesTarget();
   const queryClient = useQueryClient();
   const { countryId, policyengineVersion, loadId, inStore, enabled } = target;
@@ -168,19 +183,20 @@ function useV2VariablesInBackground(): void {
       queryKey: [V2_CATALOG_VARIABLES],
       predicate: (cached) => cached.queryKey[3] !== loadId,
     });
-    // A failure stays in the query, where views waiting for the variables report it.
-    queryClient
-      .fetchQuery(
-        catalogVariablesQuery(dispatch, {
-          countryId,
-          policyengineVersion,
-          loadId,
-          inStore,
-          enabled,
-        })
-      )
-      .catch(() => undefined);
-  }, [countryId, policyengineVersion, loadId, inStore, enabled, queryClient, dispatch]);
+    // The query retries a failed download (see retryCatalogLoad); a
+    // failure that remains stays in the query, where views waiting for the
+    // variables report it.
+    fetchWhileFollowing(
+      queryClient,
+      catalogVariablesQuery(store, queryClient, {
+        countryId,
+        policyengineVersion,
+        loadId,
+        inStore,
+        enabled,
+      })
+    ).catch(() => undefined);
+  }, [countryId, policyengineVersion, loadId, inStore, enabled, queryClient, store]);
 }
 
 function noBackgroundLoad(): void {}

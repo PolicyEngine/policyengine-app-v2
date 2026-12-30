@@ -33,7 +33,7 @@ interface UseHydrateCalculationCacheParams {
  * for completed reports when accessed via direct URL.
  *
  * @example
- * // In ReportOutput.page:
+ * // In app v3's report page (Report.page):
  * useHydrateCalculationCache({
  *   report,
  *   outputType,
@@ -63,7 +63,7 @@ export function useHydrateCalculationCache({
 
     // HOUSEHOLD vs ECONOMY: Different hydration strategies
     if (outputType === 'household') {
-      // Read simulations from cache (already fetched by useUserReportById)
+      // Read simulations from cache (already fetched by useFlagshipReport)
       const simulationIds = report?.simulationIds || [];
       const simulations = simulationIds
         .map((id) => queryClient.getQueryData<Simulation>(simulationKeys.byId(id)))

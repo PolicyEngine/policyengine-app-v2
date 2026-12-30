@@ -4,8 +4,18 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import type { FlagshipReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
 import { scorecardClaim } from '@/tests/fixtures/libs/flagship/scorecardComparisonMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockCalcStatus = vi.fn();
 // The report's policies; a baseline policy with parameters is a custom baseline.
@@ -18,15 +28,6 @@ const META: FlagshipReportMeta = {
   title: 'Test Reform',
   sourceNote: 'Hand-built',
   createdAt: '2026-10-13T00:00:00Z',
-  provisions: [
-    {
-      path: 'gov.irs.credits.ctc.refundable.individual_max',
-      breadcrumb: 'IRS → Credits → CTC → Refundable maximum',
-      unit: 'currency-USD',
-      baselineValue: 1700,
-      value: 499,
-    },
-  ],
 };
 let mockMeta: FlagshipReportMeta = META;
 const mockStartCalculationOnLoad = vi.fn();
@@ -84,6 +85,42 @@ vi.mock('@/api/budgetWindow', async (importOriginal) => ({
   fetchBudgetWindow: async () => ({ status: 'computing', result: null, progress: 10 }),
 }));
 
+const CTC_PATH = 'gov.irs.credits.ctc.amount.base[0].amount';
+/** The report's reform policy (simulation s2's): one Child Tax Credit change. */
+const CTC_REFORM_POLICY = {
+  id: '9',
+  label: 'CTC to $2,500',
+  parameters: [
+    {
+      name: CTC_PATH,
+      values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 2500 }],
+    },
+  ],
+};
+
+/**
+ * The report's changes come from its reform policy: load it, with the
+ * parameter's name and current law ($2,200) the change is read against.
+ */
+function loadCtcReform() {
+  seedMetadata({
+    countryId: 'us',
+    parameters: {
+      [CTC_PATH]: {
+        parameter: CTC_PATH,
+        label: 'Base amount',
+        type: 'parameter',
+        unit: 'currency-USD',
+        values: { '2025-01-01': 2200 },
+      },
+    },
+    regions: [],
+    firstYear: 2025,
+    lastYear: 2035,
+  });
+  mockPolicies.current = [CTC_REFORM_POLICY];
+}
+
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -105,6 +142,8 @@ describe('FlagshipReportPage', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    localStorage.clear();
+    store.dispatch(clearMetadata());
   });
 
   test('given the report runs then it asks for the region estimate', () => {
@@ -137,8 +176,11 @@ describe('FlagshipReportPage', () => {
     renderPage();
 
     expect(screen.getByText('Calculating the nationwide results')).toBeInTheDocument();
-    expect(screen.queryByText('Adjust parameters')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /recompute/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Create new report|Update existing report/ })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
   test('given the run failed then the error shows, without the adjust panel', () => {
@@ -152,7 +194,7 @@ describe('FlagshipReportPage', () => {
 
     renderPage();
 
-    expect(screen.queryByText('Adjust parameters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
   });
   describe('given what the report is compared with', () => {
     const PLAN_B_META: FlagshipReportMeta = {
@@ -174,6 +216,27 @@ describe('FlagshipReportPage', () => {
       expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
     });
 
+    test('given a saved reform its reader has since archived then the results say it was archived', async () => {
+      mockMeta = {
+        ...META,
+        baseline: {
+          reformId: saveComparedReform({ archived: true }),
+          policyId: '2',
+          label: 'Plan B',
+        },
+      };
+      mockCalcStatus.mockReturnValue({
+        status: 'complete',
+        isComplete: true,
+        isError: false,
+        result: createMockSocietyWideOutput(),
+      });
+
+      renderPage();
+
+      expect(await screen.findByText('Compared with Plan B (archived)')).toBeInTheDocument();
+    });
+
     test('given a report from before baselines then it reads as current law', () => {
       mockCalcStatus.mockReturnValue({
         status: 'complete',
@@ -188,13 +251,9 @@ describe('FlagshipReportPage', () => {
     });
 
     describe('given a single Child Tax Credit change', () => {
-      const CTC_PROVISION = {
-        path: 'gov.irs.credits.ctc.amount.base[0].amount',
-        breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
-        unit: 'currency-USD',
-        baselineValue: 2200,
-        value: 2500,
-      };
+      beforeEach(() => {
+        loadCtcReform();
+      });
       const complete = () =>
         mockCalcStatus.mockReturnValue({
           status: 'complete',
@@ -203,27 +262,60 @@ describe('FlagshipReportPage', () => {
           result: createMockSocietyWideOutput(),
         });
 
-      test('given current law then the cover says which way it moves', () => {
-        mockMeta = { ...META, provisions: [CTC_PROVISION] };
+      test("given a saved reform then the changes card shows that reform's values between current law and the reform's", () => {
+        mockMeta = PLAN_B_META;
+        mockPolicies.current = [
+          CTC_REFORM_POLICY,
+          {
+            id: '2',
+            label: 'Plan B',
+            parameters: [
+              {
+                name: CTC_PATH,
+                values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 2300 }],
+              },
+            ],
+          },
+        ];
         complete();
 
         renderPage();
 
+        const card = screen.getByRole('region', { name: 'Policy changes' });
         expect(
-          screen.getByRole('heading', { level: 1, name: 'Increasing the Child Tax Credit' })
-        ).toBeInTheDocument();
+          within(card)
+            .getAllByRole('columnheader')
+            .map((heading) => heading.textContent)
+        ).toEqual(['Change', 'Current law', 'Plan B', 'After', 'Start', 'End']);
+        expect(
+          within(card)
+            .getAllByRole('cell')
+            .map((cell) => cell.textContent)
+        ).toEqual(['$2,200', '$2,300', '$2,500', 'Jan 1, 2026', 'No end date']);
       });
 
-      test('given a saved reform then the cover does not read the move against current law', () => {
-        mockMeta = { ...PLAN_B_META, provisions: [CTC_PROVISION] };
+      test("given current law then the cover is headed by the report's name, not by the change to the credit", () => {
+        mockMeta = META;
         complete();
 
         renderPage();
 
-        expect(
-          screen.getByRole('heading', { level: 1, name: 'Changing the Child Tax Credit' })
-        ).toBeInTheDocument();
+        // The reform's change has loaded: its row is in the overview's table
+        expect(screen.getAllByText('Maximum credit per child').length).toBeGreaterThan(0);
+        expect(screen.getByRole('heading', { level: 1, name: 'Test Reform' })).toBeInTheDocument();
         expect(screen.queryByText(/Increasing the Child Tax Credit/)).not.toBeInTheDocument();
+      });
+
+      test("given a saved reform then the cover is headed by the report's name", () => {
+        mockMeta = PLAN_B_META;
+        complete();
+
+        renderPage();
+
+        // The reform's change has loaded: its row is in the overview's table
+        expect(screen.getAllByText('Maximum credit per child').length).toBeGreaterThan(0);
+        expect(screen.getByRole('heading', { level: 1, name: 'Test Reform' })).toBeInTheDocument();
+        expect(screen.queryByText(/Changing the Child Tax Credit/)).not.toBeInTheDocument();
       });
     });
 
@@ -256,6 +348,7 @@ describe('FlagshipReportPage', () => {
     test('given a failed run then Build gets the reform back with the same comparison', async () => {
       clearDraftReform();
       mockMeta = PLAN_B_META;
+      loadCtcReform();
       mockCalcStatus.mockReturnValue({
         status: 'error',
         isComplete: false,
@@ -266,7 +359,7 @@ describe('FlagshipReportPage', () => {
       const user = userEvent.setup();
 
       renderPage();
-      await user.click(screen.getByRole('button', { name: 'Edit the reform' }));
+      await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
 
       expect(getDraftReform()?.baselineReformId).toBe('rf-plan-b');
       clearDraftReform();
@@ -320,6 +413,7 @@ describe('FlagshipReportPage', () => {
         })
       )
     );
+    loadCtcReform();
     mockCalcStatus.mockReturnValue(COMPLETE);
 
     renderPage();

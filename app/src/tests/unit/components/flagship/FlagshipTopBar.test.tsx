@@ -1,24 +1,63 @@
-import { renderWithCountry, screen, userEvent } from '@test-utils';
+import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import FlagshipTopBar from '@/components/flagship/FlagshipTopBar';
+import FlagshipTopBar, { navItemsFor } from '@/components/flagship/FlagshipTopBar';
 import { colors, spacing } from '@/designTokens';
+import { countryIds } from '@/libs/countries';
 import { addDraftProvision, clearDraftReform, startDraftReform } from '@/libs/draftReform';
+import {
+  clickIsCancelled,
+  linkRows,
+  menuRows,
+  openMoreMenu,
+  openPhoneMenu,
+  OTHER_LINK_ROWS,
+  WEBSITE_URL,
+} from '@/tests/fixtures/components/flagship/topBarFixtures';
 import { MOCK_COUNTRIES } from '@/tests/fixtures/components/homeHeader/CountrySelectorMocks';
+import { getToolsMenuEntries, type ToolsMenuEntry } from '@/utils/toolsMenu';
 
 const mockNavigate = vi.fn();
+let mockPathname = '/us/build';
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useNavigate: () => mockNavigate,
-    useLocation: () => ({ pathname: '/us/build', search: '' }),
-    useParams: () => ({ countryId: 'us' }),
+    useLocation: () => ({ pathname: mockPathname, search: '' }),
+    useParams: () => ({ countryId: mockPathname.split('/')[1] }),
   };
 });
 
-function renderTopBar() {
-  return renderWithCountry(<FlagshipTopBar />, 'us', '/us/build');
+/** Each country's tools, as the headers' Tools menu lists them, so these tests follow apps.json. */
+const COUNTRIES_WITH_TOOLS = countryIds
+  .map((countryId): [string, ToolsMenuEntry[]] => [countryId, getToolsMenuEntries(countryId)])
+  .filter(([, tools]) => tools.length > 0);
+
+/** Every click a link should let through, on every tool row in both menus: one case each. */
+const CLICKS: [string, MouseEventInit][] = [
+  ['plain', {}],
+  ['Shift', { shiftKey: true }],
+  ['Cmd', { metaKey: true }],
+  ['Ctrl', { ctrlKey: true }],
+];
+const MENUS = [
+  ['more', openMoreMenu],
+  ['phone', openPhoneMenu],
+] as const;
+const TOOL_ROW_CLICKS = COUNTRIES_WITH_TOOLS.flatMap(([countryId, tools]) =>
+  MENUS.flatMap(([menu, openToolsMenu]) =>
+    tools.flatMap((tool) =>
+      CLICKS.map(
+        ([click, init]) => [countryId, click, tool.label, menu, init, openToolsMenu] as const
+      )
+    )
+  )
+);
+
+function renderTopBar(countryId = 'us') {
+  mockPathname = `/${countryId}/build`;
+  return renderWithCountry(<FlagshipTopBar />, countryId, mockPathname);
 }
 
 describe('FlagshipTopBar', () => {
@@ -27,7 +66,7 @@ describe('FlagshipTopBar', () => {
     clearDraftReform();
   });
 
-  test('given the bar renders then both sections and the more menu are in the primary navigation', () => {
+  test('given the bar renders then the sections and the more menu are in the primary navigation', () => {
     renderTopBar();
 
     const primary = screen.getByRole('navigation', { name: 'Primary' });
@@ -36,6 +75,56 @@ describe('FlagshipTopBar', () => {
     expect(primary).toContainElement(
       screen.getByRole('button', { name: /more policyengine links/i })
     );
+  });
+
+  test('given the US then Tracked bills is the last section', () => {
+    // Given
+    renderTopBar('us');
+
+    // Then
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+    expect(primary).toContainElement(screen.getByRole('button', { name: 'Tracked bills' }));
+    expect(navItemsFor('us').map((item) => item.label)).toEqual([
+      'Build',
+      'Reforms',
+      'Households',
+      'Tracked bills',
+    ]);
+  });
+
+  test('given the UK then there is no Tracked bills section, since the tracker files US bills only', () => {
+    // Given
+    renderTopBar('uk');
+
+    // Then
+    expect(screen.queryByRole('button', { name: 'Tracked bills' })).not.toBeInTheDocument();
+  });
+
+  test('given Tracked bills is clicked then it navigates to the section', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderTopBar('us');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Tracked bills' }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith('/us/bills');
+  });
+
+  test("given a bill's report is open then Tracked bills is marked current", () => {
+    // Given
+    mockPathname = '/us/report/bill/ga-hb111-2027';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Tracked bills' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(screen.getByRole('button', { name: 'Reforms' })).not.toHaveAttribute('aria-current');
   });
 
   test('given the Ask page is paused then it has no nav item', () => {
@@ -59,6 +148,41 @@ describe('FlagshipTopBar', () => {
 
     expect(mockNavigate).toHaveBeenCalledWith('/us/reforms');
     expect(screen.getByRole('button', { name: 'Reforms' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('given Households is clicked then it opens the saved households page, marked current at once', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderTopBar();
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+
+    // When
+    await user.click(within(primary).getByRole('button', { name: 'Households' }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith('/us/households');
+    expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
+  test('given the saved households page is loaded then Households is marked current', () => {
+    // Given
+    mockPathname = '/us/households';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(within(primary).getByRole('button', { name: 'Build' })).not.toHaveAttribute(
+      'aria-current'
+    );
   });
 
   test('given the brand is clicked then it navigates to the Build landing', async () => {
@@ -99,7 +223,28 @@ describe('FlagshipTopBar', () => {
     expect(screen.queryByRole('button', { name: /draft ·/i })).not.toBeInTheDocument();
   });
 
-  test("given a phone's menu is opened then it offers both sections and the website links", async () => {
+  test('given a draft away from Build then its Draft button has its resting background as a class, so its hover background shows (review round 9)', () => {
+    // Given
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', {
+      path: 'gov.irs.credits.ctc.amount.base',
+      breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
+      unit: 'currency-USD',
+      baselineValue: 2000,
+      value: 2500,
+    });
+    mockPathname = '/us/reforms';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then: an inline background would override the hover class
+    const draftButton = screen.getByRole('button', { name: /draft ·/i });
+    expect(draftButton).toHaveClass('tw:bg-primary-50', 'tw:hover:bg-primary-100');
+    expect(draftButton.style.background).toBe('');
+  });
+
+  test("given a phone's menu is opened then it offers the sections and the website links", async () => {
     // Given — the menu button a phone shows in place of the sections
     const user = userEvent.setup();
     renderTopBar();
@@ -216,6 +361,131 @@ describe('FlagshipTopBar', () => {
     expect(moreButton.style.borderRadius).toBe(spacing.radius.container);
     expect(screen.getByRole('button', { name: /country selector/i }).style.borderRadius).toBe(
       moreButton.style.borderRadius
+    );
+  });
+
+  describe('tools menu', () => {
+    test('given the US then CliffWatch links its page on the website', async () => {
+      // Given
+      renderTopBar('us');
+
+      // When
+      await openMoreMenu();
+
+      // Then
+      expect(screen.getByRole('menuitem', { name: 'CliffWatch' })).toHaveAttribute(
+        'href',
+        `${WEBSITE_URL}/us/cliffwatch`
+      );
+    });
+
+    // The UK calculator uses this bar too.
+    test('given the UK then UK CliffWatch links its page on the website', async () => {
+      // Given
+      renderTopBar('uk');
+
+      // When
+      await openMoreMenu();
+
+      // Then
+      expect(screen.getByRole('menuitem', { name: 'UK CliffWatch' })).toHaveAttribute(
+        'href',
+        `${WEBSITE_URL}/uk/uk-cliff-watch`
+      );
+    });
+
+    test.each(COUNTRIES_WITH_TOOLS)(
+      'given %s then the more menu lists its tools after Research, in the Tools menu order, as their own group',
+      async (countryId, tools) => {
+        // Given
+        renderTopBar(countryId);
+
+        // When
+        const menu = await openMoreMenu();
+
+        // Then
+        expect(linkRows(menu)).toEqual([
+          { tag: 'A', label: 'Research', href: `${WEBSITE_URL}/${countryId}/research` },
+          '—',
+          // The bar is the main app, so the tools start at the first tool.
+          ...tools.map((tool) => ({
+            tag: 'A',
+            label: tool.label,
+            href: `${WEBSITE_URL}/${countryId}/${tool.slug}`,
+          })),
+          '—',
+          ...OTHER_LINK_ROWS.map((label) => expect.objectContaining({ label })),
+        ]);
+      }
+    );
+
+    test.each(countryIds)(
+      "given %s then a phone's menu offers the sections, then the same website links as the more menu, in order",
+      async (countryId) => {
+        // Given
+        const { unmount } = renderTopBar(countryId);
+        const moreRows = linkRows(await openMoreMenu());
+        unmount();
+
+        // When
+        renderTopBar(countryId);
+        const phoneMenu = await openPhoneMenu();
+
+        // Then
+        const sections = navItemsFor(countryId).map((item) => item.label);
+        expect(menuRows(phoneMenu).slice(0, sections.length + 1)).toEqual([...sections, '—']);
+        expect(linkRows(phoneMenu, sections.length + 1)).toEqual(moreRows);
+      }
+    );
+
+    test.each(countryIds)(
+      "given %s then every row of a phone's menu is a finger's height",
+      async (countryId) => {
+        // Given
+        renderTopBar(countryId);
+
+        // When
+        await openPhoneMenu();
+
+        // Then
+        for (const row of screen.getAllByRole('menuitem')) {
+          expect(row).toHaveClass('tw:min-h-10');
+        }
+      }
+    );
+
+    test.each(countryIds)(
+      'given %s then the more menu keeps its compact rows, each with a pointer',
+      async (countryId) => {
+        // Given
+        renderTopBar(countryId);
+
+        // When
+        await openMoreMenu();
+
+        // Then
+        for (const row of screen.getAllByRole('menuitem')) {
+          expect(row).not.toHaveClass('tw:min-h-10');
+          expect(row).toHaveStyle({ cursor: 'pointer' });
+        }
+      }
+    );
+
+    test.each(TOOL_ROW_CLICKS)(
+      'given %s then a %s click on %s in the %s menu is left to the browser, and closes the menu',
+      async (countryId, _click, label, _menu, init, openToolsMenu) => {
+        // Given
+        renderTopBar(countryId);
+        const row = within(await openToolsMenu()).getByRole('menuitem', { name: label });
+        expect(row).not.toHaveAttribute('target');
+
+        // When
+        const cancelled = clickIsCancelled(row, init);
+
+        // Then
+        expect(cancelled).toBe(false);
+        await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+      }
     );
   });
 });

@@ -49,8 +49,8 @@ const PATHS = {
   sdltMain: 'gov.hmrc.stamp_duty.residential.purchase.main.subsequent[0].rate',
   sdltRent: 'gov.hmrc.stamp_duty.residential.rent[0].rate',
   sdltNonResidential: 'gov.hmrc.stamp_duty.non_residential.purchase[0].rate',
-  niEmployer: 'gov.hmrc.national_insurance.class_1.rates.employer',
-  niEmployee: 'gov.hmrc.national_insurance.class_1.rates.employee.main',
+  niEmployer: 'gov.hmrc.national_insurance.class_1.employer_scale[1].rate',
+  niEmployee: 'gov.hmrc.national_insurance.class_1.employee_scale[1].rate',
   ucSelfEmployedNi:
     'gov.dwp.universal_credit.means_test.minimum_income_floor.self_employed_national_insurance',
   treasuryRate: 'gov.treasury.levy.rate',
@@ -107,9 +107,13 @@ function buildCollection(): ParameterMetadataCollection {
     ),
     [p.sdltNonResidential]: leaf(p.sdltNonResidential, 'rate'),
     'gov.hmrc.national_insurance': node('gov.hmrc.national_insurance', 'National Insurance'),
-    'gov.hmrc.national_insurance.class_1.rates.employee': node(
-      'gov.hmrc.national_insurance.class_1.rates.employee',
-      'Employee'
+    'gov.hmrc.national_insurance.class_1.employee_scale': node(
+      'gov.hmrc.national_insurance.class_1.employee_scale',
+      'Class 1 employee marginal contribution schedule'
+    ),
+    'gov.hmrc.national_insurance.class_1.employer_scale': node(
+      'gov.hmrc.national_insurance.class_1.employer_scale',
+      'Class 1 employer marginal contribution schedule'
     ),
     [p.niEmployer]: leaf(p.niEmployer, 'NI employer rate'),
     [p.niEmployee]: leaf(p.niEmployee, 'NI class 1 main rate'),
@@ -143,10 +147,16 @@ const search = (query: string, limit = 5) =>
   searchParameters(index, query, limit, DEFAULT_SEARCH_FILTERS).map((entry) => entry.path);
 const paths = new Set(entries.map((entry) => entry.path));
 
-describe('parameters a reform cannot set', () => {
-  test('given a list of variable names then search leaves it out', () => {
-    expect(paths.has(PATHS.pcEarnings)).toBe(false);
-    expect(paths.has(PATHS.wfpCountries)).toBe(false);
+describe('parameters a reform can set', () => {
+  test('given a list of names then search keeps it, marked as a list', () => {
+    expect(paths.has(PATHS.pcEarnings)).toBe(true);
+    expect(paths.has(PATHS.wfpCountries)).toBe(true);
+    expect(entries.find((entry) => entry.path === PATHS.wfpCountries)?.nameList).toBe(true);
+    expect(entries.find((entry) => entry.path === PATHS.wfpHigher)?.nameList).toBeUndefined();
+  });
+
+  test('given a query naming a list then the list still leads', () => {
+    expect(search('pension credit earnings sources')[0]).toBe(PATHS.pcEarnings);
   });
 
   test('given numbers, switches, no limit, or no values at all then search keeps them', () => {

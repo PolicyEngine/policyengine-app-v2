@@ -6,6 +6,7 @@ import {
   calibrationTargetLabel,
   calibrationValueKind,
   calibrationVariableLabel,
+  dashboardRelease,
   dashboardTargetsUrl,
   fetchCalibrationTargets,
   fetchGeographyCalibrationTargets,
@@ -19,13 +20,14 @@ import {
   ukCalibrationMatchesForPaths,
   weightedMeanAbsError,
 } from '@/libs/flagship/calibrationMatching';
+import { US_LOCAL_AREA_CALIBRATION_RELEASE } from '@/libs/flagship/calibrationTargets';
 import {
+  MICROCOSM_RELEASE_ID,
   mockCalibrationMatches,
   mockCalibrationRows,
   mockCtcLimitingMatch,
   mockDcFitRows,
   mockEitcCalibrationRow,
-  POPULACE_RELEASE_ID,
   UC_BAND_ROWS,
   UC_HOUSEHOLDS_ROW,
   UC_SPENDING_ROW,
@@ -127,6 +129,33 @@ describe('dashboardTargetsUrl', () => {
       'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?level=state'
     );
   });
+
+  test('given a release then the targets page opens that release', () => {
+    expect(
+      dashboardTargetsUrl({
+        source: 'irs_soi',
+        level: 'state',
+        release: US_LOCAL_AREA_CALIBRATION_RELEASE,
+      })
+    ).toBe(
+      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?release=microcosm-us-2024-local%2Fpopulace-us-2024-buildo-acs-local-766b7c7-20261017T030317Z&source=irs_soi&level=state'
+    );
+  });
+});
+
+describe('dashboardRelease', () => {
+  test('given a US state then its links open the release its targets came from', () => {
+    expect(dashboardRelease('KS', 'us', US_LOCAL_AREA_CALIBRATION_RELEASE)).toBe(
+      US_LOCAL_AREA_CALIBRATION_RELEASE
+    );
+  });
+
+  test('given the US, a UK area or no release then the links keep the default', () => {
+    expect(dashboardRelease('US', 'us', 'microcosm-us-2024-national/x')).toBeNull();
+    expect(dashboardRelease('Wales', 'uk', 'microcosm-uk/x')).toBeNull();
+    expect(dashboardRelease('KS', 'us', null)).toBeNull();
+    expect(dashboardRelease(null, 'us', US_LOCAL_AREA_CALIBRATION_RELEASE)).toBeNull();
+  });
 });
 
 describe('formatCalibrationValue', () => {
@@ -154,7 +183,7 @@ describe('formatCalibrationValue', () => {
 describe('fetchGeographyCalibrationTargets', () => {
   test('given a state then the route is asked for all its targets', async () => {
     const fetchMock = vi.fn(async () =>
-      okResponse({ releaseId: POPULACE_RELEASE_ID, rows: mockDcFitRows })
+      okResponse({ releaseId: MICROCOSM_RELEASE_ID, rows: mockDcFitRows })
     );
     vi.stubGlobal('fetch', fetchMock);
 
@@ -165,7 +194,7 @@ describe('fetchGeographyCalibrationTargets', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ variables: [], geography: 'DC', all: true }),
     });
-    expect(result).toEqual({ releaseId: POPULACE_RELEASE_ID, rows: mockDcFitRows });
+    expect(result).toEqual({ releaseId: MICROCOSM_RELEASE_ID, rows: mockDcFitRows });
   });
 
   test('given the route fails then null returns', async () => {
@@ -180,7 +209,7 @@ describe('fetchGeographyCalibrationTargets', () => {
 
 describe('summarizeGeographyFit', () => {
   test('given a state’s targets then it counts them, the close fits, the weighted gap and the worst', () => {
-    const fit = summarizeGeographyFit('DC', POPULACE_RELEASE_ID, [...mockDcFitRows].reverse(), 3);
+    const fit = summarizeGeographyFit('DC', MICROCOSM_RELEASE_ID, [...mockDcFitRows].reverse(), 3);
 
     expect(fit.targetCount).toBe(5);
     // DC income tax (6.5%), returns (2%) and population (0.1%) are within 10%.
@@ -259,7 +288,7 @@ describe('summarizeMatches', () => {
 describe('fetchCalibrationTargets', () => {
   test('given variables then the route is posted the variables and geography', async () => {
     const fetchMock = vi.fn(async () =>
-      okResponse({ releaseId: POPULACE_RELEASE_ID, rows: mockCalibrationRows })
+      okResponse({ releaseId: MICROCOSM_RELEASE_ID, rows: mockCalibrationRows })
     );
     vi.stubGlobal('fetch', fetchMock);
 
@@ -270,7 +299,7 @@ describe('fetchCalibrationTargets', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ variables: ['ctc', 'refundable_ctc'], geography: 'CA' }),
     });
-    expect(result).toEqual({ releaseId: POPULACE_RELEASE_ID, rows: mockCalibrationRows });
+    expect(result).toEqual({ releaseId: MICROCOSM_RELEASE_ID, rows: mockCalibrationRows });
   });
 
   test('given no variables then nothing is fetched', async () => {
@@ -298,13 +327,13 @@ describe('calibrationMatchesForPaths', () => {
   test('given a CTC path then the reached calibrated variables come back with the release', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => okResponse({ releaseId: POPULACE_RELEASE_ID, rows: mockCalibrationRows }))
+      vi.fn(async () => okResponse({ releaseId: MICROCOSM_RELEASE_ID, rows: mockCalibrationRows }))
     );
 
     const result = await calibrationMatchesForPaths([CTC_BASE_AMOUNT_PATH], 'US');
 
     expect(result).toMatchObject({
-      releaseId: POPULACE_RELEASE_ID,
+      releaseId: MICROCOSM_RELEASE_ID,
       geography: 'US',
       modelVersion: mockParameterDependencyMap.model.version,
     });
@@ -315,7 +344,7 @@ describe('calibrationMatchesForPaths', () => {
   });
 
   test('given a path reaching nothing calibrated then matches are empty', async () => {
-    const fetchMock = vi.fn(async () => okResponse({ releaseId: POPULACE_RELEASE_ID, rows: [] }));
+    const fetchMock = vi.fn(async () => okResponse({ releaseId: MICROCOSM_RELEASE_ID, rows: [] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await calibrationMatchesForPaths([STANDARD_DEDUCTION_PATH], 'US');
@@ -329,7 +358,7 @@ describe('calibrationMatchesForPaths', () => {
       'fetch',
       vi.fn(async () =>
         okResponse({
-          releaseId: POPULACE_RELEASE_ID,
+          releaseId: MICROCOSM_RELEASE_ID,
           rows: [...mockCalibrationRows, mockEitcCalibrationRow],
         })
       )
@@ -395,6 +424,26 @@ describe('calibrationTargetLabel', () => {
     expect(calibrationTargetLabel(mockEitcCalibrationRow)).toBe(
       'Returns · 18k to 19k · no qualifying children'
     );
+  });
+
+  test('given the local-area release’s whole-table and repeated slices then they read once or not at all', () => {
+    // Kansas's top-band filer count and New York's whole-table amount, as
+    // buildo-acs-local-766b7c7 spells their breakdowns.
+    expect(
+      calibrationTargetLabel({
+        ...mockCalibrationRows[0],
+        sourceMeasureId: null,
+        measure: 'count',
+        breakdown: '$500,000 or more · All filing statuses · $500,000 or more',
+      })
+    ).toBe('Count · $500,000 or more');
+    expect(
+      calibrationTargetLabel({
+        ...mockCalibrationRows[0],
+        sourceMeasureId: 'partnership_scorp_income_amount',
+        breakdown: 'All returns · All filing statuses · All income ranges',
+      })
+    ).toBe('Amount');
   });
 
   test('given a measure id without a quantity word then it reads as words', () => {

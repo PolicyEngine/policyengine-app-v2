@@ -41,7 +41,7 @@ header="Parameter Changes"
 
 ## Import pattern
 
-Always import from `@/designTokens`:
+Always import from `@/designTokens`, except in `app/src/components/article/`, which the website also compiles: there, import by relative path (`../../designTokens`), because `@/` means another folder in the website.
 
 ```tsx
 import { colors, spacing, typography } from '@/designTokens';

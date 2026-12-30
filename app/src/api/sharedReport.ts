@@ -5,8 +5,10 @@ import { isAssociationCountry, type SharedReportItem, type V2ItemResult } from '
 /**
  * A saved report by its link, the report's user-report ID, read with no
  * credential: anyone holding the link opens the report with its owner's
- * title, source note, provisions and comparison. Null when no saved report
- * has that ID in the country (deleted, or a bad link).
+ * title, source note, comparison and the growth settings of its indexed
+ * changes; its changes are its reform policy's.
+ * Null when no saved report has that ID in the country (deleted, or a bad
+ * link).
  */
 export async function fetchSharedReport(
   countryId: CountryId,

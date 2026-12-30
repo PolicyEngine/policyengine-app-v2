@@ -55,6 +55,21 @@ export function isShellBrandExempt(source) {
   );
 }
 
+// Routes whose Vercel project PolicyEngine has paused on purpose. While
+// Vercel answers for such a page that its deployment is paused, there is no
+// page to check, so the audit reports it without failing. Any other failure
+// of the page still fails the audit, and once the project is resumed its
+// shell is checked again. A paused page that isn't listed fails, because
+// Vercel can also pause a project by itself, such as at a spending limit.
+const PAUSED_SOURCES = ["/uk/uk-salary-sacrifice-tool"];
+
+/** What Vercel's `x-vercel-error` header says for a paused project's pages. */
+const DEPLOYMENT_PAUSED = "DEPLOYMENT_PAUSED";
+
+function isPausedOnPurpose({ source, vercelError }) {
+  return vercelError === DEPLOYMENT_PAUSED && PAUSED_SOURCES.includes(source);
+}
+
 /**
  * Maps a repo-relative destination onto the static asset that serves it, or
  * null for destinations pointing at an external origin.
@@ -449,7 +464,7 @@ export function inspectTopShellData(
   };
 }
 
-async function inspectTopShell(page) {
+export async function inspectTopShell(page) {
   const elements = await page.evaluate((selector) => {
     const candidates = Array.from(document.querySelectorAll(selector));
 
@@ -495,13 +510,22 @@ async function inspectShell(page, url, timeout, enforceShell = true) {
     return {
       ok: false,
       status: null,
+      navigationErrorCode: redirectNavigationErrorCode(error.message),
       reason: `navigation failed: ${error.message}`,
     };
   }
 
   const status = response?.status() ?? null;
   if (status && status >= 400) {
-    return { ok: false, status, reason: `HTTP ${status}` };
+    const vercelError = response.headers()["x-vercel-error"];
+    return {
+      ok: false,
+      status,
+      vercelError,
+      reason: vercelError
+        ? `HTTP ${status} (${vercelError})`
+        : `HTTP ${status}`,
+    };
   }
 
   const bodyText = await page
@@ -553,36 +577,118 @@ async function inspectShell(page, url, timeout, enforceShell = true) {
   return { ok: true, status, reason: "PolicyEngine shell present" };
 }
 
-async function auditRoute(
+export function redirectNavigationErrorCode(message) {
+  return /\bnet::ERR_TOO_MANY_REDIRECTS\b/.test(message)
+    ? "ERR_TOO_MANY_REDIRECTS"
+    : null;
+}
+
+export function shouldFallbackAfterRedirectFailure(
+  result,
+  route,
+  {
+    allowDestinationFallback = false,
+    isPullRequest = false,
+    newExplicitSources = new Set(),
+    baseUrl = DEFAULT_BASE_URL,
+  } = {},
+) {
+  if (
+    result.ok ||
+    result.status !== null ||
+    result.navigationErrorCode !== "ERR_TOO_MANY_REDIRECTS" ||
+    !allowDestinationFallback ||
+    !isPullRequest ||
+    !newExplicitSources.has(route.source)
+  ) {
+    return false;
+  }
+  try {
+    const destination = new URL(route.destination);
+    const source = new URL(baseUrl);
+    return (
+      destination.protocol === "https:" &&
+      destination.origin !== source.origin &&
+      destination.hostname.replace(/^www\./, "") !==
+        source.hostname.replace(/^www\./, "") &&
+      !destination.username &&
+      !destination.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function newExplicitRouteSources(currentRoutes, previousRoutes) {
+  const previousSources = new Set(previousRoutes.map((route) => route.source));
+  return new Set(
+    currentRoutes
+      .filter((route) => !previousSources.has(route.source))
+      .map((route) => route.source),
+  );
+}
+
+export async function auditRoute(
   browser,
   route,
   baseUrl,
   timeout,
   allowDestinationFallback,
   staticRoot = DEFAULT_STATIC_ASSET_ROOT,
+  redirectFallbackOptions = {},
 ) {
-  const page = await browser.newPage({
+  const pageOptions = {
     viewport: { width: 1440, height: 1000 },
     userAgent: "policyengine-app-zone-shell-audit/1.0",
-  });
+  };
+  let page = await browser.newPage(pageOptions);
   const enforceShell = !isShellBrandExempt(route.source);
   const sourceUrl = resolveUrl(baseUrl, route.source);
   let result = await inspectShell(page, sourceUrl, timeout, enforceShell);
   let testedUrl = sourceUrl;
   let usedFallback = false;
+  let fallbackReason = null;
 
-  if (!result.ok && result.status === 404 && allowDestinationFallback) {
+  const redirectFailureFallback = shouldFallbackAfterRedirectFailure(
+    result,
+    route,
+    { ...redirectFallbackOptions, allowDestinationFallback, baseUrl },
+  );
+  if (
+    (!result.ok && result.status === 404 && allowDestinationFallback) ||
+    redirectFailureFallback
+  ) {
+    fallbackReason = redirectFailureFallback
+      ? "new pull-request source hit ERR_TOO_MANY_REDIRECTS"
+      : "source returned 404";
     const destinationUrl = resolveUrl(baseUrl, route.destination);
-    const fallbackResult = await inspectShell(
-      page,
-      destinationUrl,
-      timeout,
-      enforceShell,
-    );
-    if (fallbackResult.ok || fallbackResult.status !== 404) {
+    if (redirectFailureFallback) {
+      await page.close();
+      page = await browser.newPage(pageOptions);
+    }
+    let fallbackResult;
+    try {
+      fallbackResult = await inspectShell(
+        page,
+        destinationUrl,
+        timeout,
+        enforceShell,
+      );
+    } finally {
+      if (redirectFailureFallback) await page.close();
+    }
+    if (
+      fallbackResult.ok ||
+      (!redirectFailureFallback && fallbackResult.status !== 404)
+    ) {
       result = fallbackResult;
       testedUrl = destinationUrl;
       usedFallback = true;
+    } else if (redirectFailureFallback) {
+      result = {
+        ...result,
+        reason: `${result.reason}; destination check failed: ${fallbackResult.reason.slice(0, 500)}`,
+      };
     }
   }
 
@@ -601,8 +707,32 @@ async function auditRoute(
     };
   }
 
-  await page.close();
-  return { ...route, ...result, testedUrl, sourceUrl, usedFallback };
+  // Only the live page's own answer counts: a page that isn't live yet must
+  // not be added with a destination that is paused.
+  if (
+    !usedFallback &&
+    isPausedOnPurpose({
+      source: route.source,
+      vercelError: result.vercelError,
+    })
+  ) {
+    result = {
+      ok: true,
+      status: result.status,
+      reason: "paused on purpose — Vercel serves no page to check",
+      paused: true,
+    };
+  }
+
+  if (!redirectFailureFallback) await page.close();
+  return {
+    ...route,
+    ...result,
+    testedUrl,
+    sourceUrl,
+    usedFallback,
+    fallbackReason,
+  };
 }
 
 async function runWithConcurrency(items, concurrency, worker) {
@@ -647,6 +777,19 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 
   const routeSource = readFileSync(routesFile, "utf8");
   const baseRoutes = extractRoutes(routeSource);
+  const isPullRequest = env.GITHUB_EVENT_NAME === "pull_request";
+  let newExplicitSources = new Set();
+  if (isPullRequest && allowDestinationFallback) {
+    const baseRoutesFile = env.APP_ZONE_BASE_ROUTES_FILE;
+    if (!baseRoutesFile) {
+      throw new Error("APP_ZONE_BASE_ROUTES_FILE is required on pull requests");
+    }
+    const previousRoutes = extractRoutes(readFileSync(baseRoutesFile, "utf8"));
+    if (previousRoutes.length === 0) {
+      throw new Error("Pull request base routes must not be empty");
+    }
+    newExplicitSources = newExplicitRouteSources(baseRoutes, previousRoutes);
+  }
 
   if (baseRoutes.length === 0) {
     console.log(`No app-zone routes found in ${routesFile}`);
@@ -684,19 +827,23 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
         baseUrl,
         timeout,
         allowDestinationFallback,
+        DEFAULT_STATIC_ASSET_ROOT,
+        { isPullRequest, newExplicitSources },
       );
       const mark = result.ok
         ? result.exempt
           ? "SKIP"
           : result.pending
             ? "PENDING"
-            : "OK"
+            : result.paused
+              ? "PAUSED"
+              : "OK"
         : "FAIL";
       console.log(`${mark} ${result.source}`);
       console.log(`    ${result.reason}`);
       if (result.usedFallback) {
         console.log(
-          "    tested destination directly because source returned 404",
+          `    tested destination directly because ${result.fallbackReason}`,
         );
       }
       if (result.discoveredFromSitemap) {
@@ -713,7 +860,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const failures = results.filter((result) => !result.ok);
   const exempt = results.filter((result) => result.exempt);
   const pending = results.filter((result) => result.pending);
-  const enforced = results.length - exempt.length - pending.length;
+  const paused = results.filter((result) => result.paused);
+  const enforced =
+    results.length - exempt.length - pending.length - paused.length;
   console.log(
     `\n${enforced - failures.length}/${enforced} enforced app-zone routes have the PolicyEngine shell.`,
   );
@@ -728,6 +877,15 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     console.log(
       "  The scheduled production audit runs without destination fallback and will enforce these once merged.",
     );
+  }
+
+  if (paused.length > 0) {
+    console.log(
+      `\n${paused.length} route(s) paused on purpose (PAUSED_SOURCES), so readers get Vercel's error page there:`,
+    );
+    for (const route of paused) {
+      console.log(`  - ${route.source}`);
+    }
   }
 
   if (exempt.length > 0) {
@@ -756,7 +914,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     return 1;
   }
 
-  console.log("\nAll audited app-zone routes render the PolicyEngine shell.");
+  console.log("\nAll enforced app-zone routes render the PolicyEngine shell.");
   return 0;
 }
 

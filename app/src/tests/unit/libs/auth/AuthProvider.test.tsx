@@ -85,6 +85,9 @@ function Probe() {
       <button type="button" onClick={() => auth.signIn('/us/reforms?filter=yours')}>
         Sign in
       </button>
+      <button type="button" onClick={() => auth.signIn('/us/invitations/accept', { signUp: true })}>
+        Sign up
+      </button>
       <button type="button" onClick={() => auth.signOut()}>
         Sign out
       </button>
@@ -410,6 +413,26 @@ describe('AuthProvider', () => {
     });
   });
 
+  test('given sign up then Auth0 opens on its sign-up screen and returns to the requested page', async () => {
+    // Given
+    stubAuthEnv(true);
+    renderProvider('us');
+
+    // When
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign up' }));
+
+    // Then
+    expect(auth0.loginWithRedirect).toHaveBeenCalledWith({
+      appState: { returnTo: '/us/invitations/accept' },
+      authorizationParams: {
+        audience: TEST_AUTH0_CONFIG.audience,
+        redirect_uri: `${window.location.origin}/us/callback`,
+        scope: 'openid profile email offline_access',
+        screen_hint: 'signup',
+      },
+    });
+  });
+
   test('given the redirect completes then the callback can read where sign-in started, once', () => {
     // Given
     stubAuthEnv(true);
@@ -457,6 +480,7 @@ describe('AuthProvider', () => {
       accountReportStore: {
         create: vi.fn().mockResolvedValue({}),
       } as unknown as FlagshipReportStore,
+      routes: 'v1',
     });
     // A UK draft set aside while the US one was started.
     startDraftReform('uk', 'manual');

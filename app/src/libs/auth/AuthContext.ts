@@ -3,9 +3,8 @@ import { createContext, useContext } from 'react';
 /**
  * Sign-in state for the v3 workspace. This module has no Auth0
  * dependency, so code that only reads the state never bundles the SDK.
- * Without an AuthProvider in the tree (the legacy calculator, or sign-in
- * turned off) the state is 'disabled' and saved work stays in this
- * browser.
+ * Without an AuthProvider in the tree (sign-in turned off) the state is
+ * 'disabled' and saved work stays in this browser.
  *
  * Two states only, decided by the Auth0 session: the provider renders a
  * loading state while Auth0 restores the session, so nothing below it
@@ -20,6 +19,11 @@ export interface AuthProfile {
   picture: string | null;
 }
 
+export interface SignInOptions {
+  /** Opens Auth0 on its sign-up screen instead of sign-in. */
+  signUp?: boolean;
+}
+
 export interface AuthContextValue {
   status: AuthStatus;
   /** From the ID token while signed in; null otherwise. */
@@ -30,8 +34,11 @@ export interface AuthContextValue {
   sessionEnded: boolean;
   /** Why the last sign-in did not complete, when it did not. */
   error: Error | null;
-  /** Redirects to the hosted sign-in page; returns to `returnTo` (default: here). */
-  signIn: (returnTo?: string) => Promise<void>;
+  /**
+   * Redirects to the hosted sign-in page, or its sign-up screen; returns to
+   * `returnTo` (default: here).
+   */
+  signIn: (returnTo?: string, options?: SignInOptions) => Promise<void>;
   signOut: () => Promise<void>;
   /**
    * An access token for the PolicyEngine API, or null when signed out or

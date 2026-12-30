@@ -30,11 +30,11 @@ describe('fetchParameterSearchFile', () => {
     expect(file).toEqual(US_SEARCH_FILE);
   });
 
-  test('given a file in a format this app does not read then it refuses it', async () => {
-    const { client } = clientReturning(searchFileResponse({ ...US_SEARCH_FILE, format: 2 }));
+  test('given a format 1 file, which lists model assumptions, then it refuses it', async () => {
+    const { client } = clientReturning(searchFileResponse({ ...US_SEARCH_FILE, format: 1 }));
 
     await expect(fetchParameterSearchFile('us', TEST_POLICYENGINE_VERSION, client)).rejects.toThrow(
-      'search file format 2'
+      'search file format 1'
     );
   });
 

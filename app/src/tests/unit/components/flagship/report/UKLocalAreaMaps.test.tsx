@@ -12,6 +12,7 @@ import {
   WALES_LISTED_WITHHELD_CONSTITUENCIES,
   WALES_LISTED_WITHHELD_LOCAL_AUTHORITIES,
 } from '@/tests/fixtures/adapters/ukLocalAreaBreakdownAdapterMocks';
+import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   UK_LOCAL_AREAS_OUTPUT,
   UK_LOCAL_AREAS_OUTPUT_GOWER_UNCODED,
@@ -51,6 +52,11 @@ import {
   WELSH_LOCAL_AUTHORITY_COUNT,
 } from '@/tests/fixtures/components/visualization/choropleth/ukHexLayoutMocks';
 import { NO_DATA_TEXT } from '@/tests/fixtures/components/visualization/hexMapMocks';
+import {
+  chartSharedBy,
+  InPicture,
+  InSharedReport,
+} from '@/tests/fixtures/contexts/sharedChartMocks';
 import {
   EXPECTED_CONSTITUENCY_COUNT,
   EXPECTED_LOCAL_AUTHORITY_COUNT,
@@ -113,6 +119,42 @@ describe('UKLocalAreaMaps', () => {
       screen.getByText('Absolute household income change by constituency')
     ).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: MAP_LEGEND_NAME })).toBeInTheDocument();
+  });
+
+  test('given a phone then each choice is a row of its own, and finding an area shares a row with the download', async () => {
+    // When
+    render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
+
+    // Then
+    const areaKind = screen.getByRole('tab', { name: 'Constituencies' }).closest('[role=tablist]')!;
+    const row = areaKind.parentElement!.parentElement!.parentElement!;
+    expect(row).toHaveClass(
+      'tw:max-sm:flex-col',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:flex',
+      'tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1'
+    );
+    expect(areaKind.parentElement!.parentElement).toHaveClass('tw:max-sm:flex-col');
+    const mode = screen.getByRole('tab', { name: 'Absolute' }).closest('[role=tablist]')!;
+    expect(mode.parentElement!.parentElement).toHaveClass(
+      'tw:max-sm:col-span-2',
+      'tw:max-sm:order-first'
+    );
+    expect(mode.parentElement!.parentElement!.parentElement).toHaveClass(
+      'tw:max-sm:grid',
+      'tw:max-sm:grid-cols-[1fr_auto]'
+    );
+  });
+
+  test("given a phone then its three controls keep their height on wider screens, as the US districts card's (visual review)", async () => {
+    // When
+    render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
+
+    // Then: the row holding the map type, the area kind and the change shown
+    const areaKind = screen.getByRole('tab', { name: 'Constituencies' }).closest('[role=tablist]')!;
+    const row = areaKind.parentElement!.parentElement!.parentElement!;
+    expect(row).toContainElement(screen.getByRole('tab', { name: 'Hex grid' }));
+    expect(row).toContainElement(screen.getByRole('tab', { name: 'Absolute' }));
+    expect(row).toHaveClass('tw:max-sm:[&_[data-slot=segmented-control]]:h-7!');
   });
 
   test('given local authorities chosen then it shows the local authority map', async () => {
@@ -218,6 +260,16 @@ describe('UKLocalAreaMaps', () => {
     await user.click(screen.getByRole('button', { name: 'Show details for Gower' }));
     await user.click(screen.getByRole('button', { name: 'Close constituency details' }));
     expect(screen.queryByRole('region', { name: 'Gower details' })).not.toBeInTheDocument();
+  });
+
+  test('given the area finder then its border colour is a class, so its hover border shows (review round 9)', () => {
+    // When
+    render(<UKLocalAreaMaps output={UK_LOCAL_AREAS_OUTPUT} />, 'uk');
+
+    // Then: an inline border colour would override the hover class
+    const finder = screen.getByRole('button', { name: /find a constituency/i });
+    expect(finder).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
+    expect(finder.style.borderColor).toBe('');
   });
 
   test('given an area found by name then its details show', async () => {
@@ -1160,5 +1212,79 @@ describe('UKLocalAreaMaps geographic map with a breakdown’s list of withheld c
     // Then
     expect(boundariesReading(NOT_REPORTED_TEXT)).toHaveLength(3);
     expect(boundariesReading(NO_DATA_TEXT)).toEqual([]);
+  });
+});
+
+describe('UKLocalAreaMaps shared from a report', () => {
+  const report = v2EconomyReport({ country_id: 'uk', region_code: 'uk' });
+
+  test('given the switches moved then "Share" posts the map as it is set', async () => {
+    // Given
+    const { container } = render(
+      <InSharedReport report={report}>
+        <UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />
+      </InSharedReport>,
+      'uk'
+    );
+
+    // When
+    await userEvent.click(screen.getByRole('tab', { name: 'Local authorities' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Hex grid' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Relative' }));
+
+    // Then
+    expect(await chartSharedBy(container)).toBe('local_areas_map.local-authorities.hex.relative');
+  });
+
+  test('given the map\'s buttons then "Share" comes first, as on the chart cards', () => {
+    // When
+    render(
+      <InSharedReport report={report}>
+        <UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />
+      </InSharedReport>,
+      'uk'
+    );
+
+    // Then
+    const share = screen.getByRole('button', { name: 'Share' });
+    const download = screen.getByRole('button', { name: 'Download map' });
+    expect(share.compareDocumentPosition(download)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  test("given a link to the map then its switches are the link's", () => {
+    // When
+    render(
+      <InSharedReport
+        report={report}
+        search="?tab=districts&chart=local_areas_map.local-authorities.hex.relative"
+      >
+        <UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />
+      </InSharedReport>,
+      'uk'
+    );
+
+    // Then
+    ['Local authorities', 'Hex grid', 'Relative'].forEach((name) =>
+      expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+    );
+  });
+
+  test("given a link's picture then it is the map alone", () => {
+    // When
+    render(
+      <InSharedReport report={report} search="?chart=local_areas_map.constituencies.hex.absolute">
+        <InPicture>
+          <UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />
+        </InPicture>
+      </InSharedReport>,
+      'uk'
+    );
+
+    // Then
+    expect(screen.getByRole('heading', { name: 'A chart: as it is set' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Biggest gains/)).not.toBeInTheDocument();
   });
 });

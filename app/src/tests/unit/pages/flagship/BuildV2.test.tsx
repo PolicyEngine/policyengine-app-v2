@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   addDraftProvision,
@@ -12,6 +12,11 @@ import { growthIndexPaths } from '@/libs/flagship/uprating';
 import BuildPage from '@/pages/flagship/Build.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import {
+  dynamicParametersBody,
+  US_DYNAMIC_PARAMETERS_RESULT,
+  US_INCOME_ELASTICITY,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
@@ -24,6 +29,7 @@ import {
   STANDARD_DEDUCTION_SINGLE,
   US_SEARCH_FILE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { US_INCOME_ELASTICITY_SET } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -133,8 +139,8 @@ describe('BuildPage with v3 on the v2 routes', () => {
     startDraftReform('us', 'manual');
     addDraftProvision('us', { ...SINGLE_DEDUCTION, value: 20000 });
     const saveButtons = () => [
-      screen.getByRole('button', { name: 'Save' }),
-      screen.getByRole('button', { name: /Save and run/ }),
+      screen.getByRole('button', { name: 'Save reform' }),
+      screen.getByRole('button', { name: 'Create new report' }),
     ];
 
     // When
@@ -164,6 +170,202 @@ describe('BuildPage with v3 on the v2 routes', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.getAllByRole('status', { name: 'Loading parameters' })).toHaveLength(1);
+  });
+
+  test('given a picked parameter is still loading then the page says so until it joins the draft', async () => {
+    // Given: the picked parameter's values arrive only once released
+    const user = userEvent.setup();
+    let releasePick: () => void = () => {};
+    const pickAnswered = new Promise<void>((resolve) => {
+      releasePick = resolve;
+    });
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: async (url) => {
+        await pickAnswered;
+        return jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        });
+      },
+    });
+    await seedV2ModelCatalog();
+    renderPage();
+    const search = await screen.findByRole('combobox', { name: 'Search parameters' });
+
+    // When
+    await user.type(search, 'standard deduction');
+    const options = await screen.findAllByRole('option');
+    await user.click(options[0]);
+
+    // Then
+    expect(
+      await screen.findByRole('status', { name: 'Loading the parameter' })
+    ).toBeInTheDocument();
+    releasePick();
+    await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(1));
+    expect(screen.queryByRole('status', { name: 'Loading the parameter' })).not.toBeInTheDocument();
+  });
+
+  test('given the reform is hidden while a picked parameter loads then it shows again once the parameter joins it', async () => {
+    // Given: only the picked parameter's values wait to be released.
+    const user = userEvent.setup();
+    let releasePick: () => void = () => {};
+    const pickAnswered = new Promise<void>((resolve) => {
+      releasePick = resolve;
+    });
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: async (url) => {
+        const names = url.searchParams.getAll('name');
+        if (names.some((name) => name.startsWith('gov.irs.credits.ctc'))) {
+          await pickAnswered;
+        }
+        return jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(names),
+        });
+      },
+    });
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    renderPage();
+    await user.type(
+      await screen.findByRole('combobox', { name: 'Search parameters' }),
+      'phase-out threshold'
+    );
+    await user.click((await screen.findAllByRole('option'))[0]);
+    await screen.findByRole('status', { name: 'Loading the parameter' });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+    expect(screen.queryByRole('combobox', { name: 'Search parameters' })).not.toBeInTheDocument();
+    releasePick();
+
+    // Then
+    await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(2));
+    expect(screen.getByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
+  });
+
+  test("given the draft's parameters still loading then hiding the reform keeps saying so", async () => {
+    // Given
+    const user = userEvent.setup();
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: () => new Promise<Response>(() => {}),
+    });
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    renderPage();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Expand reform' })).toBeInTheDocument();
+    expect(screen.getAllByRole('status', { name: 'Loading parameters' })).toHaveLength(1);
+  });
+
+  test('given a hidden reform with no start time is discarded then the next reform shows', async () => {
+    // Given: a draft stored before drafts kept when they were started.
+    const user = userEvent.setup();
+    stubCatalog();
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    const { startedAt: _startedAt, ...olderDraft } = getDraftReform()!;
+    localStorage.setItem('pe-draft-reform', JSON.stringify(olderDraft));
+    renderPage();
+    await screen.findByRole('combobox', { name: 'Search parameters' });
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    await screen.findByRole('heading', { name: 'Build a reform' });
+    act(() => {
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', SINGLE_DEDUCTION);
+    });
+
+    // Then
+    expect(await screen.findByRole('button', { name: 'Collapse reform' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
+  });
+
+  test('given another tab replaces a hidden reform with no start time then the new reform shows', async () => {
+    // Given: a draft stored before drafts kept when they were started.
+    const user = userEvent.setup();
+    stubCatalog();
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    const newDraft = JSON.stringify(getDraftReform());
+    const { startedAt: _startedAt, ...olderDraft } = getDraftReform()!;
+    localStorage.setItem('pe-draft-reform', JSON.stringify(olderDraft));
+    renderPage();
+    await screen.findByRole('combobox', { name: 'Search parameters' });
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // When: the browser tells this tab of the other's change.
+    act(() => {
+      localStorage.setItem('pe-draft-reform', newDraft);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pe-draft-reform' }));
+    });
+
+    // Then
+    expect(await screen.findByRole('button', { name: 'Collapse reform' })).toBeInTheDocument();
+  });
+
+  test('given a pick failed then picking again clears the failure while the parameter loads', async () => {
+    // Given: requests for parameters fail until just before the second pick
+    // (the search results' current-law values, the first pick's, and the
+    // results' again as the query is typed again); from then on answers are
+    // held until released
+    const user = userEvent.setup();
+    let releaseSecondPick: () => void = () => {};
+    const secondPickAnswered = new Promise<void>((resolve) => {
+      releaseSecondPick = resolve;
+    });
+    let holdAnswers = false;
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: async (url) => {
+        if (!holdAnswers) {
+          return jsonResponse({ status: 'error', message: 'Unavailable' }, 503);
+        }
+        await secondPickAnswered;
+        return jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        });
+      },
+    });
+    await seedV2ModelCatalog();
+    renderPage();
+    const search = await screen.findByRole('combobox', { name: 'Search parameters' });
+    await user.type(search, 'standard deduction');
+    await user.click((await screen.findAllByRole('option'))[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load that parameter');
+
+    // When
+    await user.clear(search);
+    await user.type(search, 'standard deduction');
+    const options = await screen.findAllByRole('option');
+    holdAnswers = true;
+    await user.click(options[0]);
+
+    // Then
+    expect(
+      await screen.findByRole('status', { name: 'Loading the parameter' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    releaseSecondPick();
+    await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(1));
   });
 
   test('given a search result is picked then its parameter loads and joins the draft at current law', async () => {
@@ -229,7 +431,7 @@ describe('BuildPage with v3 on the v2 routes', () => {
     addDraftProvision('us', { ...SINGLE_DEDUCTION, value: 20000 });
     setDraftBaseline(comparison.id);
     renderPage();
-    const run = () => screen.getByRole('button', { name: /Save and run/ });
+    const run = () => screen.getByRole('button', { name: 'Create new report' });
 
     // Then
     expect(
@@ -246,5 +448,37 @@ describe('BuildPage with v3 on the v2 routes', () => {
       screen.queryByText('Could not load current law for the comparison')
     ).not.toBeInTheDocument();
     expect(comparisonAttempts).toBe(2);
+  });
+
+  test("given a stored draft setting a dynamic parameter as a change then, once the dynamics load, it moves into the draft's dynamics with its value", async () => {
+    // Given: a draft from before dynamics had their own control
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/model-catalog/dynamic-parameters': () =>
+        jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
+    });
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    addDraftProvision('us', US_INCOME_ELASTICITY_SET);
+
+    // When
+    renderPage();
+
+    // Then
+    await waitFor(() =>
+      expect(getDraftReform()?.dynamics).toEqual([
+        expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.1 }),
+      ])
+    );
+    expect(getDraftReform()?.provisions.map((provision) => provision.path)).toEqual([
+      STANDARD_DEDUCTION_SINGLE,
+    ]);
   });
 });

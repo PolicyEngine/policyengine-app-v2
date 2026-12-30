@@ -47,27 +47,27 @@
   {
     "id": "employee-ni",
     "query": "employee NI rate",
-    "expectedPaths": ["gov.hmrc.national_insurance.class_1.rates.employee.main"]
+    "expectedPaths": ["gov.hmrc.national_insurance.class_1.employee_scale[1].rate"]
   },
   {
     "id": "employee-national-insurance",
     "query": "employee national insurance main rate",
-    "expectedPaths": ["gov.hmrc.national_insurance.class_1.rates.employee.main"]
+    "expectedPaths": ["gov.hmrc.national_insurance.class_1.employee_scale[1].rate"]
   },
   {
     "id": "employer-ni",
     "query": "employer national insurance rate",
-    "expectedPaths": ["gov.hmrc.national_insurance.class_1.rates.employer"]
+    "expectedPaths": ["gov.hmrc.national_insurance.class_1.employer_scale[1].rate"]
   },
   {
     "id": "employer-national-insurance",
     "query": "employer national insurance",
-    "expectedPaths": ["gov.hmrc.national_insurance.class_1.rates.employer"]
+    "expectedPaths": ["gov.hmrc.national_insurance.class_1.employer_scale[1].rate"]
   },
   {
     "id": "ni-primary-threshold",
     "query": "NI primary threshold",
-    "expectedPaths": ["gov.hmrc.national_insurance.class_1.thresholds.primary_threshold"]
+    "expectedPaths": ["gov.hmrc.national_insurance.class_1.employee_scale[1].threshold"]
   },
   {
     "id": "national-insurance",

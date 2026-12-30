@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   IconAdjustments,
+  IconBuildingBank,
   IconDotsVertical,
   IconFilePencil,
   IconGavel,
+  IconHome,
   IconMenu2,
 } from '@tabler/icons-react';
 import {
@@ -19,6 +21,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useDraftReform } from '@/libs/draftReform';
+import { getToolsMenuEntries } from '@/utils/toolsMenu';
 import AuthMenu from '../auth/AuthMenu';
 import CountrySelector from '../homeHeader/CountrySelector';
 import FlagshipBrand from './FlagshipBrand';
@@ -26,28 +29,65 @@ import FlagshipBrand from './FlagshipBrand';
 const NAV_ITEMS = [
   { slug: 'build', label: 'Build', icon: IconAdjustments },
   { slug: 'reforms', label: 'Reforms', icon: IconGavel },
+  { slug: 'households', label: 'Households', icon: IconHome },
 ];
+
+/** Tracked bills: the bill reports a review approved. The tracker files US bills only. */
+const BILLS_ITEM = { slug: 'bills', label: 'Tracked bills', icon: IconBuildingBank };
+
+/** The sections a country's bar shows. */
+export function navItemsFor(countryId: string) {
+  return countryId === 'us' ? [...NAV_ITEMS, BILLS_ITEM] : NAV_ITEMS;
+}
+
+/** The website links as menu rows, with a separator between groups. */
+function MoreLinkItems({
+  groups,
+  className,
+}: {
+  groups: { label: string; href: string }[][];
+  className?: string;
+}) {
+  return (
+    <>
+      {groups.map((group, index) => (
+        // The groups are fixed for a country, so their order is their identity.
+        <Fragment key={index}>
+          {index > 0 && <DropdownMenuSeparator />}
+          {group.map((link) => (
+            <DropdownMenuItem key={link.href} asChild className={className}>
+              <a href={link.href} style={{ cursor: 'pointer' }}>
+                {link.label}
+              </a>
+            </DropdownMenuItem>
+          ))}
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 /** Height of the bar. */
 export const FLAGSHIP_TOP_BAR_HEIGHT = 56;
 
 /**
- * The flagship shell's navigation: brand, then the two sections and the
- * website links as one group, in one slim bar across the top. Two
- * destinations do not earn a sidebar's width. On a phone the sections
- * and the links fold into one menu, so the bar keeps room for the brand,
- * the draft, the country selector and the account menu. The country
- * selector is the legacy header's (HomeHeader), placed as it is there:
- * after the sections, and just before a phone's menu button.
+ * The flagship shell's navigation: brand, then the sections (Build,
+ * Reforms, saved households and, in the US, Tracked bills) and the website
+ * links as one group, in one slim bar across the top. A few destinations do
+ * not earn a sidebar's width. On a phone the sections and the links fold
+ * into one menu, so the bar keeps room for the brand, the draft, the country
+ * selector and the account menu. The country selector sits after the
+ * sections, and just before a phone's menu button.
  */
 export default function FlagshipTopBar() {
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const location = useAppLocation();
+  const navItems = navItemsFor(countryId);
 
   // Warm the section routes so the first click on each is instant.
   useEffect(() => {
-    NAV_ITEMS.forEach(({ slug }) => nav.prefetch?.(`/${countryId}/${slug}`));
+    navItemsFor(countryId).forEach(({ slug }) => nav.prefetch?.(`/${countryId}/${slug}`));
   }, [nav, countryId]);
 
   // Highlight the clicked item immediately — router navigation can take
@@ -57,8 +97,12 @@ export default function FlagshipTopBar() {
   useEffect(() => {
     setPendingSlug(null);
   }, [location.pathname]);
+  // A bill's report belongs to Tracked bills.
   const isActive = (slug: string) =>
-    pendingSlug ? pendingSlug === slug : location.pathname.includes(`/${slug}`);
+    pendingSlug
+      ? pendingSlug === slug
+      : location.pathname.includes(`/${slug}`) ||
+        (slug === 'bills' && location.pathname.includes('/report/bill/'));
   const goTo = (slug: string) => {
     setPendingSlug(slug);
     nav.push(`/${countryId}/${slug}`);
@@ -72,14 +116,26 @@ export default function FlagshipTopBar() {
       : 0;
   const parameterWord = draftCount === 1 ? 'parameter' : 'parameters';
 
-  const moreLinks = [
-    { label: 'Research', href: `${WEBSITE_URL}/${countryId}/research` },
+  const researchLink = { label: 'Research', href: `${WEBSITE_URL}/${countryId}/research` };
+  const otherLinks = [
     { label: 'Model documentation', href: `${WEBSITE_URL}/${countryId}/model` },
     { label: 'API', href: `${WEBSITE_URL}/${countryId}/api` },
     { label: 'About', href: `${WEBSITE_URL}/${countryId}/team` },
     { label: 'Donate', href: `${WEBSITE_URL}/${countryId}/donate` },
     { label: 'GitHub', href: 'https://github.com/PolicyEngine' },
   ];
+  // The headers' Tools menu, after Research as its own group; a country
+  // without tools keeps one plain list. The headers list the main app first,
+  // but this bar is the main app, so it starts at the first tool. Each tool
+  // is a separate app on the website's domain, so its links are absolute.
+  const toolLinks = getToolsMenuEntries(countryId).map((tool) => ({
+    label: tool.label,
+    href: `${WEBSITE_URL}/${countryId}/${tool.slug}`,
+  }));
+  const moreLinkGroups =
+    toolLinks.length > 0
+      ? [[researchLink], toolLinks, otherLinks]
+      : [[researchLink, ...otherLinks]];
 
   return (
     <header
@@ -94,7 +150,7 @@ export default function FlagshipTopBar() {
 
       {/* On a phone the sections are in the menu at the end of the bar. */}
       <nav aria-label="Primary" className="tw:hidden tw:items-center tw:gap-1 tw:sm:flex">
-        {NAV_ITEMS.map(({ slug, label, icon: Icon }) => {
+        {navItems.map(({ slug, label, icon: Icon }) => {
           const active = isActive(slug);
           return (
             <button
@@ -103,7 +159,9 @@ export default function FlagshipTopBar() {
               onClick={() => goTo(slug)}
               aria-current={active ? 'page' : undefined}
               className={
-                active ? undefined : 'tw:cursor-pointer tw:hover:bg-gray-100 tw:text-gray-700'
+                active
+                  ? 'tw:bg-primary-50 tw:text-primary-700'
+                  : 'tw:cursor-pointer tw:hover:bg-gray-100 tw:text-gray-700'
               }
               style={{
                 display: 'flex',
@@ -116,9 +174,6 @@ export default function FlagshipTopBar() {
                 fontSize: typography.fontSize.sm,
                 fontFamily: typography.fontFamily.primary,
                 fontWeight: active ? typography.fontWeight.semibold : typography.fontWeight.medium,
-                // Inactive items leave background and color to their classes,
-                // so the hover can show.
-                ...(active && { background: colors.primary[50], color: colors.primary[700] }),
               }}
             >
               <Icon size={16} style={{ flexShrink: 0 }} />
@@ -151,13 +206,7 @@ export default function FlagshipTopBar() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            {moreLinks.map((link) => (
-              <DropdownMenuItem key={link.href} asChild>
-                <a href={link.href} style={{ cursor: 'pointer' }}>
-                  {link.label}
-                </a>
-              </DropdownMenuItem>
-            ))}
+            <MoreLinkItems groups={moreLinkGroups} />
           </DropdownMenuContent>
         </DropdownMenu>
       </nav>
@@ -174,7 +223,8 @@ export default function FlagshipTopBar() {
             onClick={() => nav.push(`/${countryId}/build`)}
             aria-label={`Draft · ${draftCount} ${parameterWord}`}
             // A finger's height on a phone, where the count stands alone.
-            className="tw:h-[30px] tw:cursor-pointer tw:whitespace-nowrap tw:hover:bg-primary-100 tw:max-sm:h-10"
+            // Its resting background is a class, as an inline one would override the hover class.
+            className="tw:h-[30px] tw:cursor-pointer tw:whitespace-nowrap tw:bg-primary-50 tw:hover:bg-primary-100 tw:max-sm:h-10"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -182,7 +232,6 @@ export default function FlagshipTopBar() {
               padding: `0 ${spacing.md}`,
               border: 'none',
               borderRadius: 999,
-              background: colors.primary[50],
               color: colors.primary[700],
               fontSize: typography.fontSize.sm,
               fontWeight: typography.fontWeight.medium,
@@ -199,7 +248,7 @@ export default function FlagshipTopBar() {
             as large as the menu button beside it (40px). */}
         <CountrySelector triggerClassName="tw:size-[34px] tw:max-sm:size-10" />
 
-        {/* A phone's one menu: the sections, then the website links. */}
+        {/* A phone's one menu: the sections, then the website links as in More. */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -212,7 +261,7 @@ export default function FlagshipTopBar() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="tw:min-w-[200px]">
-            {NAV_ITEMS.map(({ slug, label, icon: Icon }) => {
+            {navItems.map(({ slug, label, icon: Icon }) => {
               const active = isActive(slug);
               return (
                 <DropdownMenuItem
@@ -232,13 +281,7 @@ export default function FlagshipTopBar() {
               );
             })}
             <DropdownMenuSeparator />
-            {moreLinks.map((link) => (
-              <DropdownMenuItem key={link.href} asChild className="tw:min-h-10">
-                <a href={link.href} style={{ cursor: 'pointer' }}>
-                  {link.label}
-                </a>
-              </DropdownMenuItem>
-            ))}
+            <MoreLinkItems groups={moreLinkGroups} className="tw:min-h-10" />
           </DropdownMenuContent>
         </DropdownMenu>
 

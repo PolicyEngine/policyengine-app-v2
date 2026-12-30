@@ -5,6 +5,7 @@ import type { FlagshipReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { requestUrlOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import {
   DATASET_YEAR_UNAVAILABLE_BODY,
   DATASET_YEAR_UNAVAILABLE_MESSAGE,
@@ -15,6 +16,12 @@ import {
 } from '@/tests/fixtures/libs/flagship/calculationErrorMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const mockCalcStatus = vi.fn();
 const fetchMock = vi.fn();
 
@@ -23,15 +30,6 @@ const UK_WINDOW_META: FlagshipReportMeta = {
   title: 'Higher personal allowance',
   sourceNote: 'Hand-built',
   createdAt: '2026-10-13T00:00:00Z',
-  provisions: [
-    {
-      path: 'gov.hmrc.income_tax.allowances.personal_allowance.amount',
-      breadcrumb: 'HMRC → Income tax → Allowances → Personal allowance',
-      unit: 'currency-GBP',
-      baselineValue: 12570,
-      value: 13000,
-    },
-  ],
   budgetWindow: { startYear: UK_REPORT_START_YEAR, windowSize: 10 },
 };
 
@@ -103,7 +101,7 @@ vi.mock('@/api/metadata', async (importOriginal) => ({
  */
 function answerUnsupportedYearWith(httpStatus: number, body: object) {
   fetchMock.mockImplementation(async (url: string) => {
-    const requestUrl = new URL(url);
+    const requestUrl = requestUrlOf(url);
     const isUnsupportedYear =
       requestUrl.pathname.includes('/economy/') &&
       requestUrl.searchParams.get('time_period') === String(UK_UNSUPPORTED_YEAR);
