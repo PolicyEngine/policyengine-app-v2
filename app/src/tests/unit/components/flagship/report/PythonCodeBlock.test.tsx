@@ -35,4 +35,20 @@ describe('PythonCodeBlock', () => {
     expect(code.style.maxHeight).toBe(CODE_MAX_HEIGHT);
     expect(code.parentElement?.className ?? '').not.toMatch(/tw:p-/);
   });
+
+  test('given no dataset then the card says nothing about a data release', () => {
+    // When
+    render(<PythonCodeBlock {...PYTHON_CODE_BLOCK_PROPS} />);
+
+    // Then
+    expect(screen.queryByText(/Data release not recorded/)).not.toBeInTheDocument();
+  });
+
+  test('given a dataset without a recorded release then the card says so', () => {
+    // When
+    render(<PythonCodeBlock {...PYTHON_CODE_BLOCK_PROPS} datasetName="test_dataset" />);
+
+    // Then
+    expect(screen.getByText(/Data release not recorded/)).toBeInTheDocument();
+  });
 });

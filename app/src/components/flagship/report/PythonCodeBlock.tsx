@@ -133,7 +133,8 @@ export default function PythonCodeBlock({
               ) : null}
               <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
                 {release}
-                {!policyengineBundle?.data_version && ' Data release not recorded.'}
+                {/* A household calculation uses no dataset, so there is no release to miss. */}
+                {datasetName && !policyengineBundle?.data_version && ' Data release not recorded.'}
                 {datasetName &&
                   ' Python selects the dataset by name and does not pin its revision.'}
               </Text>
