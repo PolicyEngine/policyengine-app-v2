@@ -40,8 +40,9 @@ const quietText = {
  * its user-household association), laid out as a saved reform's page is:
  * the way back to the list, its name with who it describes and when it
  * was saved, its inputs, its run box ("Create a report for this
- * household"), which, unlike a reform's, stays once it has reports, the
- * reports that include it, and "Delete this household" last, at the left.
+ * household"), which, unlike a reform's, shows whatever its list of reports
+ * holds, the reports that include it, and "Delete this household" last, at
+ * the left.
  * Deleted, the list's address takes the page's place. At an address no
  * saved household has, or one that cannot open here, it says so.
  */

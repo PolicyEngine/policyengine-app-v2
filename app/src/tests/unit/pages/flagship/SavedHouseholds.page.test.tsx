@@ -416,6 +416,7 @@ describe('SavedHouseholdsPage', () => {
 
     // Then
     const list = await screen.findByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
+    expect(within(list).getByRole('status', { name: 'Loading the reports' })).toBeInTheDocument();
     expect(
       within(list).queryByRole('button', { name: /view results|open/i })
     ).not.toBeInTheDocument();
@@ -463,6 +464,7 @@ describe('SavedHouseholdsPage', () => {
     expect(rows[0]).toHaveTextContent(new RegExp(`^${FAMILY_REPORT_NAMES.REFORM} · `));
     const list = screen.getByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
     expect(within(list).queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: HOUSEHOLD_RUN_BOX })).toBeInTheDocument();
   });
 
   test("given a report's row then it opens the report at its user-report association's address", async () => {
