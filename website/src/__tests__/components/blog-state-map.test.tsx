@@ -307,6 +307,45 @@ describe("states set apart", () => {
   });
 });
 
+describe("state map details", () => {
+  const [renter, owner] = VIEWS_SPEC.views;
+  const RULE = "$5,000 deduction at 8% and 9.3%";
+  const tile = (name: RegExp) => screen.getByRole("listitem", { name });
+  const DETAIL_SPEC = {
+    ...VIEWS_SPEC,
+    views: [renter, { ...owner, detailKey: "ownerRule" }],
+    data: VIEWS_SPEC.data.map((row) =>
+      row.state === "CA" ? { ...row, ownerRule: RULE } : row,
+    ),
+  };
+
+  test("adds the row's text to the tooltip and the tile's name, in its view only", () => {
+    render(<BlogChart data={JSON.stringify(DETAIL_SPEC)} />);
+    const mouse = { pointerType: "mouse" };
+    fireEvent.click(screen.getByRole("radio", { name: "Renter" }));
+    fireEvent.pointerEnter(tile(/^California/), mouse);
+    expect(screen.getByRole("tooltip")).not.toHaveTextContent(RULE);
+    fireEvent.click(screen.getByRole("radio", { name: "Homeowner" }));
+    const california = tile(/^California/);
+    expect(california.getAttribute("aria-label")).toContain(`. ${RULE}`);
+    fireEvent.pointerEnter(california, mouse);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(RULE);
+    fireEvent.pointerEnter(tile(/^Ohio/), mouse);
+    expect(screen.getByRole("tooltip")).not.toHaveTextContent(RULE);
+  });
+
+  test("rejects a key or a text that isn't a string", () => {
+    expect(parse(DETAIL_SPEC)?.type).toBe("stateMap");
+    const [first, ...rest] = DETAIL_SPEC.data;
+    for (const bad of [
+      { ...DETAIL_SPEC, views: [renter, { ...owner, detailKey: 1 }] },
+      { ...DETAIL_SPEC, data: [{ ...first, ownerRule: 1 }, ...rest] },
+    ]) {
+      expect(parse(bad)).toBeNull();
+    }
+  });
+});
+
 describe("BlogChart state map", () => {
   test("renders every state tile, the legend, summary and note", () => {
     render(<BlogChart data={JSON.stringify(SPEC)} />);

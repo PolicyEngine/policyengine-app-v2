@@ -351,21 +351,24 @@ describe("state charitable giving post figures", () => {
     }
   });
 
-  test("gives each state the same figures in the table as on the map", () => {
-    const rows = new Map(
-      [
-        ...markdown.matchAll(
-          /^\| (.+?)(?:\[\^open\])? \| ([\d.]+)¢ \| [^|]+ \| ([\d.]+)¢ \|/gm,
-        ),
-      ].map((m) => [m[1], [Number(m[2]), Number(m[3])]]),
-    );
-    for (const view of views) {
-      const row = mapped.get(view.key);
-      expect(rows.get(view.name), view.name).toEqual([
-        row?.homeowner,
-        row?.renter,
-      ]);
+  test("says on the map what each filer can claim, and why each state's lines move", () => {
+    const apart = map?.type === "stateMap" ? map.setApart?.states : undefined;
+    for (const [state, row] of mapped) {
+      const rules = [row.homeownerRule, row.renterRule];
+      if (apart?.includes(String(state))) {
+        expect(rules, String(state)).toEqual([undefined, undefined]);
+      } else if (row.homeowner === 0) {
+        const none = "No general deduction or credit for gifts";
+        expect(rules, String(state)).toEqual([none, none]);
+      } else {
+        expect(row.homeownerRule, String(state)).toMatch(
+          /^(\$[45],\d{3} deduction at |\d% credit on \$)/,
+        );
+        expect(row.renterRule, String(state)).toBeTruthy();
+      }
     }
+    for (const view of views) expect(view.note, view.name).toBeTruthy();
+    expect(views.find((v) => v.key === "ME")?.note).toContain("$177,500");
   });
 
   test("counts the states the text counts", () => {

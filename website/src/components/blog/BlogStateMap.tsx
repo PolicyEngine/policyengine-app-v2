@@ -30,7 +30,11 @@
  * value in each row, and every view shares the bins, so shades compare:
  *   "select": { "label": "Filer", "default": "renter" },
  *   "views": [{ "key": "owner", "name": "Homeowner" }, { "key": "renter", "name": "Renter" }]
- * A map with views takes no "summary", which holds one view's value.
+ * A map with views takes no "summary", which holds one view's value. A view's
+ * optional "detailKey" names a text in each row, such as the rule behind the
+ * value. The tooltip and the tile's accessible name add it, and a row can
+ * leave it out:
+ *   { "key": "owner", "name": "Homeowner", "detailKey": "ownerRule" }
  *
  * "setApart" shades some states gray instead of by bin, to show why they
  * differ from others with the same value. They keep their values, and the
@@ -124,6 +128,8 @@ export interface BlogStateMapBin {
 export interface BlogStateMapView {
   key: string;
   name: string;
+  /** Names a text in each row for the tooltip. */
+  detailKey?: string;
 }
 
 export interface BlogStateMapSpec {
@@ -181,7 +187,8 @@ function valueKeys(s: Record<string, unknown>): string[] | null {
         isRecord(v) &&
         typeof v.key === "string" &&
         typeof v.name === "string" &&
-        v.name.trim() !== "",
+        v.name.trim() !== "" &&
+        (v.detailKey === undefined || typeof v.detailKey === "string"),
     )
   ) {
     return null;
@@ -218,6 +225,9 @@ export function parseStateMapSpec(
   if (s.type !== "stateMap") return null;
   const keys = valueKeys(s);
   if (typeof stateKey !== "string" || !keys) return null;
+  const detailKeys = ((s.views ?? []) as BlogStateMapView[]).flatMap((v) =>
+    v.detailKey === undefined ? [] : [v.detailKey],
+  );
   if (!validBins(bins)) return null;
   if (!Array.isArray(data) || data.length === 0) return null;
   const seen = new Set<string>();
@@ -227,7 +237,10 @@ export function parseStateMapSpec(
     if (
       !isState(code) ||
       seen.has(code) ||
-      !keys.every((key) => isFiniteNumber(row[key]))
+      !keys.every((key) => isFiniteNumber(row[key])) ||
+      !detailKeys.every(
+        (key) => row[key] === undefined || typeof row[key] === "string",
+      )
     ) {
       return null;
     }
@@ -322,7 +335,11 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
           className="tw:mb-3 tw:sm:max-w-[28rem]"
         />
       )}
-      <StateTiles spec={spec} valueKey={view?.key ?? spec.valueKey ?? ""} />
+      <StateTiles
+        spec={spec}
+        valueKey={view?.key ?? spec.valueKey ?? ""}
+        detailKey={view?.detailKey}
+      />
     </>
   );
 }
@@ -330,9 +347,11 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
 function StateTiles({
   spec,
   valueKey,
+  detailKey,
 }: {
   spec: BlogStateMapSpec;
   valueKey: string;
+  detailKey?: string;
 }) {
   const [active, setActive] = useState<string | null>(null);
   const pointerType = useRef("mouse");
@@ -353,6 +372,13 @@ function StateTiles({
       row[spec.stateKey] as string,
       row[valueKey] as number,
     ]),
+  );
+  const details = new Map(
+    spec.data.flatMap((row) =>
+      detailKey && row[detailKey]
+        ? [[row[spec.stateKey] as string, String(row[detailKey])]]
+        : [],
+    ) as [string, string][],
   );
   const shades = spec.bins.map((_, i) => binShade(i, spec.bins.length));
   const { setApart } = spec;
@@ -444,7 +470,9 @@ function StateTiles({
                   value === undefined
                     ? "no data"
                     : formatChartValue(value, format)
-                }${isApart(code) ? ` (${setApart?.label})` : ""}`}
+                }${isApart(code) ? ` (${setApart?.label})` : ""}${
+                  details.has(code) ? `. ${details.get(code)}` : ""
+                }`}
                 onPointerEnter={(e) => {
                   if (e.pointerType === "mouse") setActive(code);
                 }}
@@ -498,7 +526,9 @@ function StateTiles({
               position: "absolute",
               zIndex: 1,
               pointerEvents: "none",
-              whiteSpace: "nowrap",
+              ...(details.has(active)
+                ? { width: "max-content", maxWidth: "min(260px, 60cqw)" }
+                : { whiteSpace: "nowrap" }),
               ...tooltipPosition(activeTile.col, activeTile.row),
             }}
           >
@@ -515,6 +545,11 @@ function StateTiles({
             {isApart(active) && (
               <p style={{ margin: 0, color: "var(--muted-foreground)" }}>
                 {setApart?.label}
+              </p>
+            )}
+            {details.has(active) && (
+              <p style={{ margin: 0, color: "var(--muted-foreground)" }}>
+                {details.get(active)}
               </p>
             )}
           </div>

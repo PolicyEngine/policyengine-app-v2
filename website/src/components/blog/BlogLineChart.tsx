@@ -36,7 +36,9 @@
  * time, such as household types, with a labelled control above the chart:
  *   "select": { "label": "Household", "default": "lone" },
  *   "views": [{ "key": "lone", "name": "Lone parent", "data": [...], "markers": [...] }, ...]
- * Every view draws the same series; the y axis fits the view shown.
+ * Every view draws the same series; the y axis fits the view shown. A view's
+ * optional "note" explains it in a box below the chart, under the view's name:
+ *   { "key": "lone", "name": "Lone parent", "data": [...], "note": "..." }
  *
  * "measures" adds a switch between units for the same series, such as pounds
  * and a share of income, each with its own axis label and format:
@@ -97,6 +99,8 @@ export interface BlogLineView {
   name: string;
   data: BlogChartRow[];
   markers?: BlogLineMarker[];
+  /** Shown in a box below the chart while the view is. */
+  note?: string;
 }
 
 /** One unit of a line chart with a switch between units. */
@@ -207,7 +211,9 @@ function validViews(
         typeof v.key === "string" &&
         typeof v.name === "string" &&
         validLineData(v.data, xKey, keys) &&
-        validMarkers(v.markers),
+        validMarkers(v.markers) &&
+        (v.note === undefined ||
+          (typeof v.note === "string" && v.note.trim() !== "")),
     )
   ) {
     return false;
@@ -331,7 +337,35 @@ export function LineBody({ spec }: { spec: BlogLineSpec }) {
         </div>
       )}
       <LinePlot spec={shown} data={view?.data ?? spec.data ?? []} />
+      {views?.some((v) => v.note) && (
+        // Always in the page, so that screen readers announce a new view's note.
+        <div role="status">
+          {view?.note && <ViewNote name={view.name} note={view.note} />}
+        </div>
+      )}
     </>
+  );
+}
+
+/** What a view's lines show, in a box below the chart. */
+function ViewNote({ name, note }: { name: string; note: string }) {
+  return (
+    <div
+      style={{
+        fontFamily: "var(--font-sans)",
+        fontSize: 14,
+        lineHeight: 1.5,
+        color: "var(--foreground)",
+        background: "color-mix(in srgb, var(--primary) 6%, var(--background))",
+        borderLeft: "3px solid var(--primary)",
+        borderRadius: 4,
+        padding: "12px 16px",
+        margin: "16px 0 0",
+      }}
+    >
+      <p style={{ fontWeight: 600, margin: "0 0 4px" }}>{name}</p>
+      <p style={{ margin: 0 }}>{note}</p>
+    </div>
   );
 }
 

@@ -258,7 +258,9 @@ its spec.
   marginal rates; `markers` label named x values in a strip above the plot; `xFormat` formats
   the x axis; `"yIncludesZero": false` fits the y axis to levels far from zero.
 - `stateMap` can shade some states gray with a label of their own (`setApart`), such as states
-  whose zero means they have no tax rather than no deduction.
+  whose zero means they have no tax rather than no deduction. A view's `detailKey` adds a short
+  text from each row to the tooltip, such as the rule behind the value.
+- A `line` chart's view can carry a `note`, shown in a box below the chart, to explain that view.
 - `format` and `xFormat` take `"separator": true` to group thousands (£13,036).
 - A `bar` chart with several series can set `"valueLabels": false` when the labels above the
   bars would overlap; the tooltip still gives each value.
