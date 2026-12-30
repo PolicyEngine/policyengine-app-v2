@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { shallowEqual, useSelector, useStore } from 'react-redux';
-import type { SavedHousehold } from '@/api/savedHouseholdStore';
+import { savedHouseholdIfOpens, type SavedHousehold } from '@/api/savedHouseholdStore';
 import { isV2ApiError } from '@/api/v2UserClient';
 import { HouseholdRunChoices } from '@/components/flagship/household/HouseholdRunBox';
 import {
@@ -15,7 +15,6 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdRun } from '@/hooks/useHouseholdRun';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { savedHouseholdIfOpens } from '@/hooks/useRunHouseholdReport';
 import {
   useRenameSavedHousehold,
   useSavedHouseholdStore,

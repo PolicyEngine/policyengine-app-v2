@@ -2,12 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'react-redux';
 import { reportLink } from '@/api/flagshipReportStore';
-import {
-  SavedHouseholdUnavailableError,
-  type SavedHousehold,
-  type SavedHouseholdStore,
-} from '@/api/savedHouseholdStore';
-import { BrowserOnlyIdError } from '@/api/v2Associations';
+import { savedHouseholdIfOpens, type SavedHousehold } from '@/api/savedHouseholdStore';
 import { saveV2HouseholdReport, submitV2HouseholdReport } from '@/api/v2HouseholdReports';
 import { storeV2Household } from '@/api/v2Households';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -116,30 +111,6 @@ class NoDraftHouseholdError extends Error {
   constructor() {
     super('The draft holds no household to run.');
     this.name = 'NoDraftHouseholdError';
-  }
-}
-
-/**
- * The saved household the draft names (or a new household's page last
- * saved), or null when it no longer opens:
- * deleted since (`get` answers null), saved before households moved to
- * API v2 (SavedHouseholdUnavailableError), or kept only in a browser
- * (BrowserOnlyIdError). The run then saves the household as a new one.
- * Any other failure, such as API v2 being unavailable, fails the run, so
- * that trying again does not leave the reader with two copies of an
- * unchanged household.
- */
-export async function savedHouseholdIfOpens(
-  store: SavedHouseholdStore,
-  savedHouseholdId: string
-): Promise<SavedHousehold | null> {
-  try {
-    return await store.get(savedHouseholdId);
-  } catch (error) {
-    if (error instanceof SavedHouseholdUnavailableError || error instanceof BrowserOnlyIdError) {
-      return null;
-    }
-    throw error;
   }
 }
 
