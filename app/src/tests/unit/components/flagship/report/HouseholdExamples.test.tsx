@@ -1,6 +1,7 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import HouseholdExamples, {
+  householdBuilderNote,
   netIncomeChangeText,
 } from '@/components/flagship/report/household/HouseholdExamples';
 import {
@@ -142,6 +143,44 @@ describe('HouseholdExamples', () => {
     render(<HouseholdExamples examples={GA_HOUSEHOLD_EXAMPLES} countryId="us" />);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('given a card the builder can open then a line says the builder may differ from the cards', () => {
+    render(
+      <HouseholdExamples
+        examples={GA_HOUSEHOLD_EXAMPLES}
+        countryId="us"
+        openable={new Set([SINGLE_PARENT_EXAMPLE.id])}
+        onOpen={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        'The household builder uses the report’s year and national poverty thresholds, so its results may differ from these cards.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  test('given no card the builder can open then no line speaks of the builder', () => {
+    render(
+      <HouseholdExamples
+        examples={GA_HOUSEHOLD_EXAMPLES}
+        countryId="us"
+        openable={new Set()}
+        onOpen={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText(/household builder/)).not.toBeInTheDocument();
+  });
+});
+
+describe('householdBuilderNote', () => {
+  test('given another country then it names only the report year', () => {
+    expect(householdBuilderNote('uk')).toBe(
+      'The household builder uses the report’s year, so its results may differ from these cards.'
+    );
   });
 });
 

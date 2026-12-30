@@ -22,6 +22,17 @@ export function netIncomeChangeText(change: number, countryId: CountryId): strin
   return Math.round(change) === 0 ? 'No change' : `${signedMoney(change, countryId)} a year`;
 }
 
+/**
+ * Why the household builder's results can differ from a card's: it runs an
+ * example in the report's year, and a US one on national poverty
+ * thresholds (see householdFromExample).
+ */
+export function householdBuilderNote(countryId: CountryId): string {
+  return countryId === 'us'
+    ? 'The household builder uses the report’s year and national poverty thresholds, so its results may differ from these cards.'
+    : 'The household builder uses the report’s year, so its results may differ from these cards.';
+}
+
 /** The model as a footnote names it; a bare version is the country model's. */
 function modelLabel(modelVersion: string | undefined, countryId: CountryId): string | undefined {
   if (!modelVersion) {
@@ -297,6 +308,8 @@ export default function HouseholdExamples({
   const footnote = [String(examples.year), modelLabel(examples.modelVersion, countryId)]
     .filter(Boolean)
     .join(', ');
+  const anyOpenable =
+    Boolean(onOpen) && examples.examples.some((example) => openable?.has(example.id));
   return (
     <section
       aria-labelledby="household-examples"
@@ -342,6 +355,11 @@ export default function HouseholdExamples({
           ))}
         </div>
       </div>
+      {anyOpenable && (
+        <p style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+          {householdBuilderNote(countryId)}
+        </p>
+      )}
     </section>
   );
 }
