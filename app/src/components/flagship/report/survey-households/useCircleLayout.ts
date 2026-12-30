@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { HouseholdCircles } from '@/components/flagship/report/survey-households/householdCircles';
 
 /** A chart's circles, with what they were laid out from. */
-export interface CircleLayout<Input> {
+export interface CircleLayout<Input, Circles extends HouseholdCircles = HouseholdCircles> {
   input: Input;
-  circles: HouseholdCircles;
+  circles: Circles;
 }
 
 /** How a kind of chart lays its circles out. The same object at each render. */
-export interface CircleLayoutMethod<Input> {
-  layOut: (input: Input) => HouseholdCircles;
+export interface CircleLayoutMethod<Input, Circles extends HouseholdCircles = HouseholdCircles> {
+  layOut: (input: Input) => Circles;
   /** Starts the Web Worker that answers an input with what `layOut` gives for it. */
   startWorker: () => Worker;
   /** Whether a chart's next input differs from its last only in the chart's size. */
@@ -27,18 +27,18 @@ const RESIZE_SETTLE_MS = 150;
  * the browser has no workers, or cannot start this one, the page lays the
  * circles out itself.
  */
-export function useCircleLayout<Input>(
+export function useCircleLayout<Input, Circles extends HouseholdCircles = HouseholdCircles>(
   input: Input | null,
-  { layOut, startWorker, onlyResized }: CircleLayoutMethod<Input>
-): CircleLayout<Input> | null {
-  const [layout, setLayout] = useState<CircleLayout<Input> | null>(null);
+  { layOut, startWorker, onlyResized }: CircleLayoutMethod<Input, Circles>
+): CircleLayout<Input, Circles> | null {
+  const [layout, setLayout] = useState<CircleLayout<Input, Circles> | null>(null);
   const shownInput = useRef<Input | null>(null);
 
   useEffect(() => {
     if (!input) {
       return;
     }
-    const show = (circles: HouseholdCircles) => {
+    const show = (circles: Circles) => {
       shownInput.current = input;
       setLayout({ input, circles });
     };
@@ -51,7 +51,7 @@ export function useCircleLayout<Input>(
         layOutHere();
         return;
       }
-      worker.onmessage = ({ data }: MessageEvent<HouseholdCircles>) => {
+      worker.onmessage = ({ data }: MessageEvent<Circles>) => {
         show(data);
         worker?.terminate();
       };

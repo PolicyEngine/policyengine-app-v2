@@ -6,6 +6,10 @@ import {
   layoutSwarm,
 } from '@/components/flagship/report/survey-households/swarmLayout';
 import {
+  circlesInside,
+  deepestOverlap,
+} from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
+import {
   fewSurveyHouseholds,
   NATIONAL_HOUSEHOLD_COUNT,
   nationalSurveyHouseholds,
@@ -23,50 +27,6 @@ const CHART_SIZES = [
 
 /** How far a circle's centre may be from its income's place, in pixels, so that it fills a gap beside it. */
 const GREATEST_SIDE_STEP = 1.5;
-
-/** The circles drawn inside the chart: each with a place, a radius above zero, and none of it outside. */
-function circlesInside({ x, y, radius }: HouseholdCircles, width: number, height: number): number {
-  let count = 0;
-  for (let index = 0; index < radius.length; index += 1) {
-    const inside =
-      radius[index] > 0 &&
-      x[index] - radius[index] >= -0.01 &&
-      x[index] + radius[index] <= width + 0.01 &&
-      y[index] - radius[index] >= -0.01 &&
-      y[index] + radius[index] <= height + 0.01;
-    if (inside) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-/**
- * The deepest that any two circles reach into each other, in pixels: 0 where
- * none overlap. Only circles in neighbouring cells of a grid can touch, since
- * a cell is as wide as the largest circle.
- */
-function deepestOverlap({ x, y, radius }: HouseholdCircles, width: number, height: number): number {
-  const cellSize = 2 * radius.reduce((largest, value) => Math.max(largest, value), 0);
-  const columns = Math.ceil(width / cellSize) + 2;
-  const rows = Math.ceil(height / cellSize) + 2;
-  const cells: number[][] = Array.from({ length: columns * rows }, () => []);
-  let deepest = 0;
-  for (let circle = 0; circle < radius.length; circle += 1) {
-    const cell =
-      (Math.floor(y[circle] / cellSize) + 1) * columns + Math.floor(x[circle] / cellSize) + 1;
-    for (const rowAbove of [-columns, 0, columns]) {
-      for (let near = cell + rowAbove - 1; near <= cell + rowAbove + 1; near += 1) {
-        for (const other of cells[near] ?? []) {
-          const distance = Math.hypot(x[circle] - x[other], y[circle] - y[other]);
-          deepest = Math.max(deepest, radius[circle] + radius[other] - distance);
-        }
-      }
-    }
-    cells[cell].push(circle);
-  }
-  return deepest;
-}
 
 /** Whether two layouts put every circle in the same place at the same size. */
 const areSame = (first: HouseholdCircles, second: HouseholdCircles) =>
