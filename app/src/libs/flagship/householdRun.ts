@@ -70,34 +70,44 @@ interface Source {
 /** One policy's result for the year: a variable's total; null when the result does not carry it. */
 type ReadTotal = (source: Source) => number | null;
 
+/** A line under one policy. */
+interface PolicyAmounts {
+  amount: number;
+  /** What net income counts of it. */
+  counted: number;
+  /** What its part's total has of it. */
+  inPart: number;
+}
+
+const allCounted = (amount: number): PolicyAmounts => ({
+  amount,
+  counted: amount,
+  inPart: amount,
+});
+
+/** A line the policy takes out of net income, though the model still calculates its amount. */
+const REMOVED = allCounted(0);
+
 interface LineDefinition {
   id: string;
   label: string;
   /** +1 when more of it is more net income (a benefit), −1 when less (a tax). */
   sign: 1 | -1;
   sources: Source[];
-}
-
-/** A credit or benefit with a row of its own, in a part of net income. */
-interface ProgramDefinition extends LineDefinition {
-  /** What net income counts of it, where that is not the whole amount. */
-  countedAmount?: (amount: number, read: ReadTotal) => number;
-  /** What its part's total has of it, where that is not what net income counts. */
-  amountInPart?: (counted: number, read: ReadTotal) => number;
-  /** Whether a policy takes it out of net income, though the model still calculates it. */
-  isRemoved?: (read: ReadTotal, readOtherPolicy: ReadTotal) => boolean;
-  /** What those three read besides its own amount. */
+  /** What a policy makes of the amount the model gives it, where net income doesn't always count all of it. */
+  amountsUnder?: (amount: number, read: ReadTotal, readOtherPolicy: ReadTotal) => PolicyAmounts;
+  /** The variables `amountsUnder` reads that aren't any line's sources. */
   reads?: Source[];
 }
 
 /** A part of net income, with the credits or benefits in it that have a row of their own. */
 interface PartDefinition extends LineDefinition {
-  programs?: ProgramDefinition[];
+  programs?: LineDefinition[];
   /** The name of the rest of it, for a household that has any of its programs. */
   restLabel?: string;
 }
 
-function programLine(variable: string, label: string, entity: EntityPlural): ProgramDefinition {
+function programLine(variable: string, label: string, entity: EntityPlural): LineDefinition {
   return { id: variable, label, sign: 1, sources: [{ entity, variable }] };
 }
 
@@ -110,13 +120,15 @@ const BENEFITS: Source = { entity: 'households', variable: 'household_benefits' 
  */
 const HEALTH_BENEFITS: Source = { entity: 'households', variable: 'household_health_benefits' };
 
-const countedHealthAmount = (amount: number, read: ReadTotal) =>
-  read(HEALTH_BENEFITS) ? amount : 0;
+function healthAmounts(amount: number, read: ReadTotal): PolicyAmounts {
+  const counted = read(HEALTH_BENEFITS) ? amount : 0;
+  return { amount, counted, inPart: counted };
+}
 
-function healthProgramLine(variable: string, label: string): ProgramDefinition {
+function healthProgramLine(variable: string, label: string): LineDefinition {
   return {
     ...programLine(variable, label, 'people'),
-    countedAmount: countedHealthAmount,
+    amountsUnder: healthAmounts,
     reads: [HEALTH_BENEFITS],
   };
 }
@@ -145,32 +157,38 @@ function federalIncomeTaxIsAbolished(read: ReadTotal): boolean {
   );
 }
 
-function federalCreditLine(variable: string, label: string): ProgramDefinition {
+function federalCreditLine(variable: string, label: string): LineDefinition {
   return {
     ...programLine(variable, label, 'tax_units'),
-    isRemoved: federalIncomeTaxIsAbolished,
+    amountsUnder: (amount, read) =>
+      federalIncomeTaxIsAbolished(read) ? REMOVED : allCounted(amount),
     reads: CALCULATED_FEDERAL_INCOME_TAX,
   };
 }
 
 /**
  * The Premium Tax Credit as net income counts it: the credit the household
- * uses. The model versions without this variable have the credit in the
- * health coverage instead, so in the benefits, once a policy counts that.
+ * uses, and zero under a policy that abolishes the federal income tax. The
+ * model versions without this variable have the credit in the health
+ * coverage instead, so in the benefits, once a policy counts that.
  */
 const COUNTED_PREMIUM_TAX_CREDIT: Source = {
   entity: 'tax_units',
   variable: 'premium_tax_credit_in_force',
 };
 
-const PREMIUM_TAX_CREDIT: ProgramDefinition = {
+const PREMIUM_TAX_CREDIT: LineDefinition = {
   ...programLine('aca_ptc', 'Premium Tax Credit', 'tax_units'),
-  countedAmount: (available, read) =>
-    read(COUNTED_PREMIUM_TAX_CREDIT) ?? countedHealthAmount(available, read),
-  amountInPart: (counted, read) => (read(COUNTED_PREMIUM_TAX_CREDIT) === null ? counted : 0),
-  isRemoved: (read) =>
-    read(COUNTED_PREMIUM_TAX_CREDIT) !== null && federalIncomeTaxIsAbolished(read),
-  reads: [COUNTED_PREMIUM_TAX_CREDIT, HEALTH_BENEFITS, ...CALCULATED_FEDERAL_INCOME_TAX],
+  amountsUnder: (available, read, readOtherPolicy) => {
+    const counted = read(COUNTED_PREMIUM_TAX_CREDIT);
+    if (counted === null) {
+      return healthAmounts(available, read);
+    }
+    return counted === 0 && readOtherPolicy(COUNTED_PREMIUM_TAX_CREDIT)
+      ? REMOVED
+      : { amount: available, counted, inPart: 0 };
+  },
+  reads: [COUNTED_PREMIUM_TAX_CREDIT, HEALTH_BENEFITS],
 };
 
 /**
@@ -238,8 +256,15 @@ const US_PARTS: PartDefinition[] = [
   },
 ];
 
+const COUNCIL_TAX: Source = { entity: 'households', variable: 'council_tax' };
+const COUNCIL_TAX_REDUCTION: Source = {
+  entity: 'households',
+  variable: 'council_tax_reduction',
+};
+const HOUSEHOLD_TAX: Source = { entity: 'households', variable: 'household_tax' };
+
 /** The UK benefits with a row of their own. */
-const UK_BENEFITS: ProgramDefinition[] = [
+const UK_BENEFITS: LineDefinition[] = [
   programLine('universal_credit', 'Universal Credit', 'benunits'),
   programLine('child_benefit', 'Child Benefit', 'benunits'),
   programLine('pension_credit', 'Pension Credit', 'benunits'),
@@ -258,37 +283,13 @@ const UK_BENEFITS: ProgramDefinition[] = [
   programLine('tax_free_childcare', 'Tax-Free Childcare', 'people'),
   {
     ...programLine('council_tax_reduction', 'Council Tax Reduction', 'households'),
-    isRemoved: councilTaxReductionIsRemoved,
+    amountsUnder: councilTaxAmounts,
+    reads: [HOUSEHOLD_TAX],
   },
   programLine('winter_fuel_allowance', 'Winter Fuel Payment', 'households'),
 ];
 
-/**
- * Whether a policy takes Council Tax Reduction out of the benefits, as
- * abolishing council tax does, while the model still calculates it: the
- * benefits without a row then fall by exactly the reduction.
- */
-function councilTaxReductionIsRemoved(read: ReadTotal, readOtherPolicy: ReadTotal): boolean {
-  const reduction = read({ entity: 'households', variable: 'council_tax_reduction' }) ?? 0;
-  const otherBenefits = (readPolicy: ReadTotal) =>
-    UK_BENEFITS.flatMap((line) => line.sources).reduce(
-      (rest, source) => rest - (readPolicy(source) ?? 0),
-      readPolicy(BENEFITS) ?? 0
-    );
-  return (
-    reduction >= NEGLIGIBLE &&
-    Math.abs(otherBenefits(readOtherPolicy) - otherBenefits(read) - reduction) < NEGLIGIBLE
-  );
-}
-
-/**
- * The UK's: net income is market income plus benefits, less taxes and
- * pension contributions. Council Tax is the gross bill, as household
- * taxes count it; Council Tax Reduction is one of the household's
- * benefits. Universal Credit and Housing Benefit are the amounts after the
- * benefit cap, so the cap needs no row of its own.
- */
-const UK_PARTS: PartDefinition[] = [
+const UK_TAXES: PartDefinition[] = [
   {
     id: 'income_tax',
     label: 'Income Tax',
@@ -305,8 +306,61 @@ const UK_PARTS: PartDefinition[] = [
     id: 'council_tax',
     label: 'Council Tax',
     sign: -1,
-    sources: [{ entity: 'households', variable: 'council_tax' }],
+    sources: [COUNCIL_TAX],
+    amountsUnder: councilTaxAmounts,
+    reads: [HOUSEHOLD_TAX],
   },
+];
+
+/**
+ * Whether a policy's total leaves out one of its lines, which the model
+ * still calculates: the total without its lines is then lower than the
+ * other policy's by exactly that line.
+ */
+function isLeftOut(
+  source: Source,
+  total: Source,
+  lines: LineDefinition[],
+  read: ReadTotal,
+  readOtherPolicy: ReadTotal
+): boolean {
+  const amount = read(source) ?? 0;
+  const withoutLines = (readPolicy: ReadTotal) =>
+    lines
+      .flatMap((line) => line.sources)
+      .reduce((rest, line) => rest - (readPolicy(line) ?? 0), readPolicy(total) ?? 0);
+  return (
+    amount >= NEGLIGIBLE &&
+    Math.abs(withoutLines(readOtherPolicy) - withoutLines(read) - amount) < NEGLIGIBLE
+  );
+}
+
+/**
+ * Council Tax or its reduction, none of it under a policy that abolishes
+ * council tax: the taxes then leave out the tax, and the benefits the
+ * reduction. Either tells, so that a new tax or a new benefit in the same
+ * reform, which hides one of them, doesn't hide the other.
+ */
+function councilTaxAmounts(
+  amount: number,
+  read: ReadTotal,
+  readOtherPolicy: ReadTotal
+): PolicyAmounts {
+  const isAbolished =
+    isLeftOut(COUNCIL_TAX, HOUSEHOLD_TAX, UK_TAXES, read, readOtherPolicy) ||
+    isLeftOut(COUNCIL_TAX_REDUCTION, BENEFITS, UK_BENEFITS, read, readOtherPolicy);
+  return isAbolished ? REMOVED : allCounted(amount);
+}
+
+/**
+ * The UK's: net income is market income plus benefits, less taxes and
+ * pension contributions. Council Tax is the gross bill, as household
+ * taxes count it; Council Tax Reduction is one of the household's
+ * benefits. Universal Credit and Housing Benefit are the amounts after the
+ * benefit cap, so the cap needs no row of its own.
+ */
+const UK_PARTS: PartDefinition[] = [
+  ...UK_TAXES,
   {
     id: 'benefits',
     label: 'Benefits',
@@ -338,10 +392,8 @@ function partsFor(countryId: string): PartDefinition[] {
  */
 export function householdResultRowVariables(countryId: string): string[] {
   return (PARTS[countryId as CountryId] ?? [])
-    .flatMap((part) => [
-      ...part.sources,
-      ...(part.programs ?? []).flatMap((line) => [...line.sources, ...(line.reads ?? [])]),
-    ])
+    .flatMap((part) => [part, ...(part.programs ?? [])])
+    .flatMap((line) => [...line.sources, ...(line.reads ?? [])])
     .map((source) => source.variable);
 }
 
@@ -368,33 +420,20 @@ export interface FlagshipHouseholdImpact {
   changes: HouseholdLineChange[];
 }
 
-/** A line under one policy. */
-interface PolicyAmounts {
-  amount: number;
-  /** What net income counts of it. */
-  counted: number;
-  /** What its part's total has of it. */
-  inPart: number;
-}
-
 type LineAmounts = Record<'baseline' | 'reform', PolicyAmounts>;
 
 function amountsUnder(
-  line: ProgramDefinition,
+  line: LineDefinition,
   read: ReadTotal,
   readOtherPolicy: ReadTotal
 ): PolicyAmounts {
-  if (line.isRemoved?.(read, readOtherPolicy)) {
-    return { amount: 0, counted: 0, inPart: 0 };
-  }
   const amount = line.sources.reduce((sum, source) => sum + (read(source) ?? 0), 0);
-  const counted = line.countedAmount?.(amount, read) ?? amount;
-  return { amount, counted, inPart: line.amountInPart?.(counted, read) ?? counted };
+  return line.amountsUnder?.(amount, read, readOtherPolicy) ?? allCounted(amount);
 }
 
 /** A line's amounts under both policies; null when neither result carries them. */
 function readLine(
-  line: ProgramDefinition,
+  line: LineDefinition,
   baseline: ReadTotal,
   reform: ReadTotal
 ): LineAmounts | null {
@@ -453,7 +492,7 @@ function changedRows(
   const restUnder = (policy: keyof LineAmounts): PolicyAmounts => {
     const inPart = programs.reduce((sum, { amounts }) => sum + amounts[policy].inPart, 0);
     const amount = whole[policy].amount - part.sign * inPart;
-    return { amount, counted: amount, inPart: amount };
+    return allCounted(amount);
   };
   const hasPrograms = programs.some(({ amounts }) =>
     [amounts.baseline, amounts.reform].some(({ inPart }) => Math.abs(inPart) >= NEGLIGIBLE)
