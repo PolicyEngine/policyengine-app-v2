@@ -155,15 +155,38 @@ export default function BuildPage() {
     }
   };
 
+  // What a pick says while its parameter loads, or once it has failed.
+  const pickMessages = (
+    <>
+      {picksLoading > 0 && (
+        <p
+          role="status"
+          aria-label="Loading the parameter"
+          style={{ margin: 0, textAlign: 'center', color: colors.text.secondary }}
+        >
+          Loading the parameter…
+        </p>
+      )}
+      {pickError && (
+        <p role="alert" style={{ margin: 0, textAlign: 'center' }}>
+          {pickError}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <WorkspaceLayout>
       <div
-        // The run bar under a reform is sticky, and a sticky element can't
-        // leave its parent: scrolled to the end, it stops where this column
-        // ends. So with a draft open the column has no bottom padding and
-        // takes back the scroll area's own (FlagshipShell's p-lg, sm:p-2xl,
-        // the sizes the bar's negative bottom uses), and ends at the scroll
-        // area's bottom edge, where the bar sits while the page scrolls.
+        // The run bar under a reform is sticky, and a sticky element stays
+        // within its parent's content box: scrolled to the end, it stops at
+        // the end of this column, less the column's bottom padding. So with
+        // a draft open the bar is the column's last child, the column has
+        // no bottom padding, and a negative bottom margin as large as the
+        // scroll area's bottom padding (FlagshipShell's p-lg and sm:p-2xl,
+        // the sizes of the bar's negative bottom) makes the column end at
+        // the scroll area's bottom edge, where the bar sits while the page
+        // scrolls.
         className={cn(current && 'tw:-mb-lg tw:sm:-mb-2xl')}
         style={{
           display: 'flex',
@@ -198,6 +221,7 @@ export default function BuildPage() {
                 <HouseholdPanel draft={current} choices={householdChoices} saving={draftSaving} />
               )}
             </div>
+            {pickMessages}
             <DraftRunBar
               draft={current}
               onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
@@ -219,21 +243,8 @@ export default function BuildPage() {
               Build a reform
             </Title>
             <AddParameterBar onPick={pick} autoFocus />
+            {pickMessages}
           </>
-        )}
-        {picksLoading > 0 && (
-          <p
-            role="status"
-            aria-label="Loading the parameter"
-            style={{ margin: 0, textAlign: 'center', color: colors.text.secondary }}
-          >
-            Loading the parameter…
-          </p>
-        )}
-        {pickError && (
-          <p role="alert" style={{ margin: 0, textAlign: 'center' }}>
-            {pickError}
-          </p>
         )}
       </div>
     </WorkspaceLayout>
