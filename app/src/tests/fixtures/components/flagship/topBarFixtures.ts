@@ -1,6 +1,27 @@
 import { createEvent, fireEvent, screen, userEvent } from '@test-utils';
+import type { CountryId } from '@/libs/countries';
+import { addDraftProvision, startDraftReform, type DraftProvision } from '@/libs/draftReform';
 
 export const WEBSITE_URL = 'https://policyengine.org';
+
+/** A parameter changed from current law, as a person leaves one in a draft on Build. */
+export const CHANGED_CTC_BASE_AMOUNT: DraftProvision = {
+  path: 'gov.irs.credits.ctc.amount.base',
+  breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
+  unit: 'currency-USD',
+  baselineValue: 2000,
+  value: 2500,
+};
+
+/** A bill report's address that holds "/build", though the page isn't Build. */
+export const BILL_REPORT_PATH_WITH_BUILD = '/us/report/bill/build-back-better-act';
+
+/** Starts a draft for `countryId` that holds that one change, and returns the draft as it began. */
+export function startDraftWithOneChange(countryId: CountryId) {
+  const draft = startDraftReform(countryId, 'manual');
+  addDraftProvision(countryId, CHANGED_CTC_BASE_AMOUNT);
+  return draft;
+}
 
 /** The website links after the tools group, the same in every country. */
 export const OTHER_LINK_ROWS = ['Model documentation', 'API', 'About', 'Donate', 'GitHub'];
