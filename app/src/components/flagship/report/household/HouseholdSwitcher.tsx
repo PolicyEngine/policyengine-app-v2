@@ -169,7 +169,7 @@ export default function HouseholdSwitcher({
         style={{ flex: '0 0 auto', height: 'auto', alignSelf: 'stretch' }}
       >
         <IconPlus size={16} aria-hidden />
-        Add another household
+        Set up household
       </Button>
     </div>
   );
