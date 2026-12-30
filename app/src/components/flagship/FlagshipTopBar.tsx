@@ -20,7 +20,7 @@ import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useDraftReform } from '@/libs/draftReform';
+import { clearDraftReform, useDraftReform } from '@/libs/draftReform';
 import { getToolsMenuEntries } from '@/utils/toolsMenu';
 import AuthMenu from '../auth/AuthMenu';
 import CountrySelector from '../homeHeader/CountrySelector';
@@ -70,6 +70,9 @@ function MoreLinkItems({
 /** Height of the bar. */
 export const FLAGSHIP_TOP_BAR_HEIGHT = 56;
 
+/** Build's address under a country (`/us/build`), with or without a trailing slash. */
+const BUILD_PAGE_PATH = /^\/[^/]+\/build\/?$/;
+
 /**
  * The flagship shell's navigation: brand, then the sections (Build,
  * Reforms, saved households and, in the US, Tracked bills) and the website
@@ -103,17 +106,27 @@ export default function FlagshipTopBar() {
       ? pendingSlug === slug
       : location.pathname.includes(`/${slug}`) ||
         (slug === 'bills' && location.pathname.includes('/report/bill/'));
-  const goTo = (slug: string) => {
+
+  // The draft Build shows: the one in hand, when it is this country's.
+  const draft = useDraftReform();
+  const countryDraft = draft && draft.countryId === countryId ? draft : null;
+  const buildOpen = BUILD_PAGE_PATH.test(location.pathname);
+
+  // On Build, its own item starts an empty Build, as "Discard" does. Only
+  // a single press does: a double click's second press, landing once
+  // the first has opened Build, keeps the draft it opened. Once another
+  // item is pressed, Build is being left, and its item goes back to it.
+  const goTo = (slug: string, clickCount = 1) => {
+    const leavingBuild = pendingSlug !== null && pendingSlug !== 'build';
+    if (slug === 'build' && buildOpen && !leavingBuild && countryDraft && clickCount <= 1) {
+      clearDraftReform();
+    }
     setPendingSlug(slug);
     nav.push(`/${countryId}/${slug}`);
   };
 
   // Away from Build, an unfinished draft stays one click away.
-  const draft = useDraftReform();
-  const draftCount =
-    draft && draft.countryId === countryId && !location.pathname.includes('/build')
-      ? draft.provisions.length
-      : 0;
+  const draftCount = countryDraft && !buildOpen ? countryDraft.provisions.length : 0;
   const parameterWord = draftCount === 1 ? 'parameter' : 'parameters';
 
   const researchLink = { label: 'Research', href: `${WEBSITE_URL}/${countryId}/research` };
@@ -156,7 +169,8 @@ export default function FlagshipTopBar() {
             <button
               key={slug}
               type="button"
-              onClick={() => goTo(slug)}
+              // A press from the keyboard counts no clicks (0): a single press.
+              onClick={(event) => goTo(slug, event.detail)}
               aria-current={active ? 'page' : undefined}
               className={
                 active
