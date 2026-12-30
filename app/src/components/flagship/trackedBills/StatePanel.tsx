@@ -112,6 +112,12 @@ interface StatePanelProps {
   place: string;
   /** The session year the section shows. */
   year: number;
+  /**
+   * The archive's panel. Its analyses are from before the tracker recorded
+   * sessions, some of them years earlier, so it lists them as earlier
+   * analyses and shows no session of its own.
+   */
+  archive?: boolean;
   today: string;
   /** The place's analyzed bills in this section, newest first. */
   bills: TrackedBill[];
@@ -124,11 +130,13 @@ interface StatePanelProps {
  * The selected state's session — dates, length, where it is now, whether
  * bills carry over — and PolicyEngine's analyses of its bills in this
  * section, each linking to its report. Federal bills have no session
- * calendar, so their panel lists the bills alone.
+ * calendar, and the archive's analyses belong to no one session, so
+ * their panels list the bills alone.
  */
 export default function StatePanel({
   place,
   year,
+  archive = false,
   today,
   bills,
   countryId,
@@ -137,7 +145,8 @@ export default function StatePanel({
 }: StatePanelProps) {
   const name = placeName(place);
   const federal = place === FEDERAL_PLACE;
-  const session = federal ? undefined : sessionFor(place, year);
+  const showSession = !federal && !archive;
+  const session = showSession ? sessionFor(place, year) : undefined;
   const status = sessionStatus(session, today);
   const length = formatSessionLength(session);
   const progress = sessionProgress(session, today, year);
@@ -174,7 +183,11 @@ export default function StatePanel({
             {name}
           </h3>
           <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-            {federal ? 'Bills in Congress follow no state session calendar.' : sessionName}
+            {federal
+              ? 'Bills in Congress follow no state session calendar.'
+              : archive
+                ? 'Earlier analyses'
+                : sessionName}
           </Text>
         </div>
         <button
@@ -198,7 +211,7 @@ export default function StatePanel({
         </button>
       </div>
 
-      {!federal && (
+      {showSession && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
             <span
@@ -304,18 +317,23 @@ export default function StatePanel({
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
             <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.primary }}>
-              No PolicyEngine analyses of {name}’s {year} bills yet.
+              {archive
+                ? `No earlier PolicyEngine analyses of ${name}’s bills.`
+                : `No PolicyEngine analyses of ${name}’s ${year} bills yet.`}
             </Text>
-            <a
-              href={analysisRequestHref(name, sessionName)}
-              style={{
-                width: 'fit-content',
-                fontSize: typography.fontSize.sm,
-                color: colors.text.link,
-              }}
-            >
-              Request an analysis
-            </a>
+            {/* Requests are for the current sessions, which have their own sections. */}
+            {!archive && (
+              <a
+                href={analysisRequestHref(name, sessionName)}
+                style={{
+                  width: 'fit-content',
+                  fontSize: typography.fontSize.sm,
+                  color: colors.text.link,
+                }}
+              >
+                Request an analysis
+              </a>
+            )}
           </div>
         )}
       </div>

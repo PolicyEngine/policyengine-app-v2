@@ -174,6 +174,7 @@ export default function SessionContent({
       {view === 'map' ? (
         <SessionMapView
           year={year}
+          archive={sessionKey === ARCHIVE_SESSION}
           today={today}
           groups={groups}
           place={place}

@@ -24,6 +24,8 @@ const MAP_CODES = Object.keys(STATE_NAMES);
 interface SessionMapViewProps {
   /** The session year the map shows. */
   year: number;
+  /** The archive section, whose state panel lists earlier analyses with no session. */
+  archive?: boolean;
   today: string;
   /** The section's bills by place, states alphabetical and federal last. */
   groups: PlaceGroup<TrackedBill>[];
@@ -46,6 +48,7 @@ const legendLabel = (statuses: SessionStatus[], year: number) =>
  */
 export default function SessionMapView({
   year,
+  archive = false,
   today,
   groups,
   place,
@@ -218,6 +221,7 @@ export default function SessionMapView({
           key={place}
           place={place}
           year={year}
+          archive={archive}
           today={today}
           bills={selectedGroup?.bills ?? []}
           countryId={countryId}
@@ -233,8 +237,9 @@ export default function SessionMapView({
           }}
         >
           <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-            Select a state on the map or in the list under it to see its {year} session and the
-            bills PolicyEngine has analyzed.
+            {archive
+              ? 'Select a state on the map or in the list under it to see PolicyEngine’s earlier analyses of its bills.'
+              : `Select a state on the map or in the list under it to see its ${year} session and the bills PolicyEngine has analyzed.`}
           </Text>
         </div>
       )}

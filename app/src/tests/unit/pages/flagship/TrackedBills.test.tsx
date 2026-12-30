@@ -13,6 +13,7 @@ import { US_STATES_TOPOJSON_PATH } from '@/components/flagship/trackedBills/Sess
 import { useAppLocation } from '@/contexts/LocationContext';
 import TrackedBillsPage from '@/pages/flagship/TrackedBills.page';
 import { MOCK_STATES_GEOMETRY } from '@/tests/fixtures/components/flagship/trackedBills/sessionMapMocks';
+import { ARCHIVE_YEAR_SESSION } from '@/tests/fixtures/libs/flagship/stateSessionsMocks';
 import {
   FEDERAL_ARCHIVE_BILL,
   GA_2027_BILL,
@@ -286,6 +287,36 @@ describe('TrackedBillsPage', () => {
         'href',
         `/us/report/bill/${FEDERAL_ARCHIVE_BILL.id}`
       );
+    });
+
+    test('given a state in the archive then its panel lists the earlier analyses with no session of their own', async () => {
+      // When
+      renderSection('/us/bills?session=archive&view=map&state=ut');
+
+      // Then
+      const panel = await screen.findByRole('region', { name: 'Utah' });
+      expect(within(panel).getByText('Earlier analyses')).toBeInTheDocument();
+      expect(within(panel).queryByText(ARCHIVE_YEAR_SESSION.name)).not.toBeInTheDocument();
+      expect(within(panel).queryByText('Dates')).not.toBeInTheDocument();
+      expect(within(panel).queryByText('No carryover')).not.toBeInTheDocument();
+      expect(within(panel).getByRole('link', { name: UT_ARCHIVE_BILL.title })).toHaveAttribute(
+        'href',
+        `/us/report/bill/${UT_ARCHIVE_BILL.id}`
+      );
+    });
+
+    test('given a state with no earlier analyses in the archive then the panel says so and asks for no request', async () => {
+      // When
+      renderSection('/us/bills?session=archive&view=map&state=ga');
+
+      // Then
+      const panel = await screen.findByRole('region', { name: 'Georgia' });
+      expect(
+        within(panel).getByText('No earlier PolicyEngine analyses of Georgia’s bills.')
+      ).toBeInTheDocument();
+      expect(
+        within(panel).queryByRole('link', { name: 'Request an analysis' })
+      ).not.toBeInTheDocument();
     });
 
     test('given the state picker then picking a state selects it on the map', async () => {

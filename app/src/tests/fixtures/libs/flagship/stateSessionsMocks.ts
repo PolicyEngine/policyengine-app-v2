@@ -88,6 +88,19 @@ export const NO_SESSION_YEAR: StateSession = {
   sources: ['https://leg.mt.gov/'],
 };
 
+/** Utah's 2026 session, the calendar year the archive's map shows. */
+export const ARCHIVE_YEAR_SESSION: StateSession = {
+  state: 'UT',
+  year: 2026,
+  name: '2026 General Session',
+  start: '2026-01-20',
+  end: '2026-03-06',
+  endBasis: 'constitutional',
+  yearRound: false,
+  carryover: false,
+  sources: ['https://le.utah.gov/'],
+};
+
 export const MOCK_SESSIONS: StateSession[] = [
   REGULAR_SESSION,
   YEAR_ROUND_SESSION,
@@ -95,4 +108,5 @@ export const MOCK_SESSIONS: StateSession[] = [
   CROSS_YEAR_SESSION,
   UNDATED_SESSION,
   NO_SESSION_YEAR,
+  ARCHIVE_YEAR_SESSION,
 ];
