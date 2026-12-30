@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SavedHousehold } from '@/api/savedHouseholdStore';
+import { V2ApiError } from '@/api/v2UserClient';
 import NewHouseholdView, {
   SAVE_FAILED_MESSAGE,
 } from '@/components/flagship/household/NewHouseholdView';
@@ -324,6 +325,47 @@ describe('NewHouseholdView', () => {
       id: SAVED_NEW_HOUSEHOLD_ID,
       label: NEW_HOUSEHOLD_NAME,
     });
+  });
+
+  test('given the household renamed after a start that failed, and its saved copy deleted since, then it is saved again and run', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockRunOutcome.fails = true;
+    mockRename.mockRejectedValue(new V2ApiError(404, 'User household not found'));
+    const { bar } = await renderPage();
+    await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
+    expect(await within(bar).findByRole('alert')).toHaveTextContent(START_FAILED_MESSAGE);
+    await nameHousehold(user, NEW_HOUSEHOLD_NAME);
+    mockRunOutcome.fails = false;
+
+    // When
+    await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
+    expect(mockSave).toHaveBeenCalledTimes(2);
+    expect(mockSave.mock.calls[1][0].label).toBe(NEW_HOUSEHOLD_NAME);
+    expect(mockRun.mock.calls[1][0].savedHousehold).toMatchObject({ label: NEW_HOUSEHOLD_NAME });
+    expect(within(bar).queryByText(SAVE_FAILED_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  test('given a rename that fails for another reason then the page says so, saves nothing more and runs nothing', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockRunOutcome.fails = true;
+    mockRename.mockRejectedValue(new V2ApiError(503, 'Saved work is temporarily unavailable.'));
+    const { bar } = await renderPage();
+    await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
+    expect(await within(bar).findByRole('alert')).toHaveTextContent(START_FAILED_MESSAGE);
+    await nameHousehold(user, NEW_HOUSEHOLD_NAME);
+
+    // When
+    await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
+
+    // Then
+    expect(await within(bar).findByRole('alert')).toHaveTextContent(SAVE_FAILED_MESSAGE);
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect(mockRun).toHaveBeenCalledTimes(1);
   });
 
   test('given another year then the household is copied into it, and is saved and run in it', async () => {
