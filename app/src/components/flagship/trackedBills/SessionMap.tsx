@@ -119,22 +119,14 @@ export interface SessionMapProps {
   onSelect: (code: string) => void;
 }
 
-const analysesText = (count: number) =>
-  count > 0 ? `${count} ${count === 1 ? 'analysis' : 'analyses'}` : 'no analyses';
+const analysesText = (count: number) => `${count} ${count === 1 ? 'analysis' : 'analyses'}`;
 
-/** The state's button name: its name, status, where it stands and its analyses. */
-export function stateMapLabel(
-  code: string,
-  status: SessionStatus,
-  progress: string,
-  count: number
-): string {
-  const label = SESSION_STATUS_LABELS[status];
-  // Mid-sentence, so the first letter drops to lowercase ("Day 23" → "day 23"; "Jan" stays).
-  const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-  const detail = progress && progress !== label ? `, ${lower(progress)}` : '';
-  return `${STATE_NAMES[code] ?? code}: ${lower(label)}${detail}, ${analysesText(count)}`;
-}
+/**
+ * A state's button name: its name alone. The tooltip, its description
+ * while hovered or focused, gives its status, where it stands and its
+ * analyses, and aria-pressed says whether it is selected.
+ */
+const stateName = (code: string) => STATE_NAMES[code] ?? code;
 
 interface Hover {
   code: string;
@@ -273,7 +265,7 @@ export default function SessionMap({
                       key={geo.rsmKey}
                       geography={geo}
                       role="button"
-                      aria-label={stateMapLabel(code, info.status, info.progress, info.count)}
+                      aria-label={stateName(code)}
                       aria-describedby={describedBy(code)}
                       aria-pressed={selected === code}
                       onClick={() => onSelect(code)}
@@ -359,7 +351,7 @@ export default function SessionMap({
                     <g
                       role="button"
                       tabIndex={0}
-                      aria-label={stateMapLabel('DC', dc.status, dc.progress, dc.count)}
+                      aria-label={stateName('DC')}
                       aria-describedby={describedBy('DC')}
                       aria-pressed={selected === 'DC'}
                       transform={`translate(${dcCallout[0]}, ${dcCallout[1]})`}
@@ -426,8 +418,12 @@ export default function SessionMap({
             whiteSpace: 'nowrap',
           }}
         >
-          <div style={{ fontWeight: typography.fontWeight.semibold, color: colors.text.primary }}>
-            {STATE_NAMES[hovered.code] ?? hovered.code}
+          {/* The state's button name already says it, so its description leaves it out. */}
+          <div
+            aria-hidden
+            style={{ fontWeight: typography.fontWeight.semibold, color: colors.text.primary }}
+          >
+            {stateName(hovered.code)}
           </div>
           <div style={{ color: colors.text.secondary }}>
             {SESSION_STATUS_LABELS[hovered.status]}

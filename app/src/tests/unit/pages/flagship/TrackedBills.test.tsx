@@ -75,8 +75,8 @@ function renderSection(path = '/us/bills', countryId = 'us') {
 
 const location = () => screen.getByRole('status', { name: 'Location' });
 const sectionHeader = (name: RegExp) => screen.findByRole('button', { name });
-const mapState = (name: string) =>
-  screen.findByRole('button', { name: new RegExp(`^${name}:`) }, MAP_TIMEOUT);
+/** A state's button on the map, named by the state alone. */
+const mapState = (name: string) => screen.findByRole('button', { name }, MAP_TIMEOUT);
 const listedTitles = () =>
   within(screen.getByRole('list', { name: 'Bills analyzed' }))
     .getAllByRole('listitem')
@@ -207,7 +207,6 @@ describe('TrackedBillsPage', () => {
       // Then
       const tooltip = await screen.findByRole('tooltip');
       expect(tooltip).toHaveTextContent('In session · Day 23 of 88');
-      expect(georgia).toHaveAccessibleName('Georgia: in session, day 23 of 88, 2 analyses');
       expect(georgia).toHaveAttribute('aria-describedby', tooltip.id);
       expect(await mapState('New York')).not.toHaveAttribute('aria-describedby');
 
@@ -217,6 +216,21 @@ describe('TrackedBillsPage', () => {
       // Then
       expect(location()).toHaveTextContent('state=ga');
       expect(georgia).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('given a state on the map is focused then its name is the state alone and the tooltip describes the rest once', async () => {
+      // Given
+      renderSection();
+      const georgia = await mapState('Georgia');
+
+      // When
+      act(() => georgia.focus());
+
+      // Then
+      await screen.findByRole('tooltip');
+      expect(georgia).toHaveAccessibleName('Georgia');
+      expect(georgia).toHaveAccessibleDescription('In session · Day 23 of 88 2 analyses');
+      expect(georgia).toHaveAttribute('aria-pressed', 'false');
     });
 
     test("given a state's session then its source link says it opens in a new tab", async () => {
@@ -272,9 +286,10 @@ describe('TrackedBillsPage', () => {
           .getAllByRole('button')
           .map((chip) => chip.textContent)
       ).toEqual(['GA (Georgia) 2 analyses', 'NY (New York) 1 analysis']);
-      expect(await mapState('District of Columbia')).toHaveAccessibleName(
-        'District of Columbia: meets year-round, convened Jan 2, no analyses'
-      );
+      const dc = await mapState('District of Columbia');
+      act(() => dc.focus());
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+      expect(dc).toHaveAccessibleDescription('Meets year-round · Convened Jan 2 No analyses yet');
 
       // When
       await user.click(within(chips).getByRole('button', { name: /^NY \(New York\)/ }));
