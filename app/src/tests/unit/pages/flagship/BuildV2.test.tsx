@@ -368,6 +368,46 @@ describe('BuildPage with v3 on the v2 routes', () => {
     await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(1));
   });
 
+  test('given an open draft and a pick failed then the failure shows above the run bar, which ends the column', async () => {
+    // Given: the draft's own parameters load; the picked one fails.
+    const user = userEvent.setup();
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: (url) => {
+        const names = url.searchParams.getAll('name');
+        if (names.some((name) => name.startsWith('gov.irs.credits.ctc'))) {
+          return jsonResponse({ status: 'error', message: 'Unavailable' }, 503);
+        }
+        return jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(names),
+        });
+      },
+    });
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    renderPage();
+
+    // When
+    await user.type(
+      await screen.findByRole('combobox', { name: 'Search parameters' }),
+      'phase-out threshold'
+    );
+    await user.click((await screen.findAllByRole('option'))[0]);
+
+    // Then: the bar stays its column's last child, so scrolled to the end
+    // it sits at the window's bottom, with the failure in view above it.
+    const pickFailure = await screen.findByRole('alert');
+    expect(pickFailure).toHaveTextContent('Could not load that parameter');
+    const runBar = screen.getByRole('region', { name: 'Reform actions' });
+    expect(
+      pickFailure.compareDocumentPosition(runBar) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(runBar.parentElement?.lastElementChild).toBe(runBar);
+  });
+
   test('given a search result is picked then its parameter loads and joins the draft at current law', async () => {
     // Given
     const user = userEvent.setup();

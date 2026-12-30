@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { spacing } from '@/designTokens';
 import {
   addDraftProvision,
   clearDraftReform,
@@ -122,7 +123,7 @@ describe('BuildPage', () => {
     // Then
     const column = screen.getByRole('heading', { name: 'Build a reform' })
       .parentElement as HTMLElement;
-    expect(column).toHaveStyle({ paddingTop: '16vh', paddingBottom: '48px' });
+    expect(column).toHaveStyle({ paddingTop: '16vh', paddingBottom: spacing['4xl'] });
     expect(column).not.toHaveClass('tw:-mb-lg');
     expect(column).not.toHaveClass('tw:sm:-mb-2xl');
   });
