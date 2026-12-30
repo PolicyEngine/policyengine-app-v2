@@ -345,8 +345,15 @@ describe("state charitable giving post figures", () => {
         Array.from({ length: 81 }, (_, i) => 2_500 * i),
       );
       const at100k = view.data.find((r) => r.wages === 100_000);
-      for (const filer of FILERS) {
-        expect(at100k?.[filer], view.name).toBe(mapped.get(view.key)?.[filer]);
+      const federal = { homeowner: 19.8, renter: 4.4 };
+      for (const filer of ["homeowner", "renter"] as const) {
+        const state = mapped.get(view.key)?.[filer];
+        expect(at100k?.[`${filer}_state`], view.name).toBe(state);
+        // The text says what to add to the map's figures for both taxes together.
+        expect(at100k?.[`${filer}_total`], view.name).toBeCloseTo(
+          Number(state) + federal[filer],
+          5,
+        );
       }
     }
   });
