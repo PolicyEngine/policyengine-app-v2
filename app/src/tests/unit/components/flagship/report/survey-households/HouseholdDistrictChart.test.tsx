@@ -563,12 +563,8 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
       const plot = screen.getByRole('img', {
         name: /households by congressional district/,
       }).parentElement!;
-      expect(plot).toHaveStyle({
-        width: '100%',
-        maxWidth: `${(720 * stateMap.width) / stateMap.height}px`,
-        marginLeft: 'auto',
-        marginRight: 'auto',
-      });
+      expect(plot).toHaveStyle({ width: '100%', marginLeft: 'auto', marginRight: 'auto' });
+      expect(parseFloat(plot.style.maxWidth)).toBeCloseTo((720 * stateMap.width) / stateMap.height);
       expect(parseFloat(plot.style.aspectRatio)).toBeCloseTo(stateMap.width / stateMap.height);
       expect(greatestHeightOf(plot)).toBeCloseTo(720);
     }

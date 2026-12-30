@@ -45,7 +45,11 @@ import { formatNumber } from '@/utils/formatters';
 /** The districts' cells: the hex map that the Districts tab draws. */
 const HEX_MAP_PATH = '/data/geojson/congressional_districts_hex.geojson';
 
-/** The hex map's width over its height, for the chart's place on the page until the file is in. */
+/**
+ * The hex map's width over its height, for the chart's place on the page
+ * until the file is in: a state's chart takes it too, until its own cells'
+ * shape is known, within the same greatest height.
+ */
 const HEX_MAP_SHAPE = 1.39;
 
 /** A state's chart is at most as tall as the chart by income can be. */
@@ -97,7 +101,7 @@ interface HouseholdDistrictChartProps {
  * card. One scale sizes the circles of every cell. The map zooms and moves
  * as the Districts tab's map does, except that the wheel, and a finger that
  * moves up or down before it is zoomed in, scroll the page, since the chart
- * is as wide as the page's content. On a state report it draws that state's
+ * takes most of the page's width. On a state report it draws that state's
  * cells alone, as large as fit: as wide as the page's content, at most 720
  * px tall, and in the middle where that makes it narrower.
  */
@@ -209,17 +213,18 @@ export default function HouseholdDistrictChart({
       </div>
     );
   }
+  const shape = map ? map.width / map.height : HEX_MAP_SHAPE;
   return (
     <Stack style={{ gap: spacing.md }}>
       <div
         ref={plot}
         style={{
           position: 'relative',
-          aspectRatio: map ? map.width / map.height : HEX_MAP_SHAPE,
-          ...(state && map
+          aspectRatio: shape,
+          ...(state
             ? {
                 width: '100%',
-                maxWidth: (STATE_CHART_GREATEST_HEIGHT * map.width) / map.height,
+                maxWidth: STATE_CHART_GREATEST_HEIGHT * shape,
                 marginLeft: 'auto',
                 marginRight: 'auto',
               }
@@ -263,9 +268,9 @@ export default function HouseholdDistrictChart({
           style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}
         >
           {plotSize &&
-            labels.map(({ state, x, y }) => (
+            labels.map(({ state: labelState, x, y }) => (
               <span
-                key={state}
+                key={labelState}
                 style={{
                   position: 'absolute',
                   left: x * scale + offsetX,
@@ -279,7 +284,7 @@ export default function HouseholdDistrictChart({
                   textShadow: LABEL_OUTLINE,
                 }}
               >
-                {state}
+                {labelState}
               </span>
             ))}
           {shownCircle && <HouseholdRing circle={shownCircle} />}

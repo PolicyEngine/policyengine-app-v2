@@ -166,7 +166,8 @@ export const STATE_ABBREV_TO_FIPS: Record<string, string> = {
 /**
  * The features of one state's districts, by its two-letter code in either
  * case: those whose `DISTRICT_ID` starts with the code and a hyphen (`MT-`),
- * or, on a map whose districts have none, whose `STATEFP` is its FIPS code.
+ * and those whose `STATEFP` is its FIPS code, for maps that name districts
+ * that way.
  * The Districts tab's map of a state and the chart of its households by
  * district both draw these.
  */
