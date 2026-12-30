@@ -240,7 +240,7 @@ describe('runV2FlagshipHousehold', () => {
     expect(run.householdId).toBe(STORED_V2_HOUSEHOLD_ID);
     expect(run.baseline).toEqual(US_SINGLE_PARENT_CALCULATED_IN_V1_NAMES);
     expect(run.netIncome).toEqual({ baseline: 12000, reform: 13500, change: 1500 });
-    expect(run.programs.map((program) => [program.id, program.change])).toEqual([['eitc', 1500]]);
+    expect(run.changes.map((line) => [line.id, line.effect])).toEqual([['eitc', 1500]]);
     expect(run.report).toEqual({
       reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
       runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
