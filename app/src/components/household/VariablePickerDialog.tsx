@@ -169,6 +169,9 @@ export default function VariablePickerDialog({
   }, [pointed]);
 
   const openTopic = (group: string | null) => {
+    if (listRef.current) {
+      listRef.current.scrollTop = 0;
+    }
     setTopic(group);
     onSearchChange('');
     inputRef.current?.focus();

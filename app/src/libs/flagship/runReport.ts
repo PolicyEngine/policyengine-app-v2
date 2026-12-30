@@ -273,6 +273,16 @@ export interface RunReportBaseline {
   v2PolicyId?: string;
 }
 
+/** An edited copy must create its policy from values on both API versions. */
+export function comparisonForRun(
+  comparison: RunReportBaseline & { edited?: boolean }
+): RunReportBaseline {
+  if (!comparison.edited) {
+    return comparison;
+  }
+  return { label: comparison.label, parameters: comparison.parameters, reformId: null };
+}
+
 /** What a run on the v2 routes needs from the model catalog app v3 loads on demand. */
 export interface V2ReportRunContext {
   /** The loaded catalog version (its .py version and model); null until it loads. */
@@ -1169,6 +1179,14 @@ async function runV2FlagshipReport(
 export const flagshipReportQueryKeys = {
   all: ['flagship-reports'] as const,
   mine: (scope: string, countryId: string) => ['flagship-reports', scope, countryId] as const,
+  /**
+   * The reports that include one saved household (`savedHouseholdId`, the
+   * user-household association's ID), as its page lists them.
+   */
+  includingHousehold: (scope: string, countryId: string, savedHouseholdId: string) =>
+    ['flagship-reports', 'household', scope, countryId, savedHouseholdId] as const,
+  /** Every saved household page's list of the reports that include it. */
+  includingAnyHousehold: ['flagship-reports', 'household'] as const,
   statuses: ['flagship-report-status'] as const,
   status: (countryId: string, apiReportId: string) =>
     ['flagship-report-status', countryId, apiReportId] as const,

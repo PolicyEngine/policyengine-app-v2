@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@test-utils';
+import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -27,6 +27,7 @@ import {
   v2EconomyRun,
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
+  v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   seedDeductionMetadata,
@@ -337,5 +338,73 @@ describe('FlagshipReportPage on the v2 report routes, an API v1 report', () => {
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Python' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toBeInTheDocument();
+  });
+});
+
+describe('Economy report simulation choices', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    clearDraftReform();
+    forgetComparisonReports();
+    stubPublicApiFetch();
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test('both sides running current law show one simulation and no comparison tabs', async () => {
+    stubEconomyReport({ report: { reform_simulation: v2Simulation() } });
+    renderPage(V2_ECONOMY_REPORT_ID, atRunInPythonTab(V2_REPORT_RUN_ID));
+
+    const section = await screen.findByRole('region', { name: 'Current law simulation' });
+    expect((await codeOf(section)).match(/pe\.Simulation\(/g)).toHaveLength(1);
+    expect(screen.queryByRole('tab', { name: /Economic impacts|Districts|Breakdowns/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+  });
+
+  test.each([
+    v2Simulation({ policy_id: V2_REFORM_POLICY_ID }),
+    v2Simulation({ dynamic_id: V2_OTHER_REPORT_RUN_ID }),
+  ])('keeps comparison tabs for a different baseline %j', async (baseline) => {
+    stubEconomyReport({
+      report: { baseline_simulation: baseline, reform_simulation: v2Simulation() },
+    });
+    renderPage(V2_ECONOMY_REPORT_ID, `?run=${V2_REPORT_RUN_ID}`);
+    expect(await screen.findByRole('tab', { name: 'Economic impacts' })).toBeInTheDocument();
+  });
+
+  test.each(['national', 'window', 'state'])('toggles a DataFrame for %s', async (scope) => {
+    if (scope === 'window') {
+      stubPublicApiFetch(
+        budgetWindowPageRoutes(() => ({
+          ...v2FinishedBudgetWindowReport(),
+          dataset_name: ECONOMY_DATASETS.US,
+        }))
+      );
+      renderPage(V2_BUDGET_WINDOW_REPORT_ID, atRunInPythonTab(V2_BUDGET_WINDOW_RUN_ID));
+    } else {
+      stubEconomyReport({
+        report: { region_code: scope === 'state' ? 'state/ut' : 'us' },
+        policy: UTAH_RATE_POLICY,
+      });
+      renderPage(V2_ECONOMY_REPORT_ID, atRunInPythonTab(V2_REPORT_RUN_ID));
+    }
+
+    const section = await pythonCodeSection();
+    const original = await codeOf(section);
+    expect(original).not.toContain('pandas');
+    const toggle = screen.getByRole('switch', { name: 'Include a pandas DataFrame' });
+    const user = userEvent.setup();
+    await user.click(toggle);
+    const code = await codeOf(section);
+    expect(code).toContain('df = pd.DataFrame(rows)');
+    expect(code).toContain(scope === 'window' ? '[2026, 2027, 2028]' : '[2026]');
+    expect(code.includes('"state_revenue_change":')).toBe(scope === 'state');
+    await user.click(toggle);
+    expect(await codeOf(section)).toEqual(original);
   });
 });

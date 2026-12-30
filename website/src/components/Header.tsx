@@ -137,7 +137,7 @@ function DropdownRow({
         letterSpacing: "-0.01em",
       }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.backgroundColor = colors.primary[500];
+        e.currentTarget.style.backgroundColor = colors.primary[700];
         e.currentTarget.style.color = colors.text.inverse;
       }}
       onMouseLeave={(e) => {
@@ -531,7 +531,7 @@ function CountrySelector() {
                     letterSpacing: "-0.01em",
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = colors.primary[500];
+                    e.currentTarget.style.backgroundColor = colors.primary[700];
                     e.currentTarget.style.color = colors.text.inverse;
                   }}
                   onMouseLeave={(e) => {
@@ -627,7 +627,10 @@ function MobileMenu({
 }) {
   return (
     <div
+      inert={!open}
       style={{
+        visibility: open ? "visible" : "hidden",
+        transition: open ? "none" : "visibility 0s 0.3s",
         position: "fixed",
         inset: 0,
         zIndex: 2000,
@@ -762,6 +765,7 @@ export default function Header() {
   const countryId = useCountryId();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileTrigger = useRef<HTMLButtonElement>(null);
   const toolsMenu = getToolsMenu(countryId);
 
   const navItems: NavItemSetup[] = [
@@ -941,7 +945,9 @@ export default function Header() {
           <CountrySelector />
           <button
             type="button"
+            ref={mobileTrigger}
             onClick={() => setMobileOpen(true)}
+            aria-expanded={mobileOpen}
             aria-label="Toggle navigation"
             style={{
               padding: "4px",
@@ -958,7 +964,10 @@ export default function Header() {
 
       <MobileMenu
         open={mobileOpen}
-        onClose={() => setMobileOpen(false)}
+        onClose={() => {
+          setMobileOpen(false);
+          mobileTrigger.current?.focus();
+        }}
         navItems={navItems}
       />
     </header>

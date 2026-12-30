@@ -1126,4 +1126,44 @@ describe('ReportView section history', () => {
       ['event', 'report_tab_viewed', { country_id: 'us', tab: 'household', region_kind: 'state' }],
     ]);
   });
+
+  test.each([
+    ['us', 'us', '$'],
+    ['uk', 'uk', '£'],
+    ['us', 'state/ut', '$'],
+  ])('shows current law levels for %s in %s', async (countryId, region, currency) => {
+    const output = createMockSocietyWideOutput({
+      budget: {
+        households: 2000,
+        baseline_net_income: 60000000,
+        budgetary_impact: 0,
+        tax_revenue_impact: 0,
+        benefit_spending_impact: 0,
+        state_tax_revenue_impact: 0,
+      },
+      detailed_budget: { income_tax: { baseline: 1234 }, housing_benefit: { baseline: 567 } },
+      inequality: { gini: { baseline: 0.321 } },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        {reportView({ currentLawOnly: true, region, output })}
+      </QueryClientProvider>,
+      countryId
+    );
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Overview',
+      'Household',
+      'Validation',
+    ]);
+    expect(screen.queryByText(/This reform changes nothing/)).toBeNull();
+    for (const value of ['60,000,000', '30,000', '1,234', '567']) {
+      expect(screen.getByText(currency + value)).toBeInTheDocument();
+    }
+    expect(screen.getByText('2,000')).toBeInTheDocument();
+    expect(screen.getByText('10%')).toBeInTheDocument();
+    expect(screen.getByText('0.321')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open Current law' }));
+    expect(screen.getByRole('button', { name: 'Edit in Build' })).toBeEnabled();
+  });
 });

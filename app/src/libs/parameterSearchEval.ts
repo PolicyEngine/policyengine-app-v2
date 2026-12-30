@@ -12,6 +12,10 @@
  * of them to be on the right page of the tree.
  */
 
+import type { ModelledProgram } from '@/types/metadata';
+
+export type { ModelledProgram };
+
 export interface ParameterSearchEvalCase {
   /** Stable id, e.g. the tracker's bill id. */
   id: string;
@@ -44,14 +48,6 @@ function isHit(path: string, testCase: ParameterSearchEvalCase): boolean {
  * its short name and its full name — which is also a direct read on
  * whether acronyms and their expansions find the same place.
  */
-export interface ModelledProgram {
-  id: string;
-  name: string;
-  full_name?: string;
-  category?: string;
-  parameter_prefix?: string | null;
-}
-
 export interface ModelledProgramsRead {
   programs: ModelledProgram[];
   /** Why there are no programs, when the metadata had something else in their place. */
