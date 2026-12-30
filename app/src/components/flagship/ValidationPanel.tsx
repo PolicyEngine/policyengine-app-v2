@@ -149,6 +149,9 @@ function ReadSource({ href }: { href: string }) {
  * the range verdict and what the pipeline noted about the comparison.
  * A fiscal note stored without a single estimate still names and links
  * its source: under the accepted range it sets, or in a row of its own.
+ * The review's comparison rows, when the bill has them, list every
+ * estimate, the fiscal note among them, so the older fields' fiscal-note
+ * and range rows give way to them.
  */
 export function BillExternalEstimates({
   billId,
@@ -162,15 +165,20 @@ export function BillExternalEstimates({
   const claims = claimsFromBillValidation(billId, validation);
   const symbol = currencySymbol(useCurrentCountry());
   const peEstimate = validation.peEstimate;
+  const hasComparisons = (validation.comparisons?.length ?? 0) > 0;
   const range =
-    typeof validation.targetRangeLow === 'number' && typeof validation.targetRangeHigh === 'number'
+    !hasComparisons &&
+    typeof validation.targetRangeLow === 'number' &&
+    typeof validation.targetRangeHigh === 'number'
       ? [validation.targetRangeLow, validation.targetRangeHigh].sort((a, b) => a - b)
       : null;
   const noteSource = validation.fiscalNoteSource?.trim();
   // An empty stored link is no link.
   const noteUrl = validation.fiscalNoteUrl?.trim() || undefined;
   const noteWithoutEstimate =
-    typeof validation.fiscalNoteEstimate !== 'number' && Boolean(noteUrl || noteSource);
+    !hasComparisons &&
+    typeof validation.fiscalNoteEstimate !== 'number' &&
+    Boolean(noteUrl || noteSource);
   return (
     <Stack style={{ gap: spacing.md }}>
       <EvidenceTable label="Estimates for this bill" columns={['Source', 'Estimate', 'Gap']}>
@@ -192,7 +200,11 @@ export function BillExternalEstimates({
               {claim.context && <CellNote>{claim.context}</CellNote>}
               {claim.sourceUrl && <ReadSource href={claim.sourceUrl} />}
             </th>
-            <td style={numberCellStyle}>{compactMoney(claim.externalValue, symbol)}</td>
+            <td style={numberCellStyle}>
+              {compactMoney(claim.externalValue, symbol)}
+              {/* Without a window, nothing else says this total covers several years. */}
+              {claim.multiYear && !claim.window && <CellNote>Multi-year total</CellNote>}
+            </td>
             <td style={numberCellStyle}>
               {claim.multiYear
                 ? 'Multi-year, not compared'

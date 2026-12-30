@@ -299,7 +299,11 @@ describe('claimsFromBillValidation', () => {
     });
 
     // Then
-    expect(claim).toMatchObject({ multiYear: true, context: 'Official · FY2028-FY2037' });
+    expect(claim).toMatchObject({
+      multiYear: true,
+      window: 'FY2028-FY2037',
+      context: 'Official · FY2028-FY2037',
+    });
     expect(claim.ratio).toBeUndefined();
   });
 });

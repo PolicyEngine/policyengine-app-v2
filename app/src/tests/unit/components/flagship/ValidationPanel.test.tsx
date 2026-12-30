@@ -188,6 +188,96 @@ describe('BillExternalEstimates', () => {
     expect(cells('GA HB 1015')).toEqual(['-$100.0M', '—']);
   });
 
+  test('given a multi-year row with no window then its estimate is marked as a multi-year total', () => {
+    // Given
+    const validation = {
+      peEstimate: -500_000_000,
+      comparisons: [
+        {
+          source: 'Georgia Department of Audits and Accounts',
+          tier: 'official',
+          kind: 'fiscal_note',
+          estimate: -5_000_000_000,
+          peEstimate: -500_000_000,
+          multiYear: true,
+        },
+      ],
+    };
+
+    // When
+    render(<BillExternalEstimates billId="ga-hb111-2027" validation={validation} />);
+
+    // Then
+    const row = within(screen.getByRole('table', { name: 'Estimates for this bill' })).getByRole(
+      'row',
+      { name: /^Georgia Department/ }
+    );
+    const [estimate, gap] = within(row).getAllByRole('cell');
+    expect(within(estimate).getByText('Multi-year total')).toBeInTheDocument();
+    expect(gap).toHaveTextContent('Multi-year, not compared');
+  });
+
+  test('given a multi-year row with a window then the window says so and the estimate is not marked again', () => {
+    // When
+    render(
+      <BillExternalEstimates
+        billId="ga-hb111-2027"
+        validation={{
+          peEstimate: -500_000_000,
+          comparisons: [
+            {
+              source: 'Georgia Department of Audits and Accounts',
+              tier: 'official',
+              estimate: -5_000_000_000,
+              window: 'FY2028-FY2037',
+              multiYear: true,
+            },
+          ],
+        }}
+      />
+    );
+
+    // Then
+    expect(screen.getByText('Official · FY2028-FY2037')).toBeInTheDocument();
+    expect(screen.queryByText('Multi-year total')).not.toBeInTheDocument();
+  });
+
+  test('given comparison rows and a fiscal note in the older fields then the note shows once, in the comparison rows', () => {
+    // Given: the older fields hold the note's source, link and range, as ga-hb1001 stores them.
+    const validation: BillValidation = {
+      ...RANGE_ONLY_FISCAL_NOTE,
+      comparisons: [
+        {
+          source: RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!,
+          tier: 'official',
+          kind: 'fiscal_note',
+          estimate: -760_000_000,
+          window: 'FY2028',
+          peEstimate: -800_583_615,
+          url: RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl,
+        },
+      ],
+    };
+
+    // When
+    render(<BillExternalEstimates billId="ga-hb1001" validation={validation} />);
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Estimates for this bill' });
+    expect(within(table).getAllByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)).toHaveLength(1);
+    expect(within(table).getAllByRole('link', { name: 'Read source' })).toHaveLength(1);
+    expect(within(table).queryByText('No estimate')).not.toBeInTheDocument();
+    expect(within(table).queryByRole('row', { name: /^Accepted range/ })).not.toBeInTheDocument();
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((header) => header.textContent)
+    ).toEqual([
+      'PolicyEngine',
+      `${RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource}Official · FY2028Read source`,
+    ]);
+  });
+
   test('given a fiscal note with a range and no point estimate then the range names and links it', () => {
     // As ga-hb1001 stores it: the note's range, its source and its link, no single number.
     render(<BillExternalEstimates billId="ga-hb1001" validation={RANGE_ONLY_FISCAL_NOTE} />);
