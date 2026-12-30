@@ -187,7 +187,7 @@ function FooterSubscribe() {
           onClick={handleSubscribe}
           disabled={status === "loading"}
           size="lg"
-          className="tw:bg-primary-500 tw:text-white tw:hover:bg-primary-400 tw:w-full tw:font-semibold tw:tracking-wider"
+          className="tw:bg-primary-600 tw:text-white tw:hover:bg-primary-700 tw:w-full tw:font-semibold tw:tracking-wider"
           style={{ height: spacing.component.input.height }}
         >
           {status === "loading" ? <Spinner size="sm" /> : null}

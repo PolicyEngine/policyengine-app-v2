@@ -359,7 +359,7 @@ function AdjustPanel({
 
   // Back to Build with the reform as the panel has it, to add to it there.
   // The reader's own report goes with it, so Build can update it.
-  const editInBuild = () => {
+  const editInBuild = (editComparison = false) => {
     loadReportIntoDraft(
       {
         countryId,
@@ -375,6 +375,7 @@ function AdjustPanel({
       },
       {
         name: name.trim() || title,
+        editComparison,
         dynamics,
         savedDynamic,
         changed: { provisions: adjustedProvisions(), region: population, windowYears },
@@ -629,13 +630,24 @@ function AdjustPanel({
         <Button
           variant="outline"
           className="tw:h-11"
-          onClick={editInBuild}
+          onClick={() => editInBuild()}
           // The baseline's message points here, so it reads buildUnavailable too.
           disabled={buildUnavailable || busy}
         >
           <IconPencil size={16} />
           Edit in Build
         </Button>
+        {baseline && baselineProvisions.length > 0 && baselineStatus === 'ready' && (
+          <Button
+            variant="outline"
+            className="tw:h-11"
+            onClick={() => editInBuild(true)}
+            disabled={buildUnavailable || busy || baselineMissingFromModel.length > 0}
+          >
+            <IconPencil size={16} />
+            Edit comparison
+          </Button>
+        )}
       </Stack>
     </SidePanel>
   );

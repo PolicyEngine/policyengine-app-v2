@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { readFileSync } from 'node:fs';
 import { render, screen, userEvent } from '@test-utils';
+import { getContrast } from 'polished';
 import { describe, expect, test, vi } from 'vitest';
 import ValueInput, { ValueDisplay } from '@/components/flagship/reform/ValueInput';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
@@ -346,5 +348,16 @@ describe('YesNoInput', () => {
     );
 
     expect(screen.getByRole('spinbutton', { name: 'Tip exclusion cap' })).toHaveValue(1750);
+  });
+
+  test.each([true, false])('both switch labels meet AA on white when set to %s', (value) => {
+    const theme = readFileSync('src/app.css', 'utf8');
+    render(<ValueInput param={param('bool')} value={value} onChange={vi.fn()} />);
+
+    for (const word of ['True', 'False']) {
+      const token = screen.getByText(word).className.match(/tw:text-(gray-\d+)/)?.[1];
+      const color = theme.match(new RegExp(`--color-${token}:\\s*(#[a-f0-9]+)`, 'i'))?.[1];
+      expect(getContrast(color!, 'white')).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

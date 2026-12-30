@@ -15,6 +15,7 @@ import type { Root as HtmlRoot } from 'hast';
 import type { Definition, Nodes, Parents, Root } from 'mdast';
 import ReactMarkdown, { type Components, type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { remarkHeadingIds } from './articleHeadings';
 import {
   blogColors,
   blogFontWeights,
@@ -580,8 +581,7 @@ function articleComponents({
       );
     },
 
-    h1: ({ children }) => {
-      const slug = String(children).replace(/[/,]/g, '').trim().replace(/\s+/g, '-').toLowerCase();
+    h1: ({ children, id: slug }) => {
       return (
         <div style={{ position: 'relative' }}>
           <h1
@@ -619,12 +619,7 @@ function articleComponents({
       );
     },
 
-    h2: ({ children }) => {
-      const slug = String(children || '')
-        .replace(/[/,]/g, '')
-        .trim()
-        .replace(/\s+/g, '-')
-        .toLowerCase();
+    h2: ({ children, id: slug }) => {
       return (
         <div style={{ position: 'relative' }}>
           <h2
@@ -662,8 +657,7 @@ function articleComponents({
       );
     },
 
-    h3: ({ children }) => {
-      const slug = String(children).replace(/[/,]/g, '').trim().replace(/\s+/g, '-').toLowerCase();
+    h3: ({ children, id: slug }) => {
       return (
         <div style={{ position: 'relative' }}>
           <h3
@@ -699,8 +693,7 @@ function articleComponents({
       );
     },
 
-    h4: ({ children }) => {
-      const slug = String(children).replace(/[/,]/g, '').trim().replace(/\s+/g, '-').toLowerCase();
+    h4: ({ children, id: slug }) => {
       return (
         <div style={{ position: 'relative' }}>
           <h4
@@ -977,7 +970,10 @@ export function ArticleMarkdown({
     footnoteIdPrefix,
   });
 
-  const readingPlugins = rehypePlugins?.length ? [remarkGfm] : ARTICLE_REMARK_PLUGINS;
+  const readingPlugins = [
+    ...(rehypePlugins?.length ? [remarkGfm] : ARTICLE_REMARK_PLUGINS),
+    remarkHeadingIds,
+  ];
 
   return (
     <ReactMarkdown

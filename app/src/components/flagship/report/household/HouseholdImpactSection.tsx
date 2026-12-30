@@ -831,7 +831,7 @@ function HouseholdTab({
             {addSavedButton}
             <Button size="sm" onClick={add}>
               <IconPlus size={16} aria-hidden />
-              Create and simulate a new household
+              Set up household
             </Button>
           </div>
         </div>

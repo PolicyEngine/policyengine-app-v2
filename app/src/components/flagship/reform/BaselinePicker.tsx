@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { IconCheck, IconScale } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
+  Button,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -10,6 +11,12 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -20,6 +27,7 @@ import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import {
   draftComparisonId,
+  editDraftComparison,
   provisionAdjusts,
   provisionIntervals,
   type DraftReform,
@@ -31,11 +39,18 @@ import {
 } from '@/libs/flagship/missingParameters';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { sameReformParameters } from '@/libs/flagship/reformMatch';
-import type { RunReportBaseline } from '@/libs/flagship/runReport';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { takeComparisonRequest } from '@/libs/flagship/reportToChange';
+import {
+  comparisonForRun,
+  provisionParameters,
+  type RunReportBaseline,
+} from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
+import { AdjustRowList, useAdjustRows } from '../AdjustRows';
 import PickerButton from './PickerButton';
 
 export const CURRENT_LAW_LABEL = 'Current law';
@@ -144,11 +159,11 @@ export function useDraftBaseline(draft: DraftReform) {
   const baselineNames = useMemo(() => (reform ? reformParameterNames([reform]) : []), [reform]);
   const baselineParameters = useEnsureV3Parameters(baselineNames);
   const forRun: RunReportBaseline | undefined = comparesAsReport
-    ? {
+    ? comparisonForRun({
         ...comparison!,
         label: savedReformName(ownComparison),
         reformId: savedComparison?.id ?? archivedComparison?.id ?? null,
-      }
+      })
     : reform && {
         reformId: reform.id,
         label: savedReformName(reform),
@@ -176,7 +191,7 @@ export function useDraftBaseline(draft: DraftReform) {
     /** The comparison of the report the draft came from, on offer once no saved reform has it. */
     reportComparison: savedComparison ? undefined : ownComparison,
     /** The draft still compares with it, so an update leaves the report's own record of it. */
-    comparesAsReport,
+    comparesAsReport: comparesAsReport && !comparison?.edited,
     /**
      * The parameters the chosen comparison's policy sets that the model no
      * longer has: while there are any, the draft cannot run against it.
@@ -217,7 +232,64 @@ function nameFilter(_value: string, search: string, keywords?: string[]): number
   return name.split(/\s+/).some((word) => word.startsWith(query)) ? 0.8 : 0;
 }
 
+function ComparisonEditor({
+  reform,
+  year,
+  close,
+}: {
+  reform: Reform;
+  year: number;
+  close: () => void;
+}) {
+  const parameters = useSelector((state: RootState) => state.metadata.parameters);
+  const provisions = provisionsFromPolicy(reform, parameters, String(year), reform.countryId);
+  const rows = useAdjustRows(provisions);
+  const changed = rows.removed.size > 0 || provisions.some(rows.edited);
+  const apply = () => {
+    const name = savedReformName(reform);
+    editDraftComparison(
+      name.endsWith(' (edited)') ? name : `${name} (edited)`,
+      provisionParameters(rows.adjusted(year, reform.countryId))
+    );
+    close();
+  };
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && close()}>
+      <DialogContent className="tw:max-h-[90dvh] tw:overflow-y-auto tw:sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Edit comparison</DialogTitle>
+          <DialogDescription>
+            Changes apply to a copy of {savedReformName(reform)} in this draft.
+          </DialogDescription>
+        </DialogHeader>
+        <AdjustRowList
+          rows={rows}
+          countryId={reform.countryId}
+          runYear={year}
+          noun="provision"
+          allRemoved="Restore a parameter or choose current law in the comparison picker."
+        />
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button disabled={!changed || rows.active.length === 0} onClick={apply}>
+            Apply comparison
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 interface BaselinePickerProps {
+  /** The comparison as the draft has it, when it can be edited; needs `year` too. */
+  editableComparison?: Reform;
+  /** The draft's year, from which an edited comparison takes effect. */
+  year?: number;
+  /** When the draft was started, to take its report's request to edit the comparison. */
+  startedAt?: number;
   /** The saved reform compared with; current law when unset. */
   value: string | undefined;
   onChange: (reformId: string | undefined) => void;
@@ -240,12 +312,21 @@ interface BaselinePickerProps {
  * `label`.
  */
 export default function BaselinePicker({
+  editableComparison,
+  year,
+  startedAt,
   value,
   onChange,
   reforms,
   reportComparison,
   label = 'Compared with',
 }: BaselinePickerProps) {
+  const [editing, setEditing] = useState(false);
+  useLayoutEffect(() => {
+    if (startedAt !== undefined && takeComparisonRequest(startedAt)) {
+      setEditing(true);
+    }
+  }, [startedAt]);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const selected = value
@@ -378,6 +459,14 @@ export default function BaselinePicker({
           </CommandList>
         </Command>
       </PopoverContent>
+      {editableComparison && year !== undefined && (
+        <Button variant="ghost" onClick={() => setEditing(true)}>
+          Edit comparison
+        </Button>
+      )}
+      {editableComparison && year !== undefined && editing && (
+        <ComparisonEditor reform={editableComparison} year={year} close={() => setEditing(false)} />
+      )}
     </Popover>
   );
 }
