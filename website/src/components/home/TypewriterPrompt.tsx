@@ -50,11 +50,7 @@ const DELETE_SPEED = 18; // ms per character (faster)
 const PAUSE_AFTER_TYPE = 2400; // ms to hold after finishing typing
 const PAUSE_AFTER_DELETE = 350; // ms pause before typing next
 
-export default function TypewriterPrompt({
-  countryId,
-}: {
-  countryId: string;
-}) {
+export default function TypewriterPrompt({ countryId }: { countryId: string }) {
   useEffect(ensureCursorBlinkStyle, []);
 
   const prompts = countryId === "uk" ? UK_PROMPTS : US_PROMPTS;
