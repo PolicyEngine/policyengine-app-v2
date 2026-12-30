@@ -88,6 +88,8 @@ export interface StateAnswer {
   versions?: typeof US_CURRENT_VERSIONS;
   /** A succeeded run's districts; null for a result without any. */
   districts?: USCongressionalDistrictBreakdownItem[] | null;
+  /** A raw succeeded result for answers the district builder cannot represent. */
+  result?: V2EconomyReportItem['result'];
   errorMessage?: string;
 }
 
@@ -103,6 +105,7 @@ export function stateReportAnswer(
     status = 'succeeded',
     versions = US_CURRENT_VERSIONS,
     districts = stateDistricts(state),
+    result = stateResult(state, districts) as unknown as V2EconomyReportItem['result'],
     errorMessage,
   }: StateAnswer = {}
 ): V2EconomyReportItem {
@@ -119,10 +122,7 @@ export function stateReportAnswer(
       created_at: new Date().toISOString(),
       completed_at: calculating ? null : new Date().toISOString(),
     }),
-    result:
-      status === 'succeeded'
-        ? (stateResult(state, districts) as unknown as V2EconomyReportItem['result'])
-        : null,
+    result: status === 'succeeded' ? result : null,
   });
 }
 

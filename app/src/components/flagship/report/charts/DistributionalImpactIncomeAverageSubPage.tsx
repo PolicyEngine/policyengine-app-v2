@@ -99,6 +99,9 @@ export default function DistributionalImpactIncomeAverageSubPage({
 
   // Generate chart title
   const getChartTitle = () => {
+    if (!Number.isFinite(output.budget.budgetary_impact) || !(output.budget.households > 0)) {
+      return 'Average change in household net income by decile';
+    }
     const averageChange = -output.budget.budgetary_impact / output.budget.households;
     const term1 = 'the net income of households';
     const term2 = formatCurrency(Math.abs(averageChange), countryId, {

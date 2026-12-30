@@ -4,10 +4,12 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
 import { calculationKeys } from '@/libs/queryKeys';
+import { mockReportOutput } from '@/tests/fixtures/adapters/reportMocks';
 import {
   CACHE_HYDRATION_TEST_CONSTANTS,
   createMockCalcStatusComputing,
 } from '@/tests/fixtures/hooks/cacheHydrationFixtures';
+import { incompleteSocietyWideResults } from '@/tests/fixtures/pages/reportOutputMocks';
 import { CalcStatus } from '@/types/calculation';
 import { Report } from '@/types/ingredients/Report';
 
@@ -38,16 +40,7 @@ describe('useHydrateCalculationCache', () => {
     apiVersion: '1.0.0',
     simulationIds: ['sim-1', 'sim-2'],
     status: withOutput ? 'complete' : 'pending',
-    output: withOutput
-      ? ({
-          budget: {
-            budgetary_impact: 1000,
-          },
-          earnings: {
-            total_earnings: 50000,
-          },
-        } as any)
-      : null,
+    output: withOutput ? mockReportOutput : null,
   });
 
   it('should hydrate cache with persisted output for economy report', () => {
@@ -201,4 +194,19 @@ describe('useHydrateCalculationCache', () => {
     expect(cachedStatus?.status).toBe('complete');
     expect(cachedStatus?.result).toEqual(mockReport.output);
   });
+
+  it.each(incompleteSocietyWideResults)(
+    'given a finished report with incomplete output %j then hydration records an error',
+    (output) => {
+      const report = { ...createMockReport(true), output: output as Report['output'] };
+      renderHook(() => useHydrateCalculationCache({ report, outputType: 'societyWide' }), {
+        wrapper,
+      });
+
+      const cached = queryClient.getQueryData<CalcStatus>(calculationKeys.byReportId(report.id!));
+      expect(cached?.status).toBe('error');
+      expect(cached?.error?.message).toBe('The report finished without a result.');
+      expect(cached?.result).toBeUndefined();
+    }
+  );
 });

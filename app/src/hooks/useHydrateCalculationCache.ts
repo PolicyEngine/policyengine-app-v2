@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  isValidSocietyWideOutput,
+  MISSING_RESULT_MESSAGE,
+} from '@/adapters/societyWideOutputValidator';
 import { calculationKeys, simulationKeys } from '@/libs/queryKeys';
 import type { CalcStatus } from '@/types/calculation';
 import type { Report } from '@/types/ingredients/Report';
@@ -102,8 +106,8 @@ export function useHydrateCalculationCache({
         }
       }
     } else {
-      // SOCIETY-WIDE: Hydrate report-level cache (existing behavior)
-      if (!report?.output) {
+      // Only finished reports should have a result.
+      if (report?.status !== 'complete') {
         return;
       }
 
@@ -114,10 +118,14 @@ export function useHydrateCalculationCache({
         return;
       }
 
-      const completeStatus: CalcStatus = {
-        status: 'complete',
+      const status: CalcStatus = {
+        ...(isValidSocietyWideOutput(report.output)
+          ? { status: 'complete', result: report.output }
+          : {
+              status: 'error',
+              error: { code: 'MISSING_RESULT', message: MISSING_RESULT_MESSAGE, retryable: true },
+            }),
         persisted: true,
-        result: report.output as any,
         metadata: {
           calcId: currentReportId,
           calcType: 'societyWide',
@@ -126,7 +134,7 @@ export function useHydrateCalculationCache({
         },
       };
 
-      queryClient.setQueryData(queryKey, completeStatus);
+      queryClient.setQueryData(queryKey, status);
     }
   }, [report?.id, outputType, queryClient]);
 }

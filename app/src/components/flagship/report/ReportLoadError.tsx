@@ -1,3 +1,4 @@
+import { DuplicateAreaError } from '@/adapters/societyWideOutputNormalizer';
 import { ErrorState } from '@/components/flagship/states';
 import { Button } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -10,9 +11,11 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
  * load asks again.
  */
 export default function ReportLoadError({
+  error,
   notFound,
   onRetry,
 }: {
+  error?: Error | null;
   notFound: boolean;
   onRetry: () => unknown;
 }) {
@@ -40,5 +43,12 @@ export default function ReportLoadError({
       />
     );
   }
-  return <ErrorState title="Could not load the report" onRetry={onRetry} actions={backToBuild} />;
+  return (
+    <ErrorState
+      title="Could not load the report"
+      description={error instanceof DuplicateAreaError ? error.message : undefined}
+      onRetry={onRetry}
+      actions={backToBuild}
+    />
+  );
 }

@@ -30,6 +30,7 @@ import {
   v2BudgetWindowReport,
   v2BudgetWindowRun,
   v2BudgetWindowYear,
+  v2DuplicateConstituencyReport,
   v2EconomyReport,
   v2EconomyRun,
   v2ErrorBody,
@@ -57,6 +58,7 @@ import {
   V2_REFORM_POLICY,
   V2_REPORT_PAGE_ROUTES,
 } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
+import { incompleteSocietyWideResults } from '@/tests/fixtures/pages/reportOutputMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -1389,5 +1391,32 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     // Then
     expect(getDraftReform()?.provisions[0]).toMatchObject({ path: CTC_AMOUNT, ...CPI_U_GROWTH });
     clearDraftReform();
+  });
+
+  test.each(incompleteSocietyWideResults)(
+    'given a successful run with incomplete output %j then the report shows the missing result error',
+    async (result) => {
+      stubPublicApiFetch({
+        ...V2_REPORT_PAGE_ROUTES,
+        [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+          jsonResponse(v2ItemEnvelope({ ...v2EconomyReport(), result })),
+      });
+
+      renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+      expect(await screen.findByText(/The report finished without a result/)).toBeInTheDocument();
+    }
+  );
+
+  test('given a duplicate constituency code then the report shows the normalization error', async () => {
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(v2ItemEnvelope(v2DuplicateConstituencyReport())),
+    });
+
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    expect(await screen.findByText(/Duplicate constituency_code: E14001063/)).toBeInTheDocument();
   });
 });
