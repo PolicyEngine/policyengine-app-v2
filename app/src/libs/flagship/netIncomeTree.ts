@@ -3,7 +3,9 @@ import { getParameterNamedParts } from '@/utils/householdValues';
 
 /**
  * The parts of totals the country models sum in a formula, so their
- * metadata names none: the household's benefits, and the UK's taxes.
+ * metadata names none: the household's benefits, and the UK's taxes. A
+ * household report calculates them with the totals. The net income
+ * breakdown doesn't list them: it stops at such a total.
  */
 const FORMULA_PARTS: Record<string, Record<string, string[]>> = {
   uk: {
@@ -77,9 +79,8 @@ function parts(list: unknown, metadata: MetadataState, year: string): string[] {
 }
 
 /**
- * A variable's parts in net income's tree, as the net income breakdown
- * lists them: its adds and subtracts, or, for a total the model calculates
- * by a formula, the parts the breakdown lists for it.
+ * A variable's parts in net income's tree: its adds and subtracts, or, for
+ * a total the model calculates by a formula, its FORMULA_PARTS.
  */
 function treeParts(
   name: string,
@@ -96,11 +97,10 @@ function treeParts(
 }
 
 /**
- * Every variable in net income's tree, as the net income breakdown follows
- * it: through each variable's adds and subtracts (a parameter-named list
- * read at the year), or, for a total the model calculates by a formula, the
- * parts the breakdown lists for it. Only variables the model has; net
- * income first.
+ * Every variable in net income's tree: through each variable's adds and
+ * subtracts (a parameter-named list read at the year), as the net income
+ * breakdown follows them, and the FORMULA_PARTS of a total the model
+ * calculates by a formula. Only variables the model has; net income first.
  */
 export function netIncomeTreeVariables(
   countryId: string,
