@@ -62,27 +62,168 @@ export function readHouseholdTotal(
   return found ? total : null;
 }
 
+interface Source {
+  entity: EntityPlural;
+  variable: string;
+}
+
+/** One policy's result for the year: a variable's total; null when the result does not carry it. */
+type ReadTotal = (source: Source) => number | null;
+
+/** A line under one policy. */
+interface PolicyAmounts {
+  amount: number;
+  /** What net income counts of it. */
+  counted: number;
+  /** What its part's total has of it. */
+  inPart: number;
+}
+
+const allCounted = (amount: number): PolicyAmounts => ({
+  amount,
+  counted: amount,
+  inPart: amount,
+});
+
+/** A line the policy takes out of net income, though the model still calculates its amount. */
+const REMOVED = allCounted(0);
+
 interface LineDefinition {
   id: string;
   label: string;
   /** +1 when more of it is more net income (a benefit), −1 when less (a tax). */
   sign: 1 | -1;
-  sources: Array<{ entity: EntityPlural; variable: string }>;
+  sources: Source[];
+  /** What a policy makes of the amount the model gives it, where net income doesn't always count all of it. */
+  amountsUnder?: (amount: number, read: ReadTotal, readOtherPolicy: ReadTotal) => PolicyAmounts;
+  /** The variables `amountsUnder` reads that aren't any line's sources. */
+  reads?: Source[];
 }
 
-/** The parts of net income a reform most often moves; with "Other", they sum to its change. */
-const US_COMPONENTS: LineDefinition[] = [
+/** A part of net income, with the credits or benefits in it that have a row of their own. */
+interface PartDefinition extends LineDefinition {
+  programs?: LineDefinition[];
+  /** The name of the rest of it, for a household that has any of its programs. */
+  restLabel?: string;
+}
+
+function programLine(variable: string, label: string, entity: EntityPlural): LineDefinition {
+  return { id: variable, label, sign: 1, sources: [{ entity, variable }] };
+}
+
+const BENEFITS: Source = { entity: 'households', variable: 'household_benefits' };
+
+/**
+ * Health coverage, which US net income leaves out unless a policy sets it
+ * to count (`gov.simulation.include_health_benefits_in_net_income`): the
+ * total it then counts is above zero.
+ */
+const HEALTH_BENEFITS: Source = { entity: 'households', variable: 'household_health_benefits' };
+
+function healthAmounts(amount: number, read: ReadTotal): PolicyAmounts {
+  const counted = read(HEALTH_BENEFITS) ? amount : 0;
+  return { amount, counted, inPart: counted };
+}
+
+function healthProgramLine(variable: string, label: string): LineDefinition {
+  return {
+    ...programLine(variable, label, 'people'),
+    amountsUnder: healthAmounts,
+    reads: [HEALTH_BENEFITS],
+  };
+}
+
+const FEDERAL_INCOME_TAX: Source = { entity: 'tax_units', variable: 'income_tax' };
+/** The federal income tax as the model calculates it, then the credits that lower it. */
+const CALCULATED_FEDERAL_INCOME_TAX: Source[] = [
+  { entity: 'tax_units', variable: 'income_tax_before_credits' },
+  { entity: 'tax_units', variable: 'income_tax_capped_non_refundable_credits' },
+  { entity: 'tax_units', variable: 'income_tax_refundable_credits' },
+];
+
+/**
+ * Whether a policy abolishes the federal income tax. The model then sets
+ * the tax to zero but still calculates it and its credits. A tax of zero
+ * alone doesn't tell: a household's credits can be exactly its tax.
+ */
+function federalIncomeTaxIsAbolished(read: ReadTotal): boolean {
+  const [beforeCredits, nonRefundable, refundable] = CALCULATED_FEDERAL_INCOME_TAX.map(read);
+  if (beforeCredits === null || nonRefundable === null || refundable === null) {
+    return false;
+  }
+  return (
+    read(FEDERAL_INCOME_TAX) === 0 &&
+    Math.abs(beforeCredits - nonRefundable - refundable) >= NEGLIGIBLE
+  );
+}
+
+function federalCreditLine(variable: string, label: string): LineDefinition {
+  return {
+    ...programLine(variable, label, 'tax_units'),
+    amountsUnder: (amount, read) =>
+      federalIncomeTaxIsAbolished(read) ? REMOVED : allCounted(amount),
+    reads: CALCULATED_FEDERAL_INCOME_TAX,
+  };
+}
+
+/**
+ * The Premium Tax Credit as net income counts it: the credit the household
+ * uses, and zero under a policy that abolishes the federal income tax. The
+ * model versions without this variable have the credit in the health
+ * coverage instead, so in the benefits, once a policy counts that.
+ */
+const COUNTED_PREMIUM_TAX_CREDIT: Source = {
+  entity: 'tax_units',
+  variable: 'premium_tax_credit_in_force',
+};
+
+const PREMIUM_TAX_CREDIT: LineDefinition = {
+  ...programLine('aca_ptc', 'Premium Tax Credit', 'tax_units'),
+  amountsUnder: (available, read, readOtherPolicy) => {
+    const counted = read(COUNTED_PREMIUM_TAX_CREDIT);
+    if (counted === null) {
+      return healthAmounts(available, read);
+    }
+    // A counted credit of zero alone doesn't tell: a household may not use the credit it could have.
+    const isRemoved =
+      counted === 0 &&
+      (Boolean(readOtherPolicy(COUNTED_PREMIUM_TAX_CREDIT)) || federalIncomeTaxIsAbolished(read));
+    return isRemoved ? REMOVED : { amount: available, counted, inPart: 0 };
+  },
+  reads: [COUNTED_PREMIUM_TAX_CREDIT, HEALTH_BENEFITS, ...CALCULATED_FEDERAL_INCOME_TAX],
+};
+
+/**
+ * The parts of US net income a reform most often moves, in the order the
+ * table lists them, each with its credits or benefits. Each program is what
+ * the household receives: the Child Tax Credit is `ctc_value`, the credit
+ * after the tax-liability and refundability limits, not the gross `ctc`
+ * entitlement.
+ */
+const US_PARTS: PartDefinition[] = [
   {
     id: 'federal_income_tax',
     label: 'Federal income tax',
     sign: -1,
-    sources: [{ entity: 'tax_units', variable: 'income_tax' }],
+    sources: [FEDERAL_INCOME_TAX],
+    restLabel: 'Federal income tax before credits',
+    programs: [
+      federalCreditLine('ctc_value', 'Child Tax Credit'),
+      federalCreditLine('eitc', 'Earned Income Tax Credit'),
+      federalCreditLine('cdcc', 'Child and Dependent Care Credit'),
+    ],
   },
   {
     id: 'state_income_tax',
     label: 'State income tax',
     sign: -1,
     sources: [{ entity: 'tax_units', variable: 'state_income_tax' }],
+    restLabel: 'State income tax before credits',
+    programs: [
+      programLine('state_ctc', 'State child tax credit', 'tax_units'),
+      programLine('state_eitc', 'State earned income tax credit', 'tax_units'),
+      programLine('state_cdcc', 'State child care credit', 'tax_units'),
+    ],
   },
   {
     id: 'local_income_tax',
@@ -103,17 +244,61 @@ const US_COMPONENTS: LineDefinition[] = [
     id: 'benefits',
     label: 'Benefits',
     sign: 1,
-    sources: [{ entity: 'households', variable: 'household_benefits' }],
+    sources: [BENEFITS],
+    restLabel: 'Other benefits',
+    programs: [
+      PREMIUM_TAX_CREDIT,
+      programLine('snap', 'SNAP', 'spm_units'),
+      programLine('tanf', 'TANF', 'spm_units'),
+      programLine('ssi', 'SSI', 'people'),
+      programLine('wic', 'WIC', 'people'),
+      healthProgramLine('medicaid', 'Medicaid'),
+      healthProgramLine('chip', 'CHIP'),
+    ],
   },
 ];
 
-/**
- * The UK's: net income is market income plus benefits, less taxes and
- * pension contributions. Council Tax is the gross bill, as household
- * taxes count it; Council Tax Reduction is one of the household's
- * benefits, so it counts once, under Benefits.
- */
-const UK_COMPONENTS: LineDefinition[] = [
+const COUNCIL_TAX: Source = { entity: 'households', variable: 'council_tax' };
+const COUNCIL_TAX_REDUCTION: Source = {
+  entity: 'households',
+  variable: 'council_tax_reduction',
+};
+/** A tax on homes of high value, without a row of its own, that a policy abolishes together with council tax. */
+const COUNCIL_TAX_SURCHARGE: Source = {
+  entity: 'households',
+  variable: 'high_value_council_tax_surcharge',
+};
+const HOUSEHOLD_TAX: Source = { entity: 'households', variable: 'household_tax' };
+
+const COUNCIL_TAX_READS = [HOUSEHOLD_TAX, COUNCIL_TAX_SURCHARGE];
+
+/** The UK benefits with a row of their own. */
+const UK_BENEFITS: LineDefinition[] = [
+  programLine('universal_credit', 'Universal Credit', 'benunits'),
+  programLine('child_benefit', 'Child Benefit', 'benunits'),
+  programLine('pension_credit', 'Pension Credit', 'benunits'),
+  programLine('housing_benefit', 'Housing Benefit', 'benunits'),
+  programLine('child_tax_credit', 'Child Tax Credit', 'benunits'),
+  programLine('working_tax_credit', 'Working Tax Credit', 'benunits'),
+  programLine('income_support', 'Income Support', 'benunits'),
+  programLine('esa_income', 'Income-based ESA', 'benunits'),
+  programLine('jsa_income', 'Income-based JSA', 'benunits'),
+  programLine('state_pension', 'State Pension', 'people'),
+  programLine('pip', 'Personal Independence Payment', 'people'),
+  programLine('dla', 'Disability Living Allowance', 'people'),
+  programLine('attendance_allowance', 'Attendance Allowance', 'people'),
+  programLine('carers_allowance', "Carer's Allowance", 'people'),
+  programLine('scottish_child_payment', 'Scottish Child Payment', 'people'),
+  programLine('tax_free_childcare', 'Tax-Free Childcare', 'people'),
+  {
+    ...programLine('council_tax_reduction', 'Council Tax Reduction', 'households'),
+    amountsUnder: councilTaxAmounts,
+    reads: COUNCIL_TAX_READS,
+  },
+  programLine('winter_fuel_allowance', 'Winter Fuel Payment', 'households'),
+];
+
+const UK_TAXES: PartDefinition[] = [
   {
     id: 'income_tax',
     label: 'Income Tax',
@@ -130,115 +315,103 @@ const UK_COMPONENTS: LineDefinition[] = [
     id: 'council_tax',
     label: 'Council Tax',
     sign: -1,
-    sources: [{ entity: 'households', variable: 'council_tax' }],
+    sources: [COUNCIL_TAX],
+    amountsUnder: councilTaxAmounts,
+    reads: COUNCIL_TAX_READS,
   },
+];
+
+/**
+ * Whether a policy's total leaves out amounts that the model still
+ * calculates: the total without its lines is then lower than the other
+ * policy's by exactly those amounts.
+ */
+function areLeftOut(
+  leftOut: Source[],
+  total: Source,
+  lines: LineDefinition[],
+  read: ReadTotal,
+  readOtherPolicy: ReadTotal
+): boolean {
+  const amount = leftOut.reduce((sum, source) => sum + (read(source) ?? 0), 0);
+  const withoutLines = (readPolicy: ReadTotal) =>
+    lines
+      .flatMap((line) => line.sources)
+      .reduce((rest, source) => rest - (readPolicy(source) ?? 0), readPolicy(total) ?? 0);
+  return (
+    amount >= NEGLIGIBLE &&
+    Math.abs(withoutLines(readOtherPolicy) - withoutLines(read) - amount) < NEGLIGIBLE
+  );
+}
+
+/**
+ * Council Tax or its reduction, none of it under a policy that abolishes
+ * council tax: the taxes then leave out the tax and its surcharge, and the
+ * benefits the reduction. Either tells, so that a new tax or a new benefit
+ * in the same reform, which hides one of them, doesn't hide the other.
+ */
+function councilTaxAmounts(
+  amount: number,
+  read: ReadTotal,
+  readOtherPolicy: ReadTotal
+): PolicyAmounts {
+  const isAbolished =
+    areLeftOut(
+      [COUNCIL_TAX, COUNCIL_TAX_SURCHARGE],
+      HOUSEHOLD_TAX,
+      UK_TAXES,
+      read,
+      readOtherPolicy
+    ) || areLeftOut([COUNCIL_TAX_REDUCTION], BENEFITS, UK_BENEFITS, read, readOtherPolicy);
+  return isAbolished ? REMOVED : allCounted(amount);
+}
+
+/**
+ * The UK's: net income is market income plus benefits, less taxes and
+ * pension contributions. Council Tax is the gross bill, as household
+ * taxes count it; Council Tax Reduction is one of the household's
+ * benefits. Universal Credit and Housing Benefit are the amounts after the
+ * benefit cap, so the cap needs no row of its own.
+ */
+const UK_PARTS: PartDefinition[] = [
+  ...UK_TAXES,
   {
     id: 'benefits',
     label: 'Benefits',
     sign: 1,
-    sources: [{ entity: 'households', variable: 'household_benefits' }],
+    sources: [BENEFITS],
+    restLabel: 'Other benefits',
+    programs: UK_BENEFITS,
   },
 ];
 
-/**
- * Credits and benefits within those parts, listed when a reform changes
- * them. Each is what the household receives: the Child Tax Credit is
- * `ctc_value`, the credit after the tax-liability and refundability
- * limits, not the gross `ctc` entitlement.
- */
-const US_PROGRAMS: LineDefinition[] = (
-  [
-    ['ctc_value', 'Child Tax Credit', 'tax_units'],
-    ['eitc', 'Earned Income Tax Credit', 'tax_units'],
-    ['cdcc', 'Child and Dependent Care Credit', 'tax_units'],
-    ['state_ctc', 'State child tax credit', 'tax_units'],
-    ['state_eitc', 'State earned income tax credit', 'tax_units'],
-    ['state_cdcc', 'State child care credit', 'tax_units'],
-    ['aca_ptc', 'Premium Tax Credit', 'tax_units'],
-    ['snap', 'SNAP', 'spm_units'],
-    ['tanf', 'TANF', 'spm_units'],
-    ['ssi', 'SSI', 'people'],
-    ['wic', 'WIC', 'people'],
-    ['medicaid', 'Medicaid', 'people'],
-    ['chip', 'CHIP', 'people'],
-  ] as const
-).map(([variable, label, entity]) => benefitLine(variable, label, entity));
+/** Each country's parts of net income: the countries v3 runs households for. */
+const PARTS: Partial<Record<CountryId, PartDefinition[]>> = { us: US_PARTS, uk: UK_PARTS };
 
 /**
- * The UK's benefits, each as the household receives it: Universal Credit
- * after the benefit cap. The benefit cap's own reduction is less net
- * income, so a larger one reads as a loss.
+ * The parts of net income a country's result lists. A country without them
+ * has no household results, and is never read as the US.
  */
-const UK_PROGRAMS: LineDefinition[] = [
-  ...(
-    [
-      ['universal_credit', 'Universal Credit', 'benunits'],
-      ['child_benefit', 'Child Benefit', 'benunits'],
-      ['pension_credit', 'Pension Credit', 'benunits'],
-      ['housing_benefit', 'Housing Benefit', 'benunits'],
-      ['child_tax_credit', 'Child Tax Credit', 'benunits'],
-      ['working_tax_credit', 'Working Tax Credit', 'benunits'],
-      ['income_support', 'Income Support', 'benunits'],
-      ['esa_income', 'Income-based ESA', 'benunits'],
-      ['jsa_income', 'Income-based JSA', 'benunits'],
-      ['state_pension', 'State Pension', 'people'],
-      ['pip', 'Personal Independence Payment', 'people'],
-      ['dla', 'Disability Living Allowance', 'people'],
-      ['attendance_allowance', 'Attendance Allowance', 'people'],
-      ['carers_allowance', "Carer's Allowance", 'people'],
-      ['scottish_child_payment', 'Scottish Child Payment', 'people'],
-      ['tax_free_childcare', 'Tax-Free Childcare', 'people'],
-      ['council_tax_reduction', 'Council Tax Reduction', 'households'],
-      ['winter_fuel_allowance', 'Winter Fuel Payment', 'households'],
-    ] as const
-  ).map(([variable, label, entity]) => benefitLine(variable, label, entity)),
-  {
-    id: 'benefit_cap_reduction',
-    label: 'Benefit cap reduction',
-    sign: -1,
-    sources: [{ entity: 'benunits', variable: 'benefit_cap_reduction' }],
-  },
-];
-
-function benefitLine(variable: string, label: string, entity: EntityPlural): LineDefinition {
-  return { id: variable, label, sign: 1, sources: [{ entity, variable }] };
-}
-
-/** Each country's parts of net income and programs: the countries v3 runs households for. */
-const LINES: Partial<
-  Record<CountryId, { components: LineDefinition[]; programs: LineDefinition[] }>
-> = {
-  us: { components: US_COMPONENTS, programs: US_PROGRAMS },
-  uk: { components: UK_COMPONENTS, programs: UK_PROGRAMS },
-};
-
-/**
- * The rows a country's result lists (its `LINES` entry: parts of net
- * income and programs). A country without an entry has none, and is never
- * read as the US.
- */
-function linesFor(countryId: string) {
-  const lines = LINES[countryId as CountryId];
-  if (!lines) {
+function partsFor(countryId: string): PartDefinition[] {
+  const parts = PARTS[countryId as CountryId];
+  if (!parts) {
     throw new Error(`Household results are not available for ${countryId}.`);
   }
-  return lines;
+  return parts;
 }
 
 /**
- * The variables a country's result rows read (its parts of net income and
- * programs); none for a country without rows.
+ * The variables a country's result rows read; none for a country without
+ * rows.
  */
 export function householdResultRowVariables(countryId: string): string[] {
-  const lines = LINES[countryId as CountryId];
-  if (!lines) {
-    return [];
-  }
-  return [...lines.components, ...lines.programs].flatMap((line) =>
-    line.sources.map((source) => source.variable)
-  );
+  return (PARTS[countryId as CountryId] ?? [])
+    .flatMap((part) => [part, ...(part.programs ?? [])])
+    .flatMap((line) => [...line.sources, ...(line.reads ?? [])])
+    .map((source) => source.variable);
 }
 
+/** One tax, credit or benefit that a reform changes for a household. */
 export interface HouseholdLineChange {
   id: string;
   label: string;
@@ -247,60 +420,109 @@ export interface HouseholdLineChange {
   /** Null for "Other", which is only a difference. */
   baseline: number | null;
   reform: number | null;
-  /** Reform less baseline. */
-  change: number;
   /** What the change does to net income: a tax cut is a gain. */
   effect: number;
 }
 
 export interface FlagshipHouseholdImpact {
   netIncome: { baseline: number; reform: number; change: number };
-  /** The changed parts of net income, with any remainder as "Other". */
-  components: HouseholdLineChange[];
-  /** The changed credits and benefits. */
-  programs: HouseholdLineChange[];
+  /**
+   * What the reform changes, each once: a tax without the credits in it, the
+   * credits, the benefits, then any remainder as "Other". The effects sum
+   * to net income's change.
+   */
+  changes: HouseholdLineChange[];
 }
 
-function lineChange(
-  definition: LineDefinition,
-  baseline: HouseholdCalculationData,
-  reform: HouseholdCalculationData,
-  year: string
-): HouseholdLineChange | null {
-  let baselineTotal = 0;
-  let reformTotal = 0;
-  let found = false;
-  for (const { entity, variable } of definition.sources) {
-    const before = readHouseholdTotal(baseline, entity, variable, year);
-    const after = readHouseholdTotal(reform, entity, variable, year);
-    if (before !== null || after !== null) {
-      found = true;
-      baselineTotal += before ?? 0;
-      reformTotal += after ?? 0;
-    }
-  }
-  if (!found) {
-    return null;
-  }
-  const change = reformTotal - baselineTotal;
-  return {
-    id: definition.id,
-    label: definition.label,
-    ...(definition.sources.length === 1 && { variable: definition.sources[0].variable }),
-    baseline: baselineTotal,
-    reform: reformTotal,
-    change,
-    effect: definition.sign * change,
-  };
+type LineAmounts = Record<'baseline' | 'reform', PolicyAmounts>;
+
+function readAmounts(
+  line: LineDefinition,
+  read: ReadTotal,
+  readOtherPolicy: ReadTotal
+): PolicyAmounts {
+  const amount = line.sources.reduce((sum, source) => sum + (read(source) ?? 0), 0);
+  return line.amountsUnder?.(amount, read, readOtherPolicy) ?? allCounted(amount);
 }
 
-const changed = (line: HouseholdLineChange | null): line is HouseholdLineChange =>
-  !!line && Math.abs(line.change) >= NEGLIGIBLE;
+/** A line's amounts under both policies; null when neither result carries them. */
+function readLine(
+  line: LineDefinition,
+  baseline: ReadTotal,
+  reform: ReadTotal
+): LineAmounts | null {
+  const carried = [baseline, reform].some((read) =>
+    line.sources.some((source) => read(source) !== null)
+  );
+  return carried
+    ? {
+        baseline: readAmounts(line, baseline, reform),
+        reform: readAmounts(line, reform, baseline),
+      }
+    : null;
+}
+
+/** A line's row, if the reform changes its amount or what net income counts of it. */
+function changedLine(
+  line: LineDefinition,
+  { baseline, reform }: LineAmounts
+): HouseholdLineChange[] {
+  const countedChange = reform.counted - baseline.counted;
+  if (Math.max(Math.abs(reform.amount - baseline.amount), Math.abs(countedChange)) < NEGLIGIBLE) {
+    return [];
+  }
+  return [
+    {
+      id: line.id,
+      label: line.label,
+      ...(line.sources.length === 1 && { variable: line.sources[0].variable }),
+      baseline: baseline.amount,
+      reform: reform.amount,
+      effect: line.sign * countedChange,
+    },
+  ];
+}
 
 /**
- * What the reform changes for the household: net income, and the parts
- * that move it. A result without net income is a failed calculation, not
- * a household the reform leaves alone.
+ * A part's changed rows, each amount once: its programs, and the rest of it
+ * without them. A tax is net of its credits, so its rest is the tax before
+ * them; a total of benefits has its benefits taken off. The rest of a tax
+ * leads its credits; the rest of the benefits follows them.
+ */
+function changedRows(
+  part: PartDefinition,
+  baseline: ReadTotal,
+  reform: ReadTotal
+): HouseholdLineChange[] {
+  const programs = (part.programs ?? []).flatMap((line) => {
+    const amounts = readLine(line, baseline, reform);
+    return amounts ? [{ line, amounts }] : [];
+  });
+  const programRows = programs.flatMap(({ line, amounts }) => changedLine(line, amounts));
+  const whole = readLine(part, baseline, reform);
+  if (!whole) {
+    return programRows;
+  }
+  const restUnder = (policy: keyof LineAmounts): PolicyAmounts => {
+    const inPart = programs.reduce((sum, { amounts }) => sum + amounts[policy].inPart, 0);
+    const amount = whole[policy].amount - part.sign * inPart;
+    return allCounted(amount);
+  };
+  const hasPrograms = programs.some(({ amounts }) =>
+    [amounts.baseline, amounts.reform].some(({ inPart }) => Math.abs(inPart) >= NEGLIGIBLE)
+  );
+  const rest = changedLine(
+    // The model describes the whole part, not the rest of it.
+    hasPrograms ? { ...part, label: part.restLabel ?? part.label, sources: [] } : part,
+    { baseline: restUnder('baseline'), reform: restUnder('reform') }
+  );
+  return part.sign < 0 ? [...rest, ...programRows] : [...programRows, ...rest];
+}
+
+/**
+ * What the reform changes for the household: net income, and the taxes,
+ * credits and benefits that move it. A result without net income is a failed
+ * calculation, not a household the reform leaves alone.
  */
 export function compareHouseholds(
   baseline: HouseholdCalculationData,
@@ -308,34 +530,26 @@ export function compareHouseholds(
   year: string,
   countryId: string
 ): FlagshipHouseholdImpact {
-  const lines = linesFor(countryId);
-  const before = readHouseholdTotal(baseline, 'households', 'household_net_income', year);
-  const after = readHouseholdTotal(reform, 'households', 'household_net_income', year);
+  const parts = partsFor(countryId);
+  const readerOf =
+    (result: HouseholdCalculationData): ReadTotal =>
+    ({ entity, variable }) =>
+      readHouseholdTotal(result, entity, variable, year);
+  const readBaseline = readerOf(baseline);
+  const readReform = readerOf(reform);
+  const netIncome: Source = { entity: 'households', variable: 'household_net_income' };
+  const before = readBaseline(netIncome);
+  const after = readReform(netIncome);
   if (before === null || after === null) {
     throw new Error(`The result has no net income for ${year}.`);
   }
   const netChange = after - before;
-  const components = lines.components
-    .map((definition) => lineChange(definition, baseline, reform, year))
-    .filter(changed);
-  const remainder = netChange - components.reduce((sum, line) => sum + line.effect, 0);
+  const changes = parts.flatMap((part) => changedRows(part, readBaseline, readReform));
+  const remainder = netChange - changes.reduce((sum, line) => sum + line.effect, 0);
   if (Math.abs(remainder) >= NEGLIGIBLE) {
-    components.push({
-      id: 'other',
-      label: 'Other',
-      baseline: null,
-      reform: null,
-      change: remainder,
-      effect: remainder,
-    });
+    changes.push({ id: 'other', label: 'Other', baseline: null, reform: null, effect: remainder });
   }
-  return {
-    netIncome: { baseline: before, reform: after, change: netChange },
-    components,
-    programs: lines.programs
-      .map((definition) => lineChange(definition, baseline, reform, year))
-      .filter(changed),
-  };
+  return { netIncome: { baseline: before, reform: after, change: netChange }, changes };
 }
 
 export interface FlagshipHouseholdRun extends FlagshipHouseholdImpact {

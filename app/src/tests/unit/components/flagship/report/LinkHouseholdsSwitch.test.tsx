@@ -31,12 +31,16 @@ const noAnswer = () => new TypeError('Failed to fetch');
 /** Where the report page keeps the shared read of the owner's link. */
 const SHARED_READ_KEY = [...savedReportQueryKeys.shared, 'us', ASSOCIATION_IDS.REPORT];
 
-function renderSwitch(userReportId: string, auth: AuthContextValue = signedInAuthValue()) {
+function renderSwitch(
+  control: 'switch' | 'checkbox',
+  userReportId: string,
+  auth: AuthContextValue = signedInAuthValue()
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const switchDrawn = (drawing: number) => (
     <QueryClientProvider client={queryClient}>
       <AuthTestProvider value={auth}>
-        <LinkHouseholdsSwitch key={drawing} userReportId={userReportId} />
+        <LinkHouseholdsSwitch key={drawing} userReportId={userReportId} control={control} />
       </AuthTestProvider>
     </QueryClientProvider>
   );
@@ -52,7 +56,8 @@ const readRecords = (queryClient: QueryClient) =>
     .getQueriesData<FlagshipReportRecord | null>({ queryKey: savedReportQueryKeys.record })
     .map(([, record]) => record);
 
-describe('LinkHouseholdsSwitch', () => {
+// The report's own page has the switch, the publish page the checkbox.
+describe.each(['switch', 'checkbox'] as const)('LinkHouseholdsSwitch as a %s', (control) => {
   beforeEach(() => {
     localStorage.clear();
   });
@@ -79,14 +84,14 @@ describe('LinkHouseholdsSwitch', () => {
       },
       new Promise(() => {})
     );
-    const { queryClient } = renderSwitch(ASSOCIATION_IDS.REPORT);
+    const { queryClient } = renderSwitch(control, ASSOCIATION_IDS.REPORT);
     // The open report page holds the shared read.
     const readSharedReport = vi.fn(async () => null);
     const closePage = new QueryObserver(queryClient, {
       queryKey: SHARED_READ_KEY,
       queryFn: readSharedReport,
     }).subscribe(() => {});
-    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    const linkSwitch = await screen.findByRole(control, { name: LINK_HOUSEHOLDS_LABEL });
     expect(linkSwitch).not.toBeChecked();
 
     // When: its label is part of the control
@@ -120,11 +125,11 @@ describe('LinkHouseholdsSwitch', () => {
     stubOwnersReport(ownersReportItem());
 
     // When
-    renderSwitch(ASSOCIATION_IDS.REPORT);
+    renderSwitch(control, ASSOCIATION_IDS.REPORT);
 
     // Then
     expect(
-      await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })
+      await screen.findByRole(control, { name: LINK_HOUSEHOLDS_LABEL })
     ).toHaveAccessibleDescription(LINK_HOUSEHOLDS_DESCRIPTION);
     expect(screen.getByText(LINK_HOUSEHOLDS_DESCRIPTION)).toBeVisible();
   });
@@ -135,8 +140,8 @@ describe('LinkHouseholdsSwitch', () => {
     stubOwnersReport(ownersReportItem({ show_households: true }), () =>
       errorResponse(503, API_REFUSAL)
     );
-    renderSwitch(ASSOCIATION_IDS.REPORT);
-    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    renderSwitch(control, ASSOCIATION_IDS.REPORT);
+    const linkSwitch = await screen.findByRole(control, { name: LINK_HOUSEHOLDS_LABEL });
     expect(linkSwitch).toBeChecked();
 
     // When
@@ -156,8 +161,8 @@ describe('LinkHouseholdsSwitch', () => {
     const requests = stubOwnersReport(ownersReportItem({ show_households: true }), () => {
       throw noAnswer();
     });
-    renderSwitch(ASSOCIATION_IDS.REPORT);
-    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    renderSwitch(control, ASSOCIATION_IDS.REPORT);
+    const linkSwitch = await screen.findByRole(control, { name: LINK_HOUSEHOLDS_LABEL });
     onlineManager.setOnline(false);
 
     // When
@@ -181,8 +186,8 @@ describe('LinkHouseholdsSwitch', () => {
       storeChange();
       throw noAnswer();
     });
-    renderSwitch(ASSOCIATION_IDS.REPORT);
-    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    renderSwitch(control, ASSOCIATION_IDS.REPORT);
+    const linkSwitch = await screen.findByRole(control, { name: LINK_HOUSEHOLDS_LABEL });
 
     // When
     await user.click(linkSwitch);
@@ -204,8 +209,8 @@ describe('LinkHouseholdsSwitch', () => {
       () => itemResponse(ownersReportItem({ show_households: false })),
       new Promise(() => {})
     );
-    renderSwitch(ASSOCIATION_IDS.REPORT);
-    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    renderSwitch(control, ASSOCIATION_IDS.REPORT);
+    const linkSwitch = await screen.findByRole(control, { name: LINK_HOUSEHOLDS_LABEL });
 
     // When
     await user.click(linkSwitch);
@@ -227,14 +232,14 @@ describe('LinkHouseholdsSwitch', () => {
       await changeHeld;
       return errorResponse(503, API_REFUSAL);
     });
-    const { drawAnew } = renderSwitch(ASSOCIATION_IDS.REPORT);
-    await user.click(await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL }));
+    const { drawAnew } = renderSwitch(control, ASSOCIATION_IDS.REPORT);
+    await user.click(await screen.findByRole(control, { name: LINK_HOUSEHOLDS_LABEL }));
 
     // When
     drawAnew();
 
     // Then
-    const linkSwitch = screen.getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    const linkSwitch = screen.getByRole(control, { name: LINK_HOUSEHOLDS_LABEL });
     await waitFor(() => expect(linkSwitch).toBeChecked());
     expect(linkSwitch).toHaveAttribute('aria-disabled', 'true');
     refuseChange();
@@ -254,7 +259,7 @@ describe('LinkHouseholdsSwitch', () => {
     });
 
     // When
-    const { queryClient } = renderSwitch(V2_ECONOMY_REPORT_ID, DISABLED_AUTH);
+    const { queryClient } = renderSwitch(control, V2_ECONOMY_REPORT_ID, DISABLED_AUTH);
 
     // Then
     await waitFor(() =>
@@ -262,6 +267,6 @@ describe('LinkHouseholdsSwitch', () => {
         expect.objectContaining({ reportId: V2_ECONOMY_REPORT_ID }),
       ])
     );
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole(control)).not.toBeInTheDocument();
   });
 });

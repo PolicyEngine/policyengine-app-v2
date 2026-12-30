@@ -85,7 +85,7 @@ describe("nextConfig rewrites", () => {
   test("passes a published report's reads to the app, and no other request", async () => {
     const app = "https://app.policyengine.org";
     const reads = [
-      "/api/policyengine/v2/:resource(policies|dynamics|households|reports)/:id",
+      "/api/policyengine/v2/:resource(policies|dynamics|households|reports|household-run-calculations)/:id",
       "/api/policyengine/v2/model-catalog",
       "/api/policyengine/v2/model-catalog/:part(parameters|variables|dynamic-parameters)",
       // The picture on its card, on the research page, and on its page.

@@ -11,6 +11,8 @@ export interface ReportLook {
   look: 'app' | 'article' | 'picture';
   /** What the page's author wrote under the figure. Only an article has one. */
   caption?: ReactNode;
+  /** The figure's title, in place of its own: whose household it is about, or what it charts. */
+  title?: string;
   /** What a picture says above its chart: which chart it is and how it is set, then its place and year. */
   heading?: { title: string; details: string };
 }
