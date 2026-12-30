@@ -110,6 +110,21 @@ describe('ReportView household examples', () => {
     expect(screen.queryByRole('heading', { name: /How the bill affects/ })).not.toBeInTheDocument();
   });
 
+  test('given examples in the report’s year then the builder line names only the poverty thresholds', () => {
+    // When
+    renderReport({
+      ...POLICIES,
+      householdExamples: { ...GA_HOUSEHOLD_EXAMPLES, year: Number(HOUSEHOLD_YEAR) },
+    });
+
+    // Then
+    expect(
+      screen.getByText(
+        'The household builder uses national poverty thresholds, so its results may differ from these cards.'
+      )
+    ).toBeInTheDocument();
+  });
+
   test('given an example opened then the Household tab shows it in the builder, in the report year', async () => {
     // Given
     const user = userEvent.setup();

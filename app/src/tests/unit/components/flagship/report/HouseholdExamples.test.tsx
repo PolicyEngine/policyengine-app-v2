@@ -5,6 +5,7 @@ import HouseholdExamples, {
   netIncomeChangeText,
 } from '@/components/flagship/report/household/HouseholdExamples';
 import {
+  GA_EXAMPLE_YEAR,
   GA_EXAMPLES_FOOTNOTE,
   GA_HOUSEHOLD_EXAMPLES,
   HIGHER_EARNER_EXAMPLE,
@@ -162,6 +163,42 @@ describe('HouseholdExamples', () => {
     ).toBeInTheDocument();
   });
 
+  test('given the report in the examples’ year then the builder line names only the poverty thresholds', () => {
+    // When
+    render(
+      <HouseholdExamples
+        examples={GA_HOUSEHOLD_EXAMPLES}
+        countryId="us"
+        year={String(GA_EXAMPLE_YEAR)}
+        openable={new Set([SINGLE_PARENT_EXAMPLE.id])}
+        onOpen={vi.fn()}
+      />
+    );
+
+    // Then
+    expect(
+      screen.getByText(
+        'The household builder uses national poverty thresholds, so its results may differ from these cards.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  test('given a non-US report in the examples’ year then no line speaks of the builder', () => {
+    // When
+    render(
+      <HouseholdExamples
+        examples={GA_HOUSEHOLD_EXAMPLES}
+        countryId="uk"
+        year={String(GA_EXAMPLE_YEAR)}
+        openable={new Set([SINGLE_PARENT_EXAMPLE.id])}
+        onOpen={vi.fn()}
+      />
+    );
+
+    // Then
+    expect(screen.queryByText(/household builder uses/)).not.toBeInTheDocument();
+  });
+
   test('given no card the builder can open then no line speaks of the builder', () => {
     render(
       <HouseholdExamples
@@ -181,6 +218,16 @@ describe('householdBuilderNote', () => {
     expect(householdBuilderNote('uk')).toBe(
       'The household builder uses the report’s year, so its results may differ from these cards.'
     );
+  });
+
+  test('given a US example already in the report’s year then it names only the poverty thresholds', () => {
+    expect(householdBuilderNote('us', true)).toBe(
+      'The household builder uses national poverty thresholds, so its results may differ from these cards.'
+    );
+  });
+
+  test('given another country’s example already in the report’s year then there is nothing to say', () => {
+    expect(householdBuilderNote('uk', true)).toBeNull();
   });
 });
 
