@@ -649,7 +649,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
 
       // Then
       expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
       expect(screen.queryByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).not.toBeInTheDocument();
       await waitFor(async () =>
         expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
@@ -754,7 +754,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
 
       // Then
       expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
     });
 
     test('given someone else already calculated the report on the current versions then only the re-run is offered, and it joins their run', async () => {
@@ -1400,7 +1400,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       await user.click(await screen.findByRole('button', { name: 'Re-run on the same version' }));
 
       // Then
-      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
       await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
       const [forced] = requestsWithMethod(fetchStub, 'POST');
       expect(await forced.clone().json()).toEqual({ force: true, include_cliffs: false });
@@ -1454,7 +1454,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       // Then
       expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
       expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
-      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: 'Re-run on the same version' })
       ).not.toBeInTheDocument();
