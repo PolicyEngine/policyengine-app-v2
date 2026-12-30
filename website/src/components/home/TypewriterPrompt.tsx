@@ -3,167 +3,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { colors, spacing, typography } from "@/designTokens";
 
-export interface PromptData {
-  text: string;
-  winnerPct: number; // fraction of households that gain
-  loserPct: number; // fraction that lose (remainder are unaffected)
-}
-
-const UK_PROMPTS: PromptData[] = [
-  {
-    text: "the impact of raising the basic rate to 25p",
-    winnerPct: 0,
-    loserPct: 0.65,
-  },
-  {
-    text: "how a £2,000 UBI would affect child poverty",
-    winnerPct: 0.75,
-    loserPct: 0.2,
-  },
-  {
-    text: "who gains from abolishing the personal allowance",
-    winnerPct: 0,
-    loserPct: 0.85,
-  },
-  { text: "revenue from a 50p additional rate", winnerPct: 0, loserPct: 0.02 },
-  {
-    text: "how removing the benefit cap affects single parents",
-    winnerPct: 0.05,
-    loserPct: 0,
-  },
-  {
-    text: "whether Universal Credit cuts push families into poverty",
-    winnerPct: 0,
-    loserPct: 0.3,
-  },
-  {
-    text: "how reducing the UC taper rate to 45% helps workers",
-    winnerPct: 0.25,
-    loserPct: 0,
-  },
-  {
-    text: "who loses from means-testing the state pension",
-    winnerPct: 0,
-    loserPct: 0.4,
-  },
-  {
-    text: "how raising NI thresholds affects low-income workers",
-    winnerPct: 0.45,
-    loserPct: 0,
-  },
-  {
-    text: "the marginal tax rate cliff at Universal Credit taper",
-    winnerPct: 0,
-    loserPct: 0.15,
-  },
-  {
-    text: "the poverty impact of a £25/week child benefit increase",
-    winnerPct: 0.35,
-    loserPct: 0,
-  },
-  {
-    text: "how scrapping the two-child limit affects large families",
-    winnerPct: 0.08,
-    loserPct: 0,
-  },
-  {
-    text: "how raising the higher rate threshold affects middle earners",
-    winnerPct: 0.2,
-    loserPct: 0,
-  },
-  {
-    text: "who benefits from tapering the higher rate threshold",
-    winnerPct: 0,
-    loserPct: 0.15,
-  },
-  {
-    text: "how doubling the marriage allowance affects couples",
-    winnerPct: 0.12,
-    loserPct: 0,
-  },
-  {
-    text: "the impact of lowering the additional rate threshold",
-    winnerPct: 0,
-    loserPct: 0.05,
-  },
+const UK_PROMPTS = [
+  "the impact of raising the basic rate to 25p",
+  "how a £2,000 UBI would affect child poverty",
+  "revenue from a 50p additional rate",
+  "how removing the benefit cap affects single parents",
+  "whether Universal Credit cuts push families into poverty",
+  "how reducing the UC taper rate to 45% helps workers",
+  "how raising NI thresholds affects low-income workers",
+  "the poverty impact of a £25/week child benefit increase",
+  "how raising the higher rate threshold affects middle earners",
+  "how doubling the marriage allowance affects couples",
+  "the impact of lowering the additional rate threshold",
 ];
 
-const US_PROMPTS: PromptData[] = [
-  {
-    text: "how tripling the standard deduction affects median income",
-    winnerPct: 0.7,
-    loserPct: 0,
-  },
-  {
-    text: "the poverty impact of expanding the Child Tax Credit",
-    winnerPct: 0.35,
-    loserPct: 0,
-  },
-  {
-    text: "the distributional impact of expanding the EITC",
-    winnerPct: 0.3,
-    loserPct: 0,
-  },
-  {
-    text: "the impact of removing the SALT cap on high earners",
-    winnerPct: 0.15,
-    loserPct: 0,
-  },
-  {
-    text: "the cost of making the standard deduction universal",
-    winnerPct: 0.45,
-    loserPct: 0.1,
-  },
-  {
-    text: "the poverty impact of doubling SNAP benefits",
-    winnerPct: 0.2,
-    loserPct: 0,
-  },
-  {
-    text: "how a flat tax at 25% compares to the current system",
-    winnerPct: 0.4,
-    loserPct: 0.4,
-  },
-  {
-    text: "who pays more from eliminating the payroll tax cap",
-    winnerPct: 0,
-    loserPct: 0.06,
-  },
-  {
-    text: "how raising the top rate to 45% affects revenue",
-    winnerPct: 0,
-    loserPct: 0.03,
-  },
-  {
-    text: "who benefits from expanding the Child and Dependent Care Credit",
-    winnerPct: 0.25,
-    loserPct: 0,
-  },
-  {
-    text: "how increasing SSI benefits affects poverty",
-    winnerPct: 0.15,
-    loserPct: 0,
-  },
-  {
-    text: "how capping itemized deductions at $50,000 affects revenue",
-    winnerPct: 0,
-    loserPct: 0.12,
-  },
-  {
-    text: "the impact of restoring the expanded CTC permanently",
-    winnerPct: 0.35,
-    loserPct: 0,
-  },
-  {
-    text: "who benefits from expanding Medicaid eligibility",
-    winnerPct: 0.12,
-    loserPct: 0,
-  },
-  {
-    text: "the impact of making the TCJA provisions permanent",
-    winnerPct: 0.6,
-    loserPct: 0.05,
-  },
+const US_PROMPTS = [
+  "how tripling the standard deduction affects median income",
+  "the poverty impact of expanding the Child Tax Credit",
+  "the distributional impact of expanding the EITC",
+  "the impact of removing the SALT cap on high earners",
+  "the poverty impact of doubling SNAP benefits",
+  "how a flat tax at 25% compares to the current system",
+  "who pays more from eliminating the payroll tax cap",
+  "how raising the top rate to 45% affects revenue",
+  "who benefits from expanding the Child and Dependent Care Credit",
+  "how increasing SSI benefits affects poverty",
+  "how capping itemized deductions at $50,000 affects revenue",
+  "the impact of restoring the expanded CTC permanently",
 ];
 
 // Inject cursor blink keyframes once into document head
@@ -184,17 +50,11 @@ const DELETE_SPEED = 18; // ms per character (faster)
 const PAUSE_AFTER_TYPE = 2400; // ms to hold after finishing typing
 const PAUSE_AFTER_DELETE = 350; // ms pause before typing next
 
-interface TypewriterPromptProps {
-  countryId: string;
-  onPromptComplete: (promptIndex: number, distribution: PromptData) => void;
-  onPromptClearing: () => void;
-}
-
 export default function TypewriterPrompt({
   countryId,
-  onPromptComplete,
-  onPromptClearing,
-}: TypewriterPromptProps) {
+}: {
+  countryId: string;
+}) {
   useEffect(ensureCursorBlinkStyle, []);
 
   const prompts = countryId === "uk" ? UK_PROMPTS : US_PROMPTS;
@@ -206,8 +66,7 @@ export default function TypewriterPrompt({
   const charIndex = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const currentPromptData = prompts[promptIndex % prompts.length];
-  const currentPrompt = currentPromptData.text;
+  const currentPrompt = prompts[promptIndex % prompts.length];
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -221,12 +80,10 @@ export default function TypewriterPrompt({
       return;
     }
     if (charIndex.current >= currentPrompt.length) {
-      // Done typing, hold and show impact
-      onPromptComplete(promptIndex, currentPromptData);
-      timerRef.current = setTimeout(() => {
-        setPhase("deleting");
-        onPromptClearing();
-      }, PAUSE_AFTER_TYPE);
+      timerRef.current = setTimeout(
+        () => setPhase("deleting"),
+        PAUSE_AFTER_TYPE,
+      );
       return clearTimer;
     }
     timerRef.current = setTimeout(() => {
@@ -234,16 +91,7 @@ export default function TypewriterPrompt({
       setDisplayText(currentPrompt.slice(0, charIndex.current));
     }, TYPE_SPEED);
     return clearTimer;
-  }, [
-    phase,
-    displayText,
-    currentPrompt,
-    currentPromptData,
-    promptIndex,
-    onPromptComplete,
-    onPromptClearing,
-    clearTimer,
-  ]);
+  }, [phase, displayText, currentPrompt, clearTimer]);
 
   // Deleting phase
   useEffect(() => {
