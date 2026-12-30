@@ -201,8 +201,7 @@ function useV2HouseholdRunQuery({
   const metadata = useSelector((state: RootState) => state.metadata);
   const { currentLawId } = metadata;
   const countryId = requested?.payload.country_id ?? null;
-  // The Household tab's views render once the model's variables are in the
-  // store (V3VariablesGate), so the list is whole when a household is asked for.
+  // Callers outside the Household tab can omit the variable list.
   const variables = useMemo(
     () => tabVariables ?? (countryId ? householdTabVariables(countryId, year, metadata) : []),
     [tabVariables, countryId, year, metadata]
@@ -324,7 +323,8 @@ export function useRequestedHouseholdRun({
   dynamicId,
   placeReport,
 }: {
-  tabVariables?: string[];
+  /** Null while the policies that determine the variable list are loading. */
+  tabVariables?: string[] | null;
   year: string;
   baselinePolicyId: string;
   reformPolicyId: string;
@@ -346,18 +346,21 @@ export function useRequestedHouseholdRun({
   const [requested, setRequested] = useState<RequestedHousehold | null>(null);
   const ownKey = useId();
   const placements = useRef(0);
+  // Read a saved run immediately, requesting no extra variables until
+  // the policies settle. Keep a new request queued until then.
+  const waiting = tabVariables === null && !requested?.existing;
   const run = useHouseholdRunQuery({
-    tabVariables,
+    tabVariables: tabVariables === null ? [] : tabVariables,
     year,
     baselinePolicyId,
     reformPolicyId,
-    requested,
+    requested: waiting ? null : requested,
     onCreated,
     dynamicId,
     placeReport,
     saveKey: placeReport ? ownKey : null,
   });
-  const running = !!requested && run.isFetching;
+  const running = !!requested && (waiting || run.isFetching);
   const failed = !!requested && !running && run.isError;
 
   /**

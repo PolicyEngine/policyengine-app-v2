@@ -472,13 +472,21 @@ function HouseholdTab({
     enabled: true,
     forBreakdown: true,
   });
-  const partPolicies = useMemo(
-    () => ({
+  const partPolicies = useMemo(() => {
+    if (policyQuery.isLoading || policyQuery.error) {
+      return {};
+    }
+    return {
       baseline: policyQuery.policies.find(({ id }) => id === baselinePolicyId),
       reform: policyQuery.policies.find(({ id }) => id === reformPolicyId),
-    }),
-    [policyQuery.policies, baselinePolicyId, reformPolicyId]
-  );
+    };
+  }, [
+    policyQuery.isLoading,
+    policyQuery.error,
+    policyQuery.policies,
+    baselinePolicyId,
+    reformPolicyId,
+  ]);
   const variables = useMemo(
     () => householdTabVariables(countryId, year, metadata, partPolicies),
     [countryId, year, metadata, partPolicies]
@@ -729,7 +737,7 @@ function HouseholdTab({
       size="sm"
       variant="outline"
       aria-expanded={picking}
-      disabled={addingSaved}
+      disabled={addingSaved || policyQuery.isLoading}
       onClick={() => setPicking((open) => !open)}
     >
       <IconHome size={16} aria-hidden />
@@ -759,20 +767,6 @@ function HouseholdTab({
     />
   );
   const saveNotice = saveError && <SaveFailureNotice message={saveError} />;
-
-  if (policyQuery.error) {
-    return (
-      <ErrorState
-        compact
-        title="The report's policies could not be loaded"
-        description={policyQuery.error.message}
-        onRetry={policyQuery.retry}
-      />
-    );
-  }
-  if (policyQuery.isLoading) {
-    return <Text role="status">Loading the report&apos;s policies...</Text>;
-  }
 
   if (households.length === 0) {
     return (
@@ -869,7 +863,7 @@ function HouseholdTab({
       {households.map((household) => (
         <HouseholdCard
           partPolicies={partPolicies}
-          tabVariables={variables}
+          tabVariables={policyQuery.isLoading ? null : variables}
           key={household.key}
           householdKey={household.key}
           label={household.name}
@@ -1052,7 +1046,7 @@ function HouseholdCard({
   baselinePolicyId: string;
   reformPolicyId: string;
   partPolicies: PartPolicies;
-  tabVariables: string[];
+  tabVariables: string[] | null;
   /** On API v2, the dynamic both sides run with: the economy report's. */
   dynamicId?: string | null;
   /**

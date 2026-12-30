@@ -381,16 +381,25 @@ function SavedHouseholdReportContent({
   const baselinePolicyId = knownReport?.baseline_simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
   const reformPolicyId = knownReport?.reform_simulation?.policy_id ?? undefined;
   const reportPolicies = useV2ReportPolicies(countryId, [baselinePolicyId, reformPolicyId]);
+  const policiesPending = reportPolicies.isLoading && reportPolicies.failedPolicyIds.length === 0;
+  const policies =
+    policiesPending || reportPolicies.failedPolicyIds.length ? undefined : reportPolicies.policies;
   const pageVariables = useMemo(
     () =>
       pageYear
         ? householdTabVariables(countryId, pageYear, metadata as unknown as MetadataState, {
-            baseline: reportPolicies.policies.find(({ id }) => id === baselinePolicyId),
-            reform: reportPolicies.policies.find(({ id }) => id === reformPolicyId),
+            baseline: policies?.find(({ id }) => id === baselinePolicyId),
+            reform: policies?.find(({ id }) => id === reformPolicyId),
           })
         : [],
-    [pageYear, countryId, metadata, reportPolicies.policies, baselinePolicyId, reformPolicyId]
+    [pageYear, countryId, metadata, policies, baselinePolicyId, reformPolicyId]
   );
+  // Completion is local if the run already holds every requested value.
+  // Otherwise show the saved run until we know all the variables to add.
+  const waitingForVariables =
+    policiesPending &&
+    !!report.data &&
+    uncalculatedVariables(report.data, pageVariables).length > 0;
   const completion = useQuery({
     queryKey: [
       'v2-household-report-completed',
@@ -424,12 +433,13 @@ function SavedHouseholdReportContent({
         ? { report: read, lacking: [] as string[] }
         : undefined;
     },
-    enabled: !!report.data && variablesReady,
+    enabled: !!report.data && variablesReady && !waitingForVariables,
     staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const completedReport = completion.data?.report;
+  const completedReport =
+    completion.data?.report ?? (waitingForVariables ? report.data : undefined);
   const householdId = knownReport?.household_id ?? null;
   const stored = useQuery({
     queryKey: v2StoredHouseholdKeys.byId(countryId, householdId ?? ''),
@@ -531,11 +541,7 @@ function SavedHouseholdReportContent({
   // cannot be run again, and until its policies are read, none is offered;
   // nor until the model's variables, which a re-run lists, have loaded.
   const { missingParameters } = reportPolicies;
-  const mayRerun =
-    canRerun &&
-    variablesReady &&
-    missingParameters.length === 0 &&
-    !reportPolicies.firstAnswerPending;
+  const mayRerun = canRerun && variablesReady && missingParameters.length === 0 && !policiesPending;
   // Going on from the report. Its owner takes it back to Build ("Edit in
   // Build"), and, with the report saved in their account in this country,
   // on to a society-wide report with the same policies, dynamic and year
@@ -708,7 +714,13 @@ function SavedHouseholdReportContent({
     sessionKey: ownRecord ? savedReportSessionKey(ownRecord) : undefined,
     // The owner's saved report with no current run starts its first run,
     // shown as soon as API v2 names it, once the variables it lists load.
-    startFirstRun: canRerun && variablesReady && linkResolved && !openedRunId && !switchedRunId,
+    startFirstRun:
+      canRerun &&
+      variablesReady &&
+      !policiesPending &&
+      linkResolved &&
+      !openedRunId &&
+      !switchedRunId,
     // Out of date, it runs again by itself once API v2 has checked that its
     // policies run on the current model, as an economy report's page does
     // (Anthony's decisions of 2026-12-03); while that can't be known, its

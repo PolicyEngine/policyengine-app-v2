@@ -255,3 +255,20 @@ describe('toAppCalculationData', () => {
     expect(converted.taxUnits['your tax unit'].income_tax).toEqual({ 2026: 2 });
   });
 });
+
+test('given unreadable policies then net income still shows its saved amount without an error', async () => {
+  const hooks = await import('@/hooks/useFlagshipHousehold');
+  const read = vi.spyOn(hooks, 'useFlagshipHouseholdPolicies').mockReturnValue({
+    policies: [],
+    isLoading: false,
+    error: new Error('Policy unavailable'),
+  });
+  try {
+    renderBreakdowns('net-income');
+    expect(screen.getByLabelText('Net income tree')).toHaveTextContent('72000');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText("The report's policies could not be loaded")).not.toBeInTheDocument();
+  } finally {
+    read.mockRestore();
+  }
+});

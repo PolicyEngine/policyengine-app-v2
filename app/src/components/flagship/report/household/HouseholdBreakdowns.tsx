@@ -322,7 +322,7 @@ export default function HouseholdBreakdowns({
   );
 
   let content: ReactNode;
-  if (policyQuery.error) {
+  if (needsPolicies && policyQuery.error) {
     content = (
       <ErrorState
         compact
@@ -331,7 +331,7 @@ export default function HouseholdBreakdowns({
         onRetry={policyQuery.retry}
       />
     );
-  } else if (policyQuery.isLoading) {
+  } else if (needsPolicies && policyQuery.isLoading) {
     content = (
       <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
         <Spinner size="sm" />
@@ -343,10 +343,14 @@ export default function HouseholdBreakdowns({
   } else if (view === 'net-income') {
     const tree = (
       <HouseholdBreakdown
-        partPolicies={{
-          baseline: policyQuery.policies.find(({ id }) => id === source.baselinePolicyId),
-          reform: policyQuery.policies.find(({ id }) => id === source.reformPolicyId),
-        }}
+        partPolicies={
+          policyQuery.isLoading || policyQuery.error
+            ? undefined
+            : {
+                baseline: policyQuery.policies.find(({ id }) => id === source.baselinePolicyId),
+                reform: policyQuery.policies.find(({ id }) => id === source.reformPolicyId),
+              }
+        }
         baseline={baseline}
         reform={reform}
         borderColor={source.gains ? colors.primary[700] : colors.text.secondary}
