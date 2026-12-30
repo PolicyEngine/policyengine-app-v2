@@ -1,5 +1,6 @@
+import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
 import type { MetadataState } from '@/types/metadata';
-import { getParameterNamedParts } from '@/utils/householdValues';
+import { compareParts, type Membership, type PartPolicies } from '@/utils/householdValues';
 
 /**
  * The parts of totals the country models sum in a formula, so their
@@ -59,26 +60,6 @@ const FORMULA_PARTS: Record<string, Record<string, string[]>> = {
 };
 
 /**
- * A variable's parts as the net income breakdown reads them: a list, or a
- * parameter naming one (on the v2 routes from the catalog's part values,
- * as the parameter list holds only what has loaded).
- */
-function parts(list: unknown, metadata: MetadataState, year: string): string[] {
-  if (Array.isArray(list)) {
-    return list;
-  }
-  if (typeof list === 'string') {
-    return getParameterNamedParts(
-      list,
-      `${year}-01-01`,
-      metadata.parameters,
-      metadata.v2PartParameterValues
-    );
-  }
-  return [];
-}
-
-/**
  * A variable's parts in net income's tree: its adds and subtracts, or, for
  * a total the model calculates by a formula, its FORMULA_PARTS.
  */
@@ -86,14 +67,22 @@ function treeParts(
   name: string,
   countryId: string,
   metadata: MetadataState,
-  year: string
-): string[] {
+  year: string,
+  policies?: PartPolicies
+) {
   const variable = metadata.variables[name];
   const listed = [
-    ...parts(variable.adds, metadata, year),
-    ...parts(variable.subtracts, metadata, year),
+    ...compareParts(variable.adds, year, metadata, policies),
+    ...compareParts(variable.subtracts, year, metadata, policies),
   ];
-  return listed.length > 0 ? listed : (FORMULA_PARTS[countryId]?.[name] ?? []);
+  if (
+    listed.length ||
+    typeof variable.adds === 'string' ||
+    typeof variable.subtracts === 'string'
+  ) {
+    return listed;
+  }
+  return (FORMULA_PARTS[countryId]?.[name] ?? []).map((part) => ({ part, membership: undefined }));
 }
 
 /**
@@ -105,7 +94,9 @@ function treeParts(
 export function netIncomeTreeVariables(
   countryId: string,
   metadata: MetadataState,
-  year: string
+  year: string,
+  policies?: PartPolicies,
+  membershipChanges?: Map<string, Membership>
 ): string[] {
   const seen = new Set<string>();
   const visit = (name: string) => {
@@ -113,8 +104,56 @@ export function netIncomeTreeVariables(
       return;
     }
     seen.add(name);
-    treeParts(name, countryId, metadata, year).forEach(visit);
+    for (const { part, membership } of treeParts(name, countryId, metadata, year, policies)) {
+      if (membership && metadata.variables[part]) {
+        membershipChanges?.set(part, membership);
+      }
+      visit(part);
+    }
   };
   visit('household_net_income');
   return [...seen];
+}
+
+/** Name membership changes without reallocating any of the run's effects. */
+export function explainHouseholdChanges(
+  run: FlagshipHouseholdRun,
+  countryId: string,
+  year: string,
+  metadata: MetadataState,
+  policies: PartPolicies
+): FlagshipHouseholdRun {
+  if (!policies.baseline?.parameters?.length && !policies.reform?.parameters?.length) {
+    return run;
+  }
+  const membership = new Map<string, Membership>();
+  netIncomeTreeVariables(countryId, metadata, year, policies, membership);
+  const labels = new Map<string, string>();
+  for (const [part, change] of membership) {
+    const data = change === 'includes' ? run.reform : run.baseline;
+    // A part can be calculated on any entity, including multiple benefit units.
+    const groups: (typeof data.people)[] = Object.values(data);
+    const paid = groups.some((group) =>
+      Object.values(group ?? {}).some((unit) => {
+        const values = unit[part];
+        const amount =
+          values && typeof values === 'object' && !Array.isArray(values) && values[year];
+        return typeof amount === 'number' && amount !== 0;
+      })
+    );
+    if (paid) {
+      labels.set(part, `The reform ${change} ${metadata.variables[part].label}`);
+    }
+  }
+  if (!labels.size) {
+    return run;
+  }
+  const changes = run.changes.map((line) => {
+    const key = line.variable ?? line.id;
+    const label = labels.get(key);
+    labels.delete(key);
+    return label ? { ...line, label } : line;
+  });
+  // An unchanged payment can be accounted for in a remainder, with no row of its own.
+  return { ...run, changes, explanations: [...labels.values()] };
 }

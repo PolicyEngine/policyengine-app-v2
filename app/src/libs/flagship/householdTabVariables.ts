@@ -1,6 +1,7 @@
 import { householdResultRowVariables } from '@/libs/flagship/householdRun';
 import { netIncomeTreeVariables } from '@/libs/flagship/netIncomeTree';
 import type { MetadataState } from '@/types/metadata';
+import type { PartPolicies } from '@/utils/householdValues';
 
 /**
  * The variables app v3's household report shows first (its Summary, and
@@ -15,10 +16,11 @@ import type { MetadataState } from '@/types/metadata';
 export function householdTabVariables(
   countryId: string,
   year: string,
-  metadata: MetadataState
+  metadata: MetadataState,
+  policies?: PartPolicies
 ): string[] {
   const requested = new Set([
-    ...netIncomeTreeVariables(countryId, metadata, year),
+    ...netIncomeTreeVariables(countryId, metadata, year, policies),
     ...householdResultRowVariables(countryId),
   ]);
   return [...requested].filter((name) => metadata.variables[name]);

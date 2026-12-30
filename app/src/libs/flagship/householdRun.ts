@@ -425,6 +425,8 @@ export interface HouseholdLineChange {
 }
 
 export interface FlagshipHouseholdImpact {
+  /** Changes to the parts of a total that have no separate amount row. */
+  explanations?: string[];
   netIncome: { baseline: number; reform: number; change: number };
   /**
    * What the reform changes, each once: a tax without the credits in it, the

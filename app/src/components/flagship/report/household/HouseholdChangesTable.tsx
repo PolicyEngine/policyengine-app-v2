@@ -64,14 +64,17 @@ export default function HouseholdChangesTable({
   impact,
   countryId,
   describe,
+  showExplanations = true,
 }: {
   impact: FlagshipHouseholdImpact;
+  /** The household tab already gives these notes in its summary. */
+  showExplanations?: boolean;
   countryId: CountryId;
   /** A model variable's description, for the tip beside each line. */
   describe?: DescribeVariable;
 }) {
-  const { netIncome, changes } = impact;
-  if (changes.length === 0 && Math.round(netIncome.change) === 0) {
+  const { netIncome, changes, explanations } = impact;
+  if (!explanations?.length && changes.length === 0 && Math.round(netIncome.change) === 0) {
     return (
       <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
         No change in this household&apos;s taxes or benefits.
@@ -87,7 +90,7 @@ export default function HouseholdChangesTable({
     effect: netIncome.change,
   };
   const amount = (value: number | null) => (value === null ? '—' : money(value, countryId));
-  return (
+  const table = (
     <GroupedTable label="What changes">
       <GroupedTableGroup label="Taxes and benefits" columns={COLUMNS} isFirst>
         {[...changes, total].map((line, index) => (
@@ -123,5 +126,15 @@ export default function HouseholdChangesTable({
         ))}
       </GroupedTableGroup>
     </GroupedTable>
+  );
+  return showExplanations ? (
+    <>
+      {explanations?.map((text) => (
+        <Text key={text}>{text}</Text>
+      ))}
+      {table}
+    </>
+  ) : (
+    table
   );
 }

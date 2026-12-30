@@ -99,7 +99,7 @@ export default function HouseholdImpactResult({
       <ReportHeadlineNumbers
         metrics={householdMetrics(netIncome, countryId, { runsReform: true })}
       />
-      {drivers.length > 0 && (
+      {(drivers.length > 0 || !!impact.explanations?.length) && (
         <div
           style={{
             display: 'flex',
@@ -119,6 +119,11 @@ export default function HouseholdImpactResult({
           >
             What changes
           </span>
+          {impact.explanations?.map((text) => (
+            <Text key={text} size="sm">
+              {text}
+            </Text>
+          ))}
           {drivers.map((line) => (
             <div
               key={line.id}
@@ -212,7 +217,12 @@ export default function HouseholdImpactResult({
       ) : (
         // In a picture, a household's many rows would be too small to read.
         !inPicture && (
-          <HouseholdChangesTable impact={impact} countryId={countryId} describe={describe} />
+          <HouseholdChangesTable
+            impact={impact}
+            countryId={countryId}
+            describe={describe}
+            showExplanations={false}
+          />
         )
       )}
     </section>

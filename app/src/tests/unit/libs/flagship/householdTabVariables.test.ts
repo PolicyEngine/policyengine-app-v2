@@ -151,3 +151,22 @@ describe('HOUSEHOLD_VARIATION_VARIABLES', () => {
     );
   });
 });
+
+test('requests a tax added only by the reform alongside the baseline taxes', () => {
+  const metadata = {
+    ...US_METADATA,
+    variables: {
+      ...US_METADATA.variables,
+      new_tax: US_METADATA.variables.income_tax,
+    },
+  };
+  const values = [{ startDate: '2026-01-01', endDate: '2026-12-31', value: ['new_tax'] }];
+
+  const variables = householdTabVariables('us', YEAR, metadata, {
+    reform: { parameters: [{ name: US_TAX_PARTS_PARAMETER, values }] },
+  });
+
+  expect(variables).toEqual(
+    expect.arrayContaining(['new_tax', 'income_tax', 'employee_payroll_tax'])
+  );
+});

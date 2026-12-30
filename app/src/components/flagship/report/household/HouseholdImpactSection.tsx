@@ -49,6 +49,7 @@ import { ErrorState } from '@/components/flagship/states';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import {
+  useFlagshipHouseholdPolicies,
   useRequestedHouseholdRun,
   useSaveCalculatedHousehold,
   type PlaceRequestedHouseholdReport,
@@ -63,6 +64,7 @@ import { newV3Household } from '@/libs/flagship/householdReport';
 import { suggestedHouseholdInputs } from '@/libs/flagship/householdSuggestions';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { describesAHousehold } from '@/libs/flagship/householdVariableGroups';
+import { explainHouseholdChanges } from '@/libs/flagship/netIncomeTree';
 import {
   hasParameterDependencies,
   loadParameterDependencies,
@@ -86,6 +88,7 @@ import {
   trackHouseholdVariableAdded,
 } from '@/utils/analytics';
 import { HouseholdValidation } from '@/utils/HouseholdValidation';
+import type { PartPolicies } from '@/utils/householdValues';
 import { getNormalizedVariableMetadata } from '@/utils/variableMetadata';
 import { getInputVariables } from '@/utils/VariableResolver';
 
@@ -483,9 +486,34 @@ function HouseholdTab({
   const suggestedVariables = useSuggestedInputs(reformChangesNothing ? [] : reformPaths, countryId);
   const metadata = useSelector((state: RootState) => state.metadata);
   // What each household report calculates: the variables the tab reads.
+  const policyIds = useMemo(
+    () => (currentLawOnly ? [baselinePolicyId] : [baselinePolicyId, reformPolicyId]),
+    [currentLawOnly, baselinePolicyId, reformPolicyId]
+  );
+  const policyQuery = useFlagshipHouseholdPolicies({
+    countryId,
+    policyIds,
+    enabled: !currentLawOnly,
+    forBreakdown: true,
+  });
+  const partPolicies = useMemo(() => {
+    if (policyQuery.isLoading || policyQuery.error) {
+      return {};
+    }
+    return {
+      baseline: policyQuery.policies.find(({ id }) => id === baselinePolicyId),
+      reform: policyQuery.policies.find(({ id }) => id === reformPolicyId),
+    };
+  }, [
+    policyQuery.isLoading,
+    policyQuery.error,
+    policyQuery.policies,
+    baselinePolicyId,
+    reformPolicyId,
+  ]);
   const variables = useMemo(
-    () => householdTabVariables(countryId, year, metadata),
-    [countryId, year, metadata]
+    () => householdTabVariables(countryId, year, metadata, partPolicies),
+    [countryId, year, metadata, partPolicies]
   );
   const dynamicId = savedHouseholds?.dynamicId ?? null;
   // A re-run carries the owner's credential, so API v2 records it as theirs.
@@ -787,7 +815,7 @@ function HouseholdTab({
       size="sm"
       variant="outline"
       aria-expanded={picking}
-      disabled={addingSaved}
+      disabled={addingSaved || policyQuery.isLoading}
       onClick={() => setPicking((open) => !open)}
     >
       <IconHome size={16} aria-hidden />
@@ -925,6 +953,8 @@ function HouseholdTab({
       {/* Every household stays mounted, so a run carries on while another shows. */}
       {households.map((household) => (
         <HouseholdCard
+          partPolicies={partPolicies}
+          tabVariables={policyQuery.isLoading ? null : variables}
           currentLawOnly={currentLawOnly}
           key={household.key}
           householdKey={household.key}
@@ -1079,6 +1109,8 @@ function HouseholdCard({
   region,
   baselinePolicyId,
   reformPolicyId,
+  partPolicies,
+  tabVariables,
   dynamicId,
   entry,
   placeReport,
@@ -1108,6 +1140,8 @@ function HouseholdCard({
   region?: string;
   baselinePolicyId: string;
   reformPolicyId: string;
+  partPolicies: PartPolicies;
+  tabVariables: string[] | null;
   /** On API v2, the dynamic both sides run with: the economy report's. */
   dynamicId?: string | null;
   /**
@@ -1170,6 +1204,7 @@ function HouseholdCard({
   // out of date.
   const { requested, run, running, failed, result, request, retry, shows } =
     useRequestedHouseholdRun({
+      tabVariables,
       year,
       baselinePolicyId,
       reformPolicyId,
@@ -1582,7 +1617,7 @@ function HouseholdCard({
               )}
               {!currentLawOnly && result && requestedSummary && (
                 <HouseholdImpactResult
-                  impact={result}
+                  impact={explainHouseholdChanges(result, countryId, year, metadata, partPolicies)}
                   countryId={countryId}
                   describe={describeVariable}
                   summary={`${requestedSummary} · ${year}`}

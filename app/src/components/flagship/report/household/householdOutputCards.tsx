@@ -22,10 +22,12 @@ import ReportDynamics from '@/components/flagship/report/ReportDynamics';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
+import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useStoredEarningsChart } from '@/hooks/useV2HouseholdVariation';
 import { useV2ReportBaselineName } from '@/hooks/useV2ReportBaselineName';
 import type { CountryId } from '@/libs/countries';
 import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
+import { explainHouseholdChanges } from '@/libs/flagship/netIncomeTree';
 import {
   OUTPUT_CARD_TITLES,
   type CardChart,
@@ -156,10 +158,47 @@ function HouseholdChangesCard({ countryId, report }: HouseholdCardProperties) {
     <ReportFigure title={OUTPUT_CARD_TITLES.household_changes}>
       <V3VariablesGate label="Loading the household report">
         <HouseholdRead countryId={countryId} report={report}>
-          {({ run }) => <HouseholdChangesTable impact={run} countryId={countryId} />}
+          {({ run, breakdowns }) => (
+            <HouseholdCardChanges run={run} source={breakdowns} countryId={countryId} />
+          )}
         </HouseholdRead>
       </V3VariablesGate>
     </ReportFigure>
+  );
+}
+
+export function HouseholdCardChanges({
+  run,
+  source,
+  countryId,
+  children,
+}: {
+  run: FlagshipHouseholdRun;
+  source: HouseholdBreakdownSource;
+  countryId: CountryId;
+  /** A link picture shows the largest changes in place of the table. */
+  children?: (explained: FlagshipHouseholdRun) => ReactNode;
+}) {
+  const metadata = useSelector((state: RootState) => state.metadata);
+  const { baselinePolicyId, reformPolicyId, year } = source;
+  const comparing = baselinePolicyId !== reformPolicyId;
+  const query = useFlagshipHouseholdPolicies({
+    countryId,
+    policyIds: comparing ? [baselinePolicyId, reformPolicyId] : [],
+    enabled: comparing,
+    forBreakdown: true,
+  });
+  const impact =
+    !comparing || query.error || query.isLoading
+      ? run
+      : explainHouseholdChanges(run, countryId, year, metadata, {
+          baseline: query.policies.find(({ id }) => id === baselinePolicyId),
+          reform: query.policies.find(({ id }) => id === reformPolicyId),
+        });
+  return children ? (
+    children(impact)
+  ) : (
+    <HouseholdChangesTable impact={impact} countryId={countryId} />
   );
 }
 
