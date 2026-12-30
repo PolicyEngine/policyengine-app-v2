@@ -156,6 +156,48 @@ export const mockStateWhileMetadataLoads = (): Partial<RootState> => ({
   metadata: metadataReducer(undefined, fetchMetadataThunk.pending('request', 'us')),
 });
 
+/**
+ * The places the US model's `state_name` offers beyond the states, with
+ * its names for them, as the household form lists them.
+ */
+export const US_TERRITORY_NAMES = {
+  GU: 'Guam',
+  MP: 'Northern Mariana Islands',
+  PW: 'Palau',
+  PR: 'Puerto Rico',
+  VI: 'Virgin Islands',
+  AA: 'Armed Forces Americas (Except Canada)',
+  AE: 'Armed Forces Africa/Canada/Europe/Middle East',
+  AP: 'Armed Forces Pacific',
+} as const;
+
+/**
+ * US metadata whose region options name California and DC, and whose
+ * `state_name` offers those two, under its own names, and every territory.
+ */
+export const mockStateWithUSPlaces = (): RootState =>
+  mockStateWithMetadata({
+    economy_options: {
+      region: [
+        { name: 'us', label: 'United States', type: US_REGION_TYPES.NATIONAL },
+        { name: 'state/ca', label: 'California', type: US_REGION_TYPES.STATE },
+        { name: 'state/dc', label: 'District of Columbia', type: US_REGION_TYPES.STATE },
+      ],
+      time_period: [{ name: 2026, label: '2026' }],
+      datasets: [],
+    },
+    variables: {
+      state_name: {
+        label: 'State',
+        possibleValues: [
+          { value: 'CA', label: 'California (model)' },
+          { value: 'DC', label: 'District of Columbia (model)' },
+          ...Object.entries(US_TERRITORY_NAMES).map(([value, label]) => ({ value, label })),
+        ],
+      },
+    },
+  }) as RootState;
+
 export const verifiedPolicies = {
   programs: [
     { id: 'sample', name: 'Sample benefit', verified_start_year: 2023, verified_end_year: 2026 },

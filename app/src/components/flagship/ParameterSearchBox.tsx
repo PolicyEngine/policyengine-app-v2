@@ -52,7 +52,10 @@ interface ParameterSearchBoxProps {
   onShownEntriesChange?: (entries: readonly ParameterSearchEntry[]) => void;
   /** Derived concept clusters for variant-aware matching */
   clusters?: string[][];
-  /** State code → name, so the scope filter reads "California", not "CA only" */
+  /**
+   * State code → name, so the scope filter reads "California", not "CA
+   * only". The filter leaves out a code with no name.
+   */
   stateLabels?: Record<string, string>;
   /**
    * Label for any tree node by dotted path, from the metadata the
@@ -172,7 +175,8 @@ const badgeStyle: React.CSSProperties = {
 
 /**
  * The filters under the bar: as tall as the run bar's year, population and
- * comparison controls, in their text size, on every screen.
+ * comparison controls, in their text size, on every screen. Their height is
+ * CONTROL_HEIGHT, so a phone can let a row grow.
  */
 const controlShell: React.CSSProperties = {
   display: 'flex',
@@ -187,8 +191,14 @@ const controlShell: React.CSSProperties = {
   fontSize: typography.fontSize.sm,
   fontFamily: typography.fontFamily.primary,
   color: colors.text.secondary,
-  height: 44,
 };
+
+/**
+ * 44px. On a phone that is the least height: a place name too long for two
+ * lines in half the row, such as "Armed Forces Africa/Canada/Europe/Middle
+ * East", makes its row taller rather than running past the border.
+ */
+const CONTROL_HEIGHT = 'tw:h-11 tw:max-sm:h-auto tw:max-sm:min-h-11';
 
 const sectionLabel: React.CSSProperties = {
   padding: `${spacing.sm} ${spacing.lg} ${spacing.xs}`,
@@ -398,15 +408,20 @@ export default function ParameterSearchBox({
     () => providedIndex ?? createParameterSearchIndex(entries, clusters),
     [providedIndex, entries, clusters]
   );
-  // Named states sort by name; any code the metadata does not name falls
-  // to the end of the list under its bare code.
+  // The places parameters are kept under. The menu lists each named one,
+  // sorted by name, and leaves out a code with no name rather than show
+  // it bare. It shows whenever any parameter is kept under a place, so
+  // "Federal only" is there before the places' names have loaded.
+  const stateCodes = useMemo(() => listStateCodes(entries), [entries]);
   const stateOptions = useMemo(
     () =>
-      listStateCodes(entries)
-        .map((code) => ({ code, label: stateLabels[code] ?? code.toUpperCase() }))
+      stateCodes
+        .filter((code) => Boolean(stateLabels[code]))
+        .map((code) => ({ code, label: stateLabels[code] }))
         .sort((a, b) => a.label.localeCompare(b.label)),
-    [entries, stateLabels]
+    [stateCodes, stateLabels]
   );
+  const showsScopePicker = stateCodes.length > 0;
   const search = useParameterSearch(index, query, filters, RESULT_LIMIT, backgroundSearch);
   const groups = useMemo(() => groupSearchResults(search.entries), [search.entries]);
   const folderView = useMemo(
@@ -672,13 +687,13 @@ export default function ParameterSearchBox({
 
       {/* Filters sit under the bar: they refine a search, so they read
           after it rather than competing with it for first glance. On a
-          phone they are rows of two, each half the row, and the page's
-          own actions take a whole row under them. */}
+          phone they are rows of two, each half the row and as tall as the
+          other, and the page's own actions take a whole row under them. */}
       <div
-        className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2"
+        className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:items-stretch"
         style={{ gap: spacing.sm, marginTop: spacing.sm }}
       >
-        {stateOptions.length > 0 && (
+        {showsScopePicker && (
           <ScopePicker
             value={filters.stateScope}
             onChange={(stateScope) => {
@@ -687,6 +702,7 @@ export default function ParameterSearchBox({
             }}
             states={stateOptions}
             triggerStyle={controlShell}
+            triggerClassName={CONTROL_HEIGHT}
           />
         )}
         {/* The whole height a tap on the label. On a phone its text wraps
@@ -698,7 +714,8 @@ export default function ParameterSearchBox({
           <div
             className={cn(
               'tw:gap-xs tw:border-border-light tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs',
-              stateOptions.length === 0 && 'tw:max-sm:col-span-2'
+              CONTROL_HEIGHT,
+              !showsScopePicker && 'tw:max-sm:col-span-2'
             )}
             style={{ ...controlShell, padding: undefined, gap: undefined, minWidth: 0 }}
           >
