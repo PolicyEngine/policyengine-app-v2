@@ -55,6 +55,13 @@ const HEX_MAP_SHAPE = 1.39;
 /** A state's chart is at most as tall as the chart by income can be. */
 const STATE_CHART_GREATEST_HEIGHT = 720;
 
+/**
+ * The height in pixels of the band above a state's map that holds its zoom
+ * buttons: `MapZoomControls` sits 8 px down, with 4 px of padding around
+ * buttons 24 px tall, so it ends 40 px down, where the map starts.
+ */
+const ZOOM_BUTTONS_BAND = 40;
+
 const DISTRICT_LAYOUT: CircleLayoutMethod<DistrictLayoutInput> = {
   layOut: layoutDistricts,
   startWorker: () =>
@@ -101,9 +108,11 @@ interface HouseholdDistrictChartProps {
  * card. One scale sizes the circles of every cell. The map zooms and moves
  * as the Districts tab's map does, except that the wheel, and a finger that
  * moves up or down before it is zoomed in, scroll the page, since the chart
- * takes most of the page's width. On a state report it draws that state's
- * cells alone, as large as fit: as wide as the page's content, at most 720
- * px tall, and in the middle where that makes it narrower.
+ * covers much of it. On a state report it draws that state's cells alone, as
+ * large as fit: as wide as the page's content, at most 720 px tall, and in
+ * the middle where that makes it narrower. A state's cells can reach the
+ * top left corner, where the zoom buttons sit over every other map, so on a
+ * state report the buttons sit in a band above the map instead.
  */
 export default function HouseholdDistrictChart({
   households,
@@ -214,90 +223,93 @@ export default function HouseholdDistrictChart({
     );
   }
   const shape = map ? map.width / map.height : HEX_MAP_SHAPE;
+  const zoomControls = map && <MapZoomControls zoom={view.zoom} onZoom={zoomTo} onReset={reset} />;
   return (
     <Stack style={{ gap: spacing.md }}>
       <div
-        ref={plot}
-        style={{
-          position: 'relative',
-          aspectRatio: shape,
-          ...(state
+        style={
+          state
             ? {
+                position: 'relative',
                 width: '100%',
                 maxWidth: STATE_CHART_GREATEST_HEIGHT * shape,
                 marginLeft: 'auto',
                 marginRight: 'auto',
+                paddingTop: ZOOM_BUTTONS_BAND,
               }
-            : {}),
-        }}
+            : undefined
+        }
       >
-        <canvas
-          ref={canvas}
-          role="img"
-          aria-label={`${formatNumber(households.household_count, 'us')} households by congressional district`}
-          onPointerDown={(event) => {
-            zoomHandlers.onPointerDown?.(event);
-            card.handlers.onPointerDown(event);
-          }}
-          onPointerMove={(event) => {
-            zoomHandlers.onPointerMove?.(event);
-            // A mouse that drags the map opens no card on its way.
-            if (event.buttons === 0) {
-              card.handlers.onPointerMove(event);
-            }
-          }}
-          onPointerUp={zoomHandlers.onPointerUp}
-          onPointerCancel={zoomHandlers.onPointerCancel}
-          onPointerLeave={card.handlers.onPointerLeave}
-          onClickCapture={zoomHandlers.onClickCapture}
-          onClick={card.handlers.onClick}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '100%',
-            height: '100%',
-            cursor: 'grab',
-            userSelect: 'none',
-            WebkitUserSelect: 'none',
-            touchAction,
-          }}
-        />
-        <div
-          aria-hidden
-          style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}
-        >
-          {plotSize &&
-            labels.map(({ state: labelState, x, y }) => (
-              <span
-                key={labelState}
-                style={{
-                  position: 'absolute',
-                  left: x * scale + offsetX,
-                  top: y * scale + offsetY,
-                  transform: 'translate(-50%, -50%)',
-                  fontFamily: typography.fontFamily.primary,
-                  fontSize: isPhone ? 9 : typography.fontSize.xs,
-                  fontWeight: typography.fontWeight.semibold,
-                  lineHeight: 1,
-                  color: colors.text.primary,
-                  textShadow: LABEL_OUTLINE,
-                }}
-              >
-                {labelState}
-              </span>
-            ))}
-          {shownCircle && <HouseholdRing circle={shownCircle} />}
-        </div>
-        {map && <MapZoomControls zoom={view.zoom} onZoom={zoomTo} onReset={reset} />}
-        {!layout && <DrawingHouseholds />}
-        {plotSize && card.household !== null && shownCircle && (
-          <HouseholdCard
-            rows={householdCard(households, card.household)}
-            circle={shownCircle}
-            chart={plotSize}
+        <div ref={plot} style={{ position: 'relative', aspectRatio: shape }}>
+          <canvas
+            ref={canvas}
+            role="img"
+            aria-label={`${formatNumber(households.household_count, 'us')} households by congressional district`}
+            onPointerDown={(event) => {
+              zoomHandlers.onPointerDown?.(event);
+              card.handlers.onPointerDown(event);
+            }}
+            onPointerMove={(event) => {
+              zoomHandlers.onPointerMove?.(event);
+              // A mouse that drags the map opens no card on its way.
+              if (event.buttons === 0) {
+                card.handlers.onPointerMove(event);
+              }
+            }}
+            onPointerUp={zoomHandlers.onPointerUp}
+            onPointerCancel={zoomHandlers.onPointerCancel}
+            onPointerLeave={card.handlers.onPointerLeave}
+            onClickCapture={zoomHandlers.onClickCapture}
+            onClick={card.handlers.onClick}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: '100%',
+              cursor: 'grab',
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
+              touchAction,
+            }}
           />
-        )}
+          <div
+            aria-hidden
+            style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}
+          >
+            {plotSize &&
+              labels.map(({ state: labelState, x, y }) => (
+                <span
+                  key={labelState}
+                  style={{
+                    position: 'absolute',
+                    left: x * scale + offsetX,
+                    top: y * scale + offsetY,
+                    transform: 'translate(-50%, -50%)',
+                    fontFamily: typography.fontFamily.primary,
+                    fontSize: isPhone ? 9 : typography.fontSize.xs,
+                    fontWeight: typography.fontWeight.semibold,
+                    lineHeight: 1,
+                    color: colors.text.primary,
+                    textShadow: LABEL_OUTLINE,
+                  }}
+                >
+                  {labelState}
+                </span>
+              ))}
+            {shownCircle && <HouseholdRing circle={shownCircle} />}
+          </div>
+          {!state && zoomControls}
+          {!layout && <DrawingHouseholds />}
+          {plotSize && card.household !== null && shownCircle && (
+            <HouseholdCard
+              rows={householdCard(households, card.household)}
+              circle={shownCircle}
+              chart={plotSize}
+            />
+          )}
+        </div>
+        {state && zoomControls}
       </div>
       <HouseholdLegend classes={colours.classes} />
     </Stack>
