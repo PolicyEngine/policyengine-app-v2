@@ -35,6 +35,13 @@
  * value. The tooltip and the tile's accessible name add it, and a row can
  * leave it out:
  *   { "key": "owner", "name": "Homeowner", "detailKey": "ownerRule" }
+ * A view's optional "tooltip" replaces the tooltip's value with labelled
+ * lines, each naming a value in every row. The accessible name adds the
+ * lines other than the view's own value:
+ *   "tooltip": [
+ *     { "key": "owner", "label": "State" },
+ *     { "key": "ownerTotal", "label": "State + federal" }
+ *   ]
  *
  * "setApart" shades some states gray instead of by bin, to show why they
  * differ from others with the same value. They keep their values, and the
@@ -130,6 +137,8 @@ export interface BlogStateMapView {
   name: string;
   /** Names a text in each row for the tooltip. */
   detailKey?: string;
+  /** Labelled values for the tooltip, in place of the view's value. */
+  tooltip?: { key: string; label: string }[];
 }
 
 export interface BlogStateMapSpec {
@@ -171,6 +180,22 @@ function validBins(bins: unknown): bins is BlogStateMapBin[] {
   });
 }
 
+/** Whether a view's "tooltip" is absent or a list of labelled row keys. */
+function validTooltip(tooltip: unknown): boolean {
+  return (
+    tooltip === undefined ||
+    (Array.isArray(tooltip) &&
+      tooltip.length > 0 &&
+      tooltip.every(
+        (line) =>
+          isRecord(line) &&
+          typeof line.key === "string" &&
+          typeof line.label === "string" &&
+          line.label.trim() !== "",
+      ))
+  );
+}
+
 /** The row keys the map reads: "valueKey", or one per view; null if malformed. */
 function valueKeys(s: Record<string, unknown>): string[] | null {
   const { valueKey, views, select } = s;
@@ -188,7 +213,8 @@ function valueKeys(s: Record<string, unknown>): string[] | null {
         typeof v.key === "string" &&
         typeof v.name === "string" &&
         v.name.trim() !== "" &&
-        (v.detailKey === undefined || typeof v.detailKey === "string"),
+        (v.detailKey === undefined || typeof v.detailKey === "string") &&
+        validTooltip(v.tooltip),
     )
   ) {
     return null;
@@ -228,6 +254,9 @@ export function parseStateMapSpec(
   const detailKeys = ((s.views ?? []) as BlogStateMapView[]).flatMap((v) =>
     v.detailKey === undefined ? [] : [v.detailKey],
   );
+  const tooltipKeys = ((s.views ?? []) as BlogStateMapView[]).flatMap(
+    (v) => v.tooltip?.map((line) => line.key) ?? [],
+  );
   if (!validBins(bins)) return null;
   if (!Array.isArray(data) || data.length === 0) return null;
   const seen = new Set<string>();
@@ -237,7 +266,7 @@ export function parseStateMapSpec(
     if (
       !isState(code) ||
       seen.has(code) ||
-      !keys.every((key) => isFiniteNumber(row[key])) ||
+      ![...keys, ...tooltipKeys].every((key) => isFiniteNumber(row[key])) ||
       !detailKeys.every(
         (key) => row[key] === undefined || typeof row[key] === "string",
       )
@@ -339,6 +368,7 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
         spec={spec}
         valueKey={view?.key ?? spec.valueKey ?? ""}
         detailKey={view?.detailKey}
+        tooltip={view?.tooltip}
       />
     </>
   );
@@ -348,10 +378,12 @@ function StateTiles({
   spec,
   valueKey,
   detailKey,
+  tooltip,
 }: {
   spec: BlogStateMapSpec;
   valueKey: string;
   detailKey?: string;
+  tooltip?: BlogStateMapView["tooltip"];
 }) {
   const [active, setActive] = useState<string | null>(null);
   const pointerType = useRef("mouse");
@@ -380,6 +412,19 @@ function StateTiles({
         : [],
     ) as [string, string][],
   );
+  const rows = new Map(
+    spec.data.map((row) => [row[spec.stateKey] as string, row]),
+  );
+  /** A state's labelled tooltip lines; none without "tooltip" or data. */
+  const lines = (code: string) => {
+    const row = rows.get(code);
+    return row && tooltip
+      ? tooltip.map(({ key, label }) => ({
+          key,
+          text: `${label}: ${formatChartValue(row[key] as number, format)}`,
+        }))
+      : [];
+  };
   const shades = spec.bins.map((_, i) => binShade(i, spec.bins.length));
   const { setApart } = spec;
   const isApart = (code: string) => setApart?.states.includes(code) ?? false;
@@ -470,7 +515,10 @@ function StateTiles({
                   value === undefined
                     ? "no data"
                     : formatChartValue(value, format)
-                }${isApart(code) ? ` (${setApart?.label})` : ""}${
+                }${isApart(code) ? ` (${setApart?.label})` : ""}${lines(code)
+                  .filter((line) => line.key !== valueKey)
+                  .map((line) => `. ${line.text}`)
+                  .join("")}${
                   details.has(code) ? `. ${details.get(code)}` : ""
                 }`}
                 onPointerEnter={(e) => {
@@ -537,11 +585,24 @@ function StateTiles({
             >
               {activeTile.name}
             </p>
-            <p style={{ margin: "4px 0 0", color: "var(--muted-foreground)" }}>
-              {activeValue === undefined
-                ? "No data"
-                : formatChartValue(activeValue, format)}
-            </p>
+            {(lines(active).length
+              ? lines(active).map((line) => line.text)
+              : [
+                  activeValue === undefined
+                    ? "No data"
+                    : formatChartValue(activeValue, format),
+                ]
+            ).map((text, i) => (
+              <p
+                key={text}
+                style={{
+                  margin: i ? 0 : "4px 0 0",
+                  color: "var(--muted-foreground)",
+                }}
+              >
+                {text}
+              </p>
+            ))}
             {isApart(active) && (
               <p style={{ margin: 0, color: "var(--muted-foreground)" }}>
                 {setApart?.label}

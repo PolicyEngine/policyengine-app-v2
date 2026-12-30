@@ -374,6 +374,16 @@ describe("state charitable giving post figures", () => {
         expect(row.renterRule, String(state)).toBeTruthy();
       }
     }
+    for (const [state, row] of mapped) {
+      // The text says how much federal savings add in every state.
+      const sums = [
+        [row.homeownerTotal, Number(row.homeowner) + 19.8],
+        [row.renterTotal, Number(row.renter) + 4.4],
+      ];
+      for (const [total, sum] of sums) {
+        expect(Number(total), String(state)).toBeCloseTo(Number(sum), 5);
+      }
+    }
     for (const view of views) expect(view.note, view.name).toBeTruthy();
     expect(views.find((v) => v.key === "ME")?.note).toContain("$177,500");
   });

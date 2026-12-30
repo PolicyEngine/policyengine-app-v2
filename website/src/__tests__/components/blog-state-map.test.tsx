@@ -334,6 +334,43 @@ describe("state map details", () => {
     expect(screen.getByRole("tooltip")).not.toHaveTextContent(RULE);
   });
 
+  test("lists a view's labelled values in the tooltip and the tile's name", () => {
+    const spec = {
+      ...DETAIL_SPEC,
+      views: [
+        renter,
+        {
+          ...owner,
+          detailKey: "ownerRule",
+          tooltip: [
+            { key: "owner", label: "State" },
+            { key: "total", label: "State + federal" },
+          ],
+        },
+      ],
+      data: DETAIL_SPEC.data.map((row) => ({ ...row, total: 12.5 })),
+    };
+    render(<BlogChart data={JSON.stringify(spec)} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Homeowner" }));
+    const california = tile(/^California/);
+    const name = california.getAttribute("aria-label") ?? "";
+    expect(name).toMatch(
+      /^California: [\d.]+¢\. State \+ federal: 12\.5¢\. \$/,
+    );
+    fireEvent.pointerEnter(california, { pointerType: "mouse" });
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      /^CaliforniaState: [\d.]+¢State \+ federal: 12\.5¢\$5,000 deduction/,
+    );
+    // Every row needs every labelled value, and every line a label.
+    expect(parse(spec)?.type).toBe("stateMap");
+    expect(parse({ ...spec, data: DETAIL_SPEC.data })).toBeNull();
+    for (const tooltip of [[], [{ key: "total" }], [{ label: "State" }], "x"]) {
+      expect(
+        parse({ ...spec, views: [renter, { ...owner, tooltip }] }),
+      ).toBeNull();
+    }
+  });
+
   test("rejects a key or a text that isn't a string", () => {
     expect(parse(DETAIL_SPEC)?.type).toBe("stateMap");
     const [first, ...rest] = DETAIL_SPEC.data;
