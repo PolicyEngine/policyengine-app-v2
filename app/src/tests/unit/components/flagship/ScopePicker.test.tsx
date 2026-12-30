@@ -29,6 +29,15 @@ describe('scopeFilter', () => {
     expect(scopeFilter('Armed Forces Americas (Except Canada)', 'except', ['aa'])).toBe(0.8);
   });
 
+  test('given a search with a slash or a bracket in it then the label still matches', () => {
+    expect(
+      scopeFilter('Armed Forces Africa/Canada/Europe/Middle East', 'africa/canada', ['ae'])
+    ).toBe(0.8);
+    expect(scopeFilter('Armed Forces Americas (Except Canada)', '(except', ['aa'])).toBe(0.8);
+    expect(scopeFilter('Armed Forces Americas (Except Canada)', 'canada)', ['aa'])).toBe(0.8);
+    expect(scopeFilter('Armed Forces Americas (Except Canada)', 'e canada', ['aa'])).toBe(0);
+  });
+
   test('given an empty search then everything matches', () => {
     expect(scopeFilter('Utah', '  ', ['ut'])).toBe(1);
   });
