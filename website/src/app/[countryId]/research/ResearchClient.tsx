@@ -561,16 +561,8 @@ function CheckboxRow({
   indented?: boolean;
 }) {
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onChange}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onChange();
-        }
-      }}
+    <label
+      htmlFor={id}
       style={{
         display: "flex",
         alignItems: "center",
@@ -592,13 +584,7 @@ function CheckboxRow({
         e.currentTarget.style.backgroundColor = "transparent";
       }}
     >
-      <Checkbox
-        id={id}
-        checked={checked}
-        tabIndex={-1}
-        onCheckedChange={onChange}
-        onClick={(e: React.MouseEvent) => e.stopPropagation()}
-      />
+      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
       <span
         style={{
           fontSize: "13.5px",
@@ -613,7 +599,7 @@ function CheckboxRow({
       >
         {label}
       </span>
-    </div>
+    </label>
   );
 }
 
