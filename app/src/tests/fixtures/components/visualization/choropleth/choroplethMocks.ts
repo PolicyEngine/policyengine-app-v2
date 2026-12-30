@@ -266,6 +266,13 @@ export const TEST_FOCUS_STATES = {
   TEXAS: 'tx',
 } as const;
 
+/** States' FIPS codes, as district maps write them. */
+export const STATE_FIPS_CODES = {
+  dc: '11',
+  montana: '30',
+  wyoming: '56',
+} as const;
+
 /**
  * Districts that name their state by its FIPS code alone, with no
  * `DISTRICT_ID`, as some district maps do: one feature for each code given.

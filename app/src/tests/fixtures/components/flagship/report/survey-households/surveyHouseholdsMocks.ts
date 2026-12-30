@@ -1,7 +1,10 @@
 import type { V2SurveyHouseholds } from '@/api/v2SurveyHouseholds';
 import { jsonResponse } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
-import { DISTRICTS } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
+import {
+  DISTRICTS,
+  STATE_CODES,
+} from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   stateReportIdOf,
   stateRunIdOf,
@@ -50,7 +53,7 @@ export function fewSurveyHouseholds(
 
 /** A Montana report's region, and its state's code as the hex map writes it. */
 export const MONTANA_REGION = 'state/mt';
-export const MONTANA_CODE = 'MT';
+export const MONTANA_CODE = STATE_CODES.montana;
 
 /** The households of Montana's first district in `montanaSurveyHouseholds`; the others are in its second. */
 export const MONTANA_FIRST_DISTRICT_HOUSEHOLDS = [0, 2, 4, 6] as const;

@@ -15,6 +15,7 @@ import {
   HEX_MAP_PATH,
   hexMapFile,
   hexMapStates,
+  STATE_CODES,
   stateHexMapFile,
 } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
@@ -99,6 +100,10 @@ function stateCentreOf(map: DistrictMap, households: V2SurveyHouseholds, index: 
   const pixelsPerUnit = PHONE_MAP.width / map.width;
   return { clientX: x[index] * pixelsPerUnit, clientY: y[index] * pixelsPerUnit };
 }
+
+/** The tallest a chart's box can be: as wide as it may be, in its own shape. */
+const greatestHeightOf = (plot: HTMLElement) =>
+  parseFloat(plot.style.maxWidth) / parseFloat(plot.style.aspectRatio);
 
 /** Whether every circle the canvas drew is inside one of the cells, all of it. */
 function everyCircleInside(
@@ -514,7 +519,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
 
   test('given Washington, DC then the dataset’s number for it is drawn in its one cell', async () => {
     // Given
-    const dcMap = districtCells(stateHexMapFile('DC'));
+    const dcMap = districtCells(stateHexMapFile(STATE_CODES.dc));
     stubChartSize(stateChartSize(dcMap, PHONE_MAP.width));
     const canvas = recordCanvases();
     const households = fewSurveyHouseholds({
@@ -522,17 +527,17 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     });
 
     // When
-    render(stateChart('DC', households));
+    render(stateChart(STATE_CODES.dc, households));
 
     // Then
     await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
     expect(dcMap.cells).toHaveLength(1);
     expect(everyCircleInside(canvas, dcMap.cells)).toBe(true);
-    expect(label('DC')).toBeInTheDocument();
+    expect(label(STATE_CODES.dc)).toBeInTheDocument();
   });
 
   test.each([
-    { state: 'CA', shape: 'taller than wide' },
+    { state: STATE_CODES.california, shape: 'taller than wide' },
     { state: MONTANA_CODE, shape: 'wider than tall' },
   ])(
     'given a state $shape then its chart is at most 720 px tall, in the middle of the section',
@@ -559,12 +564,29 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
         name: /households by congressional district/,
       }).parentElement!;
       expect(plot).toHaveStyle({
+        width: '100%',
         maxWidth: `${(720 * stateMap.width) / stateMap.height}px`,
         marginLeft: 'auto',
         marginRight: 'auto',
       });
+      expect(parseFloat(plot.style.aspectRatio)).toBeCloseTo(stateMap.width / stateMap.height);
+      expect(greatestHeightOf(plot)).toBeCloseTo(720);
     }
   );
+
+  test('given a state whose map’s file is still loading then its chart is already at most 720 px tall, in the middle of the section', () => {
+    // Given
+    stubChartSize(WIDE_MAP);
+    vi.mocked(useGeoJSONLoader).mockReturnValue({ geoJSON: null, loading: true, error: null });
+
+    // When
+    render(stateChart(STATE_CODES.california, fewSurveyHouseholds()));
+
+    // Then
+    const plot = drawing().parentElement!;
+    expect(greatestHeightOf(plot)).toBeLessThanOrEqual(720);
+    expect(plot).toHaveStyle({ width: '100%', marginLeft: 'auto', marginRight: 'auto' });
+  });
 
   test('given no state then the chart is as wide as the section, however tall that makes it', () => {
     // Given

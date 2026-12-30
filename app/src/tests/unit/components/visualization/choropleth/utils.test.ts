@@ -11,7 +11,10 @@ import {
   mergeConfig,
   stateDistrictFeatures,
 } from '@/components/visualization/choropleth/utils';
-import { hexMapFile } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
+import {
+  hexMapFile,
+  STATE_CODES,
+} from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   EXPECTED_ASYMMETRIC_NEGATIVE_RANGE,
   EXPECTED_ASYMMETRIC_POSITIVE_RANGE,
@@ -22,6 +25,7 @@ import {
   MOCK_CUSTOM_HEIGHT_CONFIG,
   MOCK_EMPTY_DATA_POINTS,
   MOCK_FULL_CUSTOM_CONFIG,
+  STATE_FIPS_CODES,
   TEST_DISTRICT_IDS,
   TEST_VALUES,
   usDistrictsByFipsCode,
@@ -213,10 +217,10 @@ describe('getDistrictColor', () => {
 
 describe('stateDistrictFeatures', () => {
   test.each([
-    { state: 'MT', districts: 2 },
-    { state: 'WY', districts: 1 },
-    { state: 'DC', districts: 1 },
-    { state: 'CA', districts: 52 },
+    { state: STATE_CODES.montana, districts: 2 },
+    { state: STATE_CODES.wyoming, districts: 1 },
+    { state: STATE_CODES.dc, districts: 1 },
+    { state: STATE_CODES.california, districts: 52 },
   ])(
     'given the hex map and $state then it returns its $districts districts alone',
     ({ state, districts }) => {
@@ -233,7 +237,7 @@ describe('stateDistrictFeatures', () => {
 
   test('given a state code in lower case, as a region names it, then it finds the same districts', () => {
     // When
-    const features = stateDistrictFeatures(hexMapFile(), 'mt');
+    const features = stateDistrictFeatures(hexMapFile(), STATE_CODES.montana.toLowerCase());
 
     // Then
     expect(features.map(({ properties }) => properties?.DISTRICT_ID)).toEqual(['MT-01', 'MT-02']);
@@ -241,12 +245,13 @@ describe('stateDistrictFeatures', () => {
 
   test('given districts named only by their state’s FIPS code then it finds a state’s by that code', () => {
     // Given
-    const collection = usDistrictsByFipsCode(['30', '30', '56', '11']);
+    const { montana, wyoming, dc } = STATE_FIPS_CODES;
+    const collection = usDistrictsByFipsCode([montana, montana, wyoming, dc]);
 
     // When
-    const features = stateDistrictFeatures(collection, 'MT');
+    const features = stateDistrictFeatures(collection, STATE_CODES.montana);
 
     // Then
-    expect(features.map(({ properties }) => properties?.STATEFP)).toEqual(['30', '30']);
+    expect(features.map(({ properties }) => properties?.STATEFP)).toEqual([montana, montana]);
   });
 });

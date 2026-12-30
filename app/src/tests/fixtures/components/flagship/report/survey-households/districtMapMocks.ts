@@ -14,6 +14,14 @@ export const hexMapFile = (): GeoJSONFeatureCollection =>
 
 export const DISTRICT_COUNT = 436;
 
+/** States the tests name, by the two-letter codes the hex map writes. */
+export const STATE_CODES = {
+  california: 'CA',
+  dc: 'DC',
+  montana: 'MT',
+  wyoming: 'WY',
+} as const;
+
 /**
  * One state's cells of the hex map, as a file of their own: the features
  * whose `STATEAB` is its two-letter code. A rule apart from the app's own,
