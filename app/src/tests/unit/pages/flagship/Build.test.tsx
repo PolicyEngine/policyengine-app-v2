@@ -105,12 +105,13 @@ describe('BuildPage', () => {
     // When
     renderPage();
 
-    // Then: the run bar sticks within its column, so the column has no
-    // padding under the bar and takes back the scroll area's bottom padding
-    // (16 px, 24 px from the small breakpoint), the sizes the bar's own
-    // negative `bottom` uses while the page scrolls.
+    // Then: the run bar sticks within its column and is the column's last
+    // child; the column has no padding under the bar, and a negative bottom
+    // margin equal to the scroll area's bottom padding (16 px, 24 px from
+    // the small breakpoint), the sizes of the bar's own negative `bottom`.
     const runBar = screen.getByRole('region', { name: 'Reform actions' });
     const column = runBar.parentElement as HTMLElement;
+    expect(column.lastElementChild).toBe(runBar);
     expect(runBar).toHaveClass('tw:-bottom-lg', 'tw:sm:-bottom-2xl');
     expect(column).toHaveStyle({ paddingBottom: '0px' });
     expect(column).toHaveClass('tw:-mb-lg', 'tw:sm:-mb-2xl');

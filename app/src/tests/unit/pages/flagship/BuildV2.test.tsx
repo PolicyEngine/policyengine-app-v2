@@ -79,6 +79,37 @@ function stubCatalog(
   });
 }
 
+/** A draft open with one parameter, whose next pick (a child tax credit parameter) fails to load. */
+async function renderDraftWhosePickFails() {
+  stubPublicApiFetch({
+    [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+    [PARAMETERS_PATH]: (url) => {
+      const names = url.searchParams.getAll('name');
+      if (names.some((name) => name.startsWith('gov.irs.credits.ctc'))) {
+        return jsonResponse({ status: 'error', message: 'Unavailable' }, 503);
+      }
+      return jsonResponse({
+        status: 'ok',
+        message: null,
+        result: catalogParametersResult(names),
+      });
+    },
+  });
+  await seedV2ModelCatalog();
+  startDraftReform('us', 'manual');
+  addDraftProvision('us', SINGLE_DEDUCTION);
+  renderPage();
+}
+
+/** Picks the first parameter the search offers for "phase-out threshold": a child tax credit one. */
+async function pickPhaseOutThreshold(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(
+    await screen.findByRole('combobox', { name: 'Search parameters' }),
+    'phase-out threshold'
+  );
+  await user.click((await screen.findAllByRole('option'))[0]);
+}
+
 describe('BuildPage with v3 on the v2 routes', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -371,31 +402,10 @@ describe('BuildPage with v3 on the v2 routes', () => {
   test('given an open draft and a pick failed then the failure shows above the run bar, which ends the column', async () => {
     // Given: the draft's own parameters load; the picked one fails.
     const user = userEvent.setup();
-    stubPublicApiFetch({
-      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
-      [PARAMETERS_PATH]: (url) => {
-        const names = url.searchParams.getAll('name');
-        if (names.some((name) => name.startsWith('gov.irs.credits.ctc'))) {
-          return jsonResponse({ status: 'error', message: 'Unavailable' }, 503);
-        }
-        return jsonResponse({
-          status: 'ok',
-          message: null,
-          result: catalogParametersResult(names),
-        });
-      },
-    });
-    await seedV2ModelCatalog();
-    startDraftReform('us', 'manual');
-    addDraftProvision('us', SINGLE_DEDUCTION);
-    renderPage();
+    await renderDraftWhosePickFails();
 
     // When
-    await user.type(
-      await screen.findByRole('combobox', { name: 'Search parameters' }),
-      'phase-out threshold'
-    );
-    await user.click((await screen.findAllByRole('option'))[0]);
+    await pickPhaseOutThreshold(user);
 
     // Then: the bar stays its column's last child, so scrolled to the end
     // it sits at the window's bottom, with the failure in view above it.
@@ -406,6 +416,22 @@ describe('BuildPage with v3 on the v2 routes', () => {
       pickFailure.compareDocumentPosition(runBar) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     expect(runBar.parentElement?.lastElementChild).toBe(runBar);
+  });
+
+  test('given a pick failed on an open draft then discarding the draft keeps the same failure element', async () => {
+    // Given
+    const user = userEvent.setup();
+    await renderDraftWhosePickFails();
+    await pickPhaseOutThreshold(user);
+    const pickFailure = await screen.findByRole('alert');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+    // Then: the empty page shows the same element, not a new one that a
+    // screen reader would announce again.
+    expect(await screen.findByRole('heading', { name: 'Build a reform' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBe(pickFailure);
   });
 
   test('given a search result is picked then its parameter loads and joins the draft at current law', async () => {
