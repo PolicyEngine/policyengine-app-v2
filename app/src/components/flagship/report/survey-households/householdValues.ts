@@ -41,12 +41,26 @@ export const HOUSEHOLD_SIZE_OPTIONS: readonly SelectOption<HouseholdSizeChoice>[
   { value: 'same', label: 'All the same' },
 ];
 
-export const HOUSEHOLD_COLOUR_OPTIONS: readonly SelectOption<HouseholdColourChoice>[] = [
+const HOUSEHOLD_COLOUR_OPTIONS: readonly SelectOption<HouseholdColourChoice>[] = [
   { value: 'change', label: 'Change in net income' },
   { value: 'decile', label: 'Income decile' },
   { value: 'state', label: 'State' },
   { value: 'people', label: 'People in the household' },
 ];
+
+const HOUSEHOLD_COLOUR_OPTIONS_IN_ONE_STATE = HOUSEHOLD_COLOUR_OPTIONS.filter(
+  ({ value }) => value !== 'state'
+);
+
+/**
+ * The colours offered: without "State" on a state report (`state`, its
+ * code), whose households are all in that one state.
+ */
+export function householdColourOptions(
+  state: string | undefined
+): readonly SelectOption<HouseholdColourChoice>[] {
+  return state ? HOUSEHOLD_COLOUR_OPTIONS_IN_ONE_STATE : HOUSEHOLD_COLOUR_OPTIONS;
+}
 
 /** Each household's net income on the axis. */
 export function householdIncomes(

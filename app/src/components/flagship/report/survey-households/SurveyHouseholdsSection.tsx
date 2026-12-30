@@ -15,9 +15,9 @@ import HouseholdDistrictChart from '@/components/flagship/report/survey-househol
 import HouseholdIncomeChart from '@/components/flagship/report/survey-households/HouseholdIncomeChart';
 import {
   HIGHLIGHTED_STATE_OPTIONS,
-  HOUSEHOLD_COLOUR_OPTIONS,
   HOUSEHOLD_POSITION_OPTIONS,
   HOUSEHOLD_SIZE_OPTIONS,
+  householdColourOptions,
   type HouseholdColourChoice,
   type HouseholdPosition,
   type HouseholdSizeChoice,
@@ -190,20 +190,25 @@ function useShownRun(report: V2EconomyReportItem | undefined): SurveyHouseholdsR
 }
 
 /**
- * A US nationwide report's Breakdowns tab: every household of the survey
- * that the shown run calculated, drawn by net income, by congressional
+ * A US nationwide or state report's Breakdowns tab: every household of the
+ * survey that the shown run calculated, drawn by net income, by congressional
  * district, and by change in each income decile, with one set of choices for
  * all three. The households load when the tab first opens, and stay for the
- * visit.
+ * visit. On a state report every household is in that state: there is no
+ * colour by state, and the chart by district draws the state alone, from the
+ * same run as its Districts tab, so nothing beside its heading compares them.
  */
 export default function SurveyHouseholdsSection({
   open,
   pending,
+  state,
 }: {
   /** Whether the tab is open now: its content stays drawn, hidden, once it has opened. */
   open: boolean;
   /** Shown until the report's results are in; nothing once they are. */
   pending?: ReactNode;
+  /** A state report's state, by its two-letter code in capitals; none on a nationwide report. */
+  state?: string;
 }) {
   const report = useV2ShownReport()?.report;
   const run = useShownRun(report);
@@ -275,7 +280,7 @@ export default function SurveyHouseholdsSection({
               <HouseholdChoice
                 label="Color"
                 value={colour}
-                options={HOUSEHOLD_COLOUR_OPTIONS}
+                options={householdColourOptions(state)}
                 onChange={setColour}
               />
               {colour === 'state' && (
@@ -295,7 +300,7 @@ export default function SurveyHouseholdsSection({
             </div>
             <ChartHeading
               title="By congressional district"
-              explanation={DISTRICT_CHART_EXPLANATION}
+              explanation={state ? undefined : DISTRICT_CHART_EXPLANATION}
             />
             <div style={PANEL_WIDE_STYLE}>
               <HouseholdDistrictChart
@@ -304,6 +309,7 @@ export default function SurveyHouseholdsSection({
                 size={size}
                 colour={colour}
                 highlightedState={highlightedState}
+                state={state}
               />
             </div>
             <ChartHeading title="By income decile" />

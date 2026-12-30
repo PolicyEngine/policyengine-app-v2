@@ -163,10 +163,24 @@ export const STATE_ABBREV_TO_FIPS: Record<string, string> = {
   vi: '78',
 };
 
-/** The features of one state's districts: none yet. */
+/**
+ * The features of one state's districts, by its two-letter code in either
+ * case: those whose `DISTRICT_ID` starts with the code and a hyphen (`MT-`),
+ * or, on a map whose districts have none, whose `STATEFP` is its FIPS code.
+ * The Districts tab's map of a state and the chart of its households by
+ * district both draw these.
+ */
 export function stateDistrictFeatures(
-  _collection: GeoJSONFeatureCollection,
-  _stateCode: string
+  collection: GeoJSONFeatureCollection,
+  stateCode: string
 ): GeoJSONFeature[] {
-  return [];
+  const districtPrefix = `${stateCode.toUpperCase()}-`;
+  const fipsCode = STATE_ABBREV_TO_FIPS[stateCode.toLowerCase()];
+  return collection.features.filter(({ properties }) => {
+    const districtId = properties?.DISTRICT_ID;
+    return (
+      (typeof districtId === 'string' && districtId.startsWith(districtPrefix)) ||
+      (fipsCode !== undefined && properties?.STATEFP === fipsCode)
+    );
+  });
 }

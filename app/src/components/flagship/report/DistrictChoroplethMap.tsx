@@ -32,7 +32,7 @@ import {
   createDataLookupMap,
   getDistrictColor,
   mergeConfig,
-  STATE_ABBREV_TO_FIPS,
+  stateDistrictFeatures,
 } from '@/components/visualization/choropleth/utils';
 import { MapZoomControls, MAX_ZOOM, MIN_ZOOM } from '@/components/visualization/MapZoomControls';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
@@ -121,14 +121,7 @@ function useFocusStateView(
       return null;
     }
 
-    const statePrefix = `${focusState.toUpperCase()}-`;
-    const fips = STATE_ABBREV_TO_FIPS[focusState.toLowerCase()];
-
-    const stateFeatures = geoJSON.features.filter((f) => {
-      const districtId = f.properties?.DISTRICT_ID as string | undefined;
-      const stateFp = f.properties?.STATEFP as string | undefined;
-      return (districtId && districtId.startsWith(statePrefix)) || (fips && stateFp === fips);
-    });
+    const stateFeatures = stateDistrictFeatures(geoJSON, focusState);
 
     if (stateFeatures.length === 0) {
       return null;
@@ -417,16 +410,7 @@ export function DistrictChoroplethMap({
       return geoJSON;
     }
 
-    const statePrefix = `${focusState.toUpperCase()}-`;
-    const fips = STATE_ABBREV_TO_FIPS[focusState.toLowerCase()];
-
-    const filtered = geoJSON.features.filter((f) => {
-      const districtId = f.properties?.DISTRICT_ID as string | undefined;
-      const stateFp = f.properties?.STATEFP as string | undefined;
-      return (districtId && districtId.startsWith(statePrefix)) || (fips && stateFp === fips);
-    });
-
-    return { ...geoJSON, features: filtered };
+    return { ...geoJSON, features: stateDistrictFeatures(geoJSON, focusState) };
   }, [geoJSON, focusState]);
 
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);

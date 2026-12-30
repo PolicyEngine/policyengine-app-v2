@@ -35,6 +35,7 @@ import { useHouseholdCard } from '@/components/flagship/report/survey-households
 import { ErrorState } from '@/components/flagship/states';
 import { Stack } from '@/components/ui';
 import { useGeoJSONLoader } from '@/components/visualization/choropleth/useGeoJSONLoader';
+import { stateDistrictFeatures } from '@/components/visualization/choropleth/utils';
 import { MapZoomControls } from '@/components/visualization/MapZoomControls';
 import { useMapZoom } from '@/components/visualization/useMapZoom';
 import { usePhoneLayout } from '@/contexts/ColumnWidthContext';
@@ -46,6 +47,9 @@ const HEX_MAP_PATH = '/data/geojson/congressional_districts_hex.geojson';
 
 /** The hex map's width over its height, for the chart's place on the page until the file is in. */
 const HEX_MAP_SHAPE = 1.39;
+
+/** A state's chart is at most as tall as the chart by income can be. */
+const STATE_CHART_GREATEST_HEIGHT = 720;
 
 const DISTRICT_LAYOUT: CircleLayoutMethod<DistrictLayoutInput> = {
   layOut: layoutDistricts,
@@ -83,6 +87,8 @@ interface HouseholdDistrictChartProps {
   colour: HouseholdColourChoice;
   /** The code of the state whose households are coloured, by state. */
   highlightedState: string;
+  /** A state report's state, by its two-letter code: the chart draws its cells alone. */
+  state?: string;
 }
 
 /**
@@ -91,18 +97,28 @@ interface HouseholdDistrictChartProps {
  * card. One scale sizes the circles of every cell. The map zooms and moves
  * as the Districts tab's map does, except that the wheel, and a finger that
  * moves up or down before it is zoomed in, scroll the page, since the chart
- * is as wide as the page's content.
+ * is as wide as the page's content. On a state report it draws that state's
+ * cells alone, as large as fit: as wide as the page's content, at most 720
+ * px tall, and in the middle where that makes it narrower.
  */
 export default function HouseholdDistrictChart({
   households,
   size,
   colour,
   highlightedState,
+  state,
 }: HouseholdDistrictChartProps) {
   const isPhone = usePhoneLayout();
   const { element: plot, size: plotSize } = useElementSize();
   const { geoJSON, error } = useGeoJSONLoader(HEX_MAP_PATH);
-  const map = useMemo(() => (geoJSON ? districtCells(geoJSON) : null), [geoJSON]);
+  const map = useMemo(
+    () =>
+      geoJSON &&
+      districtCells(
+        state ? { ...geoJSON, features: stateDistrictFeatures(geoJSON, state) } : geoJSON
+      ),
+    [geoJSON, state]
+  );
   const labels = useMemo(() => (map ? stateLabels(map.cells) : []), [map]);
 
   const sizes = useMemo(() => householdSizes(households, size), [households, size]);
@@ -200,6 +216,14 @@ export default function HouseholdDistrictChart({
         style={{
           position: 'relative',
           aspectRatio: map ? map.width / map.height : HEX_MAP_SHAPE,
+          ...(state && map
+            ? {
+                width: '100%',
+                maxWidth: (STATE_CHART_GREATEST_HEIGHT * map.width) / map.height,
+                marginLeft: 'auto',
+                marginRight: 'auto',
+              }
+            : {}),
         }}
       >
         <canvas
