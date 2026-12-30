@@ -284,8 +284,11 @@ function ComparisonEditor({
 }
 
 interface BaselinePickerProps {
+  /** The comparison as the draft has it, when it can be edited; needs `year` too. */
   editableComparison?: Reform;
-  year: number;
+  /** The draft's year, from which an edited comparison takes effect. */
+  year?: number;
+  /** When the draft was started, to take its report's request to edit the comparison. */
   startedAt?: number;
   /** The saved reform compared with; current law when unset. */
   value: string | undefined;
@@ -456,12 +459,12 @@ export default function BaselinePicker({
           </CommandList>
         </Command>
       </PopoverContent>
-      {editableComparison && (
+      {editableComparison && year !== undefined && (
         <Button variant="ghost" onClick={() => setEditing(true)}>
           Edit comparison
         </Button>
       )}
-      {editableComparison && editing && (
+      {editableComparison && year !== undefined && editing && (
         <ComparisonEditor reform={editableComparison} year={year} close={() => setEditing(false)} />
       )}
     </Popover>
