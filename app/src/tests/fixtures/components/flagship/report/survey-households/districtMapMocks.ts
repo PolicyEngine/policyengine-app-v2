@@ -14,6 +14,23 @@ export const hexMapFile = (): GeoJSONFeatureCollection =>
 
 export const DISTRICT_COUNT = 436;
 
+/**
+ * One state's cells of the hex map, as a file of their own: the features
+ * whose `STATEAB` is its two-letter code. A rule apart from the app's own,
+ * which it checks.
+ */
+export function stateHexMapFile(state: string): GeoJSONFeatureCollection {
+  const file = hexMapFile();
+  return {
+    ...file,
+    features: file.features.filter(({ properties }) => properties?.STATEAB === state),
+  };
+}
+
+/** Every state's two-letter code on the hex map, DC's included. */
+export const hexMapStates = (): string[] =>
+  Array.from(new Set(hexMapFile().features.map(({ properties }) => String(properties?.STATEAB))));
+
 /** Washington, DC's number in the national dataset, and in the hex map. */
 export const DC_IN_DATASET = 1100;
 export const DC_ON_MAP = 1198;
@@ -28,6 +45,8 @@ export const DISTRICTS = {
   texas7: 4807,
   vermont: 5000,
   wyoming: 5600,
+  montana1: 3001,
+  montana2: 3002,
 } as const;
 
 /** The straight edges of a cell's outline, as pairs of corners. */

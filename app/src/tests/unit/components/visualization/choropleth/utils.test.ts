@@ -9,7 +9,9 @@ import {
   DEFAULT_CHOROPLETH_CONFIG,
   getDistrictColor,
   mergeConfig,
+  stateDistrictFeatures,
 } from '@/components/visualization/choropleth/utils';
+import { hexMapFile } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   EXPECTED_ASYMMETRIC_NEGATIVE_RANGE,
   EXPECTED_ASYMMETRIC_POSITIVE_RANGE,
@@ -22,6 +24,7 @@ import {
   MOCK_FULL_CUSTOM_CONFIG,
   TEST_DISTRICT_IDS,
   TEST_VALUES,
+  usDistrictsByFipsCode,
 } from '@/tests/fixtures/components/visualization/choropleth/choroplethMocks';
 
 describe('mergeConfig', () => {
@@ -205,5 +208,45 @@ describe('getDistrictColor', () => {
 
     // Then
     expect(result).toBe('#888888');
+  });
+});
+
+describe('stateDistrictFeatures', () => {
+  test.each([
+    { state: 'MT', districts: 2 },
+    { state: 'WY', districts: 1 },
+    { state: 'DC', districts: 1 },
+    { state: 'CA', districts: 52 },
+  ])(
+    'given the hex map and $state then it returns its $districts districts alone',
+    ({ state, districts }) => {
+      // When
+      const features = stateDistrictFeatures(hexMapFile(), state);
+
+      // Then
+      expect(features).toHaveLength(districts);
+      expect(features.map(({ properties }) => properties?.STATEAB)).toEqual(
+        Array.from({ length: districts }, () => state)
+      );
+    }
+  );
+
+  test('given a state code in lower case, as a region names it, then it finds the same districts', () => {
+    // When
+    const features = stateDistrictFeatures(hexMapFile(), 'mt');
+
+    // Then
+    expect(features.map(({ properties }) => properties?.DISTRICT_ID)).toEqual(['MT-01', 'MT-02']);
+  });
+
+  test('given districts named only by their state’s FIPS code then it finds a state’s by that code', () => {
+    // Given
+    const collection = usDistrictsByFipsCode(['30', '30', '56', '11']);
+
+    // When
+    const features = stateDistrictFeatures(collection, 'MT');
+
+    // Then
+    expect(features.map(({ properties }) => properties?.STATEFP)).toEqual(['30', '30']);
   });
 });

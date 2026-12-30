@@ -265,3 +265,18 @@ export const TEST_FOCUS_STATES = {
   DC: 'dc',
   TEXAS: 'tx',
 } as const;
+
+/**
+ * Districts that name their state by its FIPS code alone, with no
+ * `DISTRICT_ID`, as some district maps do: one feature for each code given.
+ */
+export function usDistrictsByFipsCode(fipsCodes: string[]): GeoJSONFeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: fipsCodes.map((fipsCode, index) => ({
+      type: 'Feature',
+      properties: { STATEFP: fipsCode, GEOID: `${fipsCode}${String(index + 1).padStart(2, '0')}` },
+      geometry: { type: 'Polygon', coordinates: [] },
+    })),
+  };
+}

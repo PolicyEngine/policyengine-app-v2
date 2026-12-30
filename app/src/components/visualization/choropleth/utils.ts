@@ -7,6 +7,8 @@ import type {
   ChoroplethDataPoint,
   ChoroplethMapConfig,
   ColorRange,
+  GeoJSONFeature,
+  GeoJSONFeatureCollection,
   PartialChoroplethMapConfig,
 } from './types';
 
@@ -160,3 +162,11 @@ export const STATE_ABBREV_TO_FIPS: Record<string, string> = {
   pr: '72',
   vi: '78',
 };
+
+/** The features of one state's districts: none yet. */
+export function stateDistrictFeatures(
+  _collection: GeoJSONFeatureCollection,
+  _stateCode: string
+): GeoJSONFeature[] {
+  return [];
+}

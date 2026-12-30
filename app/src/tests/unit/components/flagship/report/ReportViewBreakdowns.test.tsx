@@ -1,17 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import { V2_CURRENT_LAW_POLICY_ID, type V2EconomyReportItem } from '@/api/v2Reports';
 import ReportView from '@/components/flagship/report/ReportView';
 import { useGeoJSONLoader } from '@/components/visualization/choropleth/useGeoJSONLoader';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
+import { jsonResponse } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { hexMapFile } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
-import { fakeSurveyHouseholdsApi } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
 import {
+  fakeSurveyHouseholdsApi,
+  MONTANA_REGION,
+  montanaSurveyHouseholds,
+  surveyHouseholdsEnvelope,
+  surveyHouseholdsPath,
+} from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
+import {
+  stateReportAnswer,
+  stateReportIdOf,
+  stateRunIdOf,
   US_NATIONWIDE_RUN_ID,
   US_REPORT_YEAR,
   usNationwideReport,
@@ -34,6 +44,10 @@ vi.mock('@/components/visualization/choropleth/useGeoJSONLoader');
 
 const HEX_MAP = hexMapFile();
 
+/** The district chart's note on a nationwide report, which speaks of the whole country's survey. */
+const DISTRICT_CHART_EXPLANATION =
+  'These are the national survey’s households, about 130 in each district. The Districts tab uses a larger survey, so its figures differ.';
+
 interface ReportOptions {
   countryId?: 'us' | 'uk';
   region?: string;
@@ -43,6 +57,8 @@ interface ReportOptions {
   finished?: boolean;
   /** Whether the report is saved on API v1 alone: its page has no API v2 report. */
   savedOnApiV1?: boolean;
+  /** The API v2 report the page shows, once its results are in. */
+  shown?: V2EconomyReportItem;
 }
 
 function renderReport({
@@ -51,6 +67,7 @@ function renderReport({
   search = '',
   finished = true,
   savedOnApiV1 = false,
+  shown = usNationwideReport(),
 }: ReportOptions = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const output =
@@ -61,11 +78,7 @@ function renderReport({
         <NavigationProvider value={{ push: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
           <ReportCalculationRoutesContext.Provider value={savedOnApiV1 ? 'v1' : 'v2'}>
             <V2ShownReportContext.Provider
-              value={
-                finished && countryId === 'us' && !savedOnApiV1
-                  ? { report: usNationwideReport() }
-                  : null
-              }
+              value={finished && countryId === 'us' && !savedOnApiV1 ? { report: shown } : null}
             >
               <ReportView
                 title="Higher CTC"
@@ -146,6 +159,37 @@ describe('ReportView Breakdowns tab', () => {
     expect(api.requests()[0].searchParams.get('run_id')).toBe(US_NATIONWIDE_RUN_ID);
   });
 
+  test('given a US state report then the Breakdowns tab comes after Districts and reads the shown run’s households', async () => {
+    // Given
+    api = fakeSurveyHouseholdsApi(() =>
+      jsonResponse(surveyHouseholdsEnvelope(montanaSurveyHouseholds()))
+    );
+    readerApi.fetch = api.fetch;
+
+    // When
+    renderReport({
+      region: MONTANA_REGION,
+      shown: stateReportAnswer(MONTANA_REGION, 0),
+      search: '?tab=breakdowns',
+    });
+
+    // Then
+    const names = tabNames();
+    expect(names.indexOf('Breakdowns')).toBe(names.indexOf('Districts') + 1);
+    expect(openTab()).toHaveAccessibleName('Breakdowns');
+    await waitFor(() => expect(api.requests()).toHaveLength(1));
+    const [request] = api.requests();
+    expect(request.pathname).toContain(surveyHouseholdsPath(stateReportIdOf(MONTANA_REGION)));
+    expect(request.searchParams.get('run_id')).toBe(stateRunIdOf(MONTANA_REGION));
+    // The tab is the state's own: its district chart says nothing of the national survey.
+    expect(
+      await screen.findByRole('heading', { name: 'By congressional district' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: DISTRICT_CHART_EXPLANATION })
+    ).not.toBeInTheDocument();
+  });
+
   test('given a report still calculating then the tab says so and asks for no households', () => {
     // When
     renderReport({ search: '?tab=breakdowns', finished: false });
@@ -159,7 +203,11 @@ describe('ReportView Breakdowns tab', () => {
     { report: 'a UK report', countryId: 'uk', region: 'uk' },
     { report: 'a UK report on a country', countryId: 'uk', region: 'country/scotland' },
     { report: 'a UK report on a constituency', countryId: 'uk', region: 'constituency/Bedford' },
-    { report: 'a state report', countryId: 'us', region: 'state/ca' },
+    {
+      report: 'a UK report on a region named like a US state',
+      countryId: 'uk',
+      region: 'state/ca',
+    },
     { report: 'a district report', countryId: 'us', region: 'congressional_district/CA-12' },
   ] as const)(
     'given $report then it has no Breakdowns tab, and an address naming it opens the Overview',

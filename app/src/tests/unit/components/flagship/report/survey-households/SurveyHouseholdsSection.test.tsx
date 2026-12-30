@@ -13,7 +13,10 @@ import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { hexMapFile } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
+import {
+  hexMapFile,
+  hexMapStates,
+} from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   PHONE_CHART,
   recordCanvasesApart,
@@ -22,6 +25,9 @@ import {
 import {
   fakeSurveyHouseholdsApi,
   fewSurveyHouseholds,
+  MONTANA_CODE,
+  MONTANA_REGION,
+  montanaSurveyHouseholds,
   surveyHouseholdsEnvelope,
   surveyHouseholdsPath,
   surveyHouseholdsRefusal,
@@ -29,6 +35,8 @@ import {
 import { allowSharedSelectPointerEvents } from '@/tests/fixtures/components/ui/searchableSelectMocks';
 import {
   olderUsNationwideReport,
+  stateReportAnswer,
+  stateRunIdOf,
   US_NATIONWIDE_RUN_ID,
   US_REPORT_YEAR,
   usNationwideReport,
@@ -59,12 +67,15 @@ interface SectionOptions {
   /** The budget window the shown report is a year of, with the window's run. */
   budgetWindow?: { reportId: string; runId: string };
   rerun?: Partial<ReportRerun>;
+  /** A state report's state, by its two-letter code. */
+  state?: string;
 }
 
 function renderSection({
   shown = usNationwideReport(),
   budgetWindow,
   rerun = {},
+  state,
 }: SectionOptions = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
   const reportRerun: ReportRerun = {
@@ -79,7 +90,7 @@ function renderSection({
         <V2BudgetWindowRunContext.Provider value={budgetWindow?.runId ?? null}>
           <ReportRerunContext.Provider value={reportRerun}>
             <V2ShownReportContext.Provider value={{ report }}>
-              <SurveyHouseholdsSection open />
+              <SurveyHouseholdsSection open state={state} />
             </V2ShownReportContext.Provider>
           </ReportRerunContext.Provider>
         </V2BudgetWindowRunContext.Provider>
@@ -327,6 +338,46 @@ describe('SurveyHouseholdsSection', () => {
 
     // Then
     expect(await screen.findByText(DISTRICT_CHART_EXPLANATION)).toBeInTheDocument();
+  });
+
+  test('given a state report then Color offers no State, the district chart’s heading has no icon, and that chart draws the state alone', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvases = recordCanvasesApart();
+    const api = answerWith(() => jsonResponse(surveyHouseholdsEnvelope(montanaSurveyHouseholds())));
+
+    // When
+    renderSection({ shown: stateReportAnswer(MONTANA_REGION, 0), state: MONTANA_CODE });
+
+    // Then
+    const districtChart = await screen.findByRole('img', {
+      name: '7 households by congressional district',
+    });
+    await waitFor(() =>
+      expect(canvases.recordingOf(districtChart).circleCount()).toBe(
+        montanaSurveyHouseholds().household_count
+      )
+    );
+    expect(api.requests()[0].searchParams.get('run_id')).toBe(stateRunIdOf(MONTANA_REGION));
+    expect(screen.getByRole('heading', { name: 'By congressional district' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: DISTRICT_CHART_EXPLANATION })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(MONTANA_CODE, { ignore: 'title' })).toBeInTheDocument();
+    for (const otherState of hexMapStates().filter((state) => state !== MONTANA_CODE)) {
+      expect(screen.queryByText(otherState, { ignore: 'title' })).not.toBeInTheDocument();
+    }
+
+    // When
+    await user.click(screen.getByRole('combobox', { name: 'Color' }));
+
+    // Then
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'Change in net income',
+      'Income decile',
+      'People in the household',
+    ]);
+    expect(screen.queryByRole('combobox', { name: 'State' })).not.toBeInTheDocument();
   });
 
   test('given one color chosen then both charts are drawn again by it, and another position moves only the circles by income', async () => {

@@ -1,15 +1,21 @@
 import { fireEvent, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { V2SurveyHouseholds } from '@/api/v2SurveyHouseholds';
 import {
   districtCells,
   layoutDistricts,
+  type DistrictMap,
 } from '@/components/flagship/report/survey-households/districtLayout';
 import HouseholdDistrictChart from '@/components/flagship/report/survey-households/HouseholdDistrictChart';
 import type { HouseholdColourChoice } from '@/components/flagship/report/survey-households/householdValues';
 import { useGeoJSONLoader } from '@/components/visualization/choropleth/useGeoJSONLoader';
 import {
+  DC_IN_DATASET,
+  depthInCell,
   HEX_MAP_PATH,
   hexMapFile,
+  hexMapStates,
+  stateHexMapFile,
 } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   recordCanvases,
@@ -18,6 +24,9 @@ import {
 import {
   FEW_HOUSEHOLDS,
   fewSurveyHouseholds,
+  MONTANA_CODE,
+  MONTANA_FIRST_DISTRICT_HOUSEHOLDS,
+  montanaSurveyHouseholds,
   NATIONAL_HOUSEHOLD_COUNT,
   nationalSurveyHouseholds,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
@@ -60,6 +69,47 @@ function centreOf(index: number, zoom = 1) {
     clientX: middleX + (x[index] * pixelsPerUnit - middleX) * zoom,
     clientY: middleY + (y[index] * pixelsPerUnit - middleY) * zoom,
   };
+}
+
+/** A state report's chart: the state's own cells, by its two-letter code. */
+const stateChart = (state: string, households: V2SurveyHouseholds) => (
+  <HouseholdDistrictChart
+    households={households}
+    size="households"
+    colour="change"
+    highlightedState="TX"
+    state={state}
+  />
+);
+
+/** A state's cells, as the hex map draws them, and its chart as wide as a phone's section in their shape. */
+const MONTANA_MAP = districtCells(stateHexMapFile(MONTANA_CODE));
+const stateChartSize = (map: DistrictMap, width: number) => ({
+  width,
+  height: (width * map.height) / map.width,
+});
+
+/** Where a state's chart draws a household's circle, at its first view. */
+function stateCentreOf(map: DistrictMap, households: V2SurveyHouseholds, index: number) {
+  const { x, y } = layoutDistricts({
+    cells: map.cells,
+    districts: households.congressional_district_geoid,
+    sizes: households.household_weight,
+  });
+  const pixelsPerUnit = PHONE_MAP.width / map.width;
+  return { clientX: x[index] * pixelsPerUnit, clientY: y[index] * pixelsPerUnit };
+}
+
+/** Whether every circle the canvas drew is inside one of the cells, all of it. */
+function everyCircleInside(
+  canvas: ReturnType<typeof recordCanvases>,
+  cells: DistrictMap['cells']
+): boolean {
+  return vi
+    .mocked(canvas.context.arc)
+    .mock.calls.every(
+      ([x, y, radius]) => Math.max(...cells.map((cell) => depthInCell(cell, x, y))) >= radius - 0.01
+    );
 }
 
 const drawing = () => screen.getByRole('img', { name: '7 households by congressional district' });
@@ -412,6 +462,119 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     );
     expect(legend.getByText('Alabama')).toBeInTheDocument();
     expect(legend.getByText('All other households')).toBeInTheDocument();
+  });
+
+  test('given a state then only its cells are outlined, across the whole map, and its code is the only one written', async () => {
+    // Given
+    stubChartSize(stateChartSize(MONTANA_MAP, PHONE_MAP.width));
+    const canvas = recordCanvases();
+
+    // When
+    render(stateChart(MONTANA_CODE, montanaSurveyHouseholds()));
+
+    // Then
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(7));
+    const outlines = MONTANA_MAP.cells.flatMap(({ rings }) => rings).length;
+    const drawings = vi.mocked(canvas.context.stroke).mock.calls.length;
+    expect(canvas.context.closePath).toHaveBeenCalledTimes(outlines * drawings);
+    // The map is as wide as the chart: its cells reach from one side to the other.
+    const cornersAcross = vi.mocked(canvas.context.lineTo).mock.calls.map(([x]) => x);
+    expect(Math.min(...cornersAcross)).toBeLessThan(MONTANA_MAP.width * 0.02);
+    expect(Math.max(...cornersAcross)).toBeGreaterThan(MONTANA_MAP.width * 0.98);
+    expect(label(MONTANA_CODE)).toBeInTheDocument();
+    for (const otherState of hexMapStates().filter((state) => state !== MONTANA_CODE)) {
+      expect(screen.queryByText(otherState, { ignore: 'title' })).not.toBeInTheDocument();
+    }
+  });
+
+  test('given a state then every circle is inside its cells, and a tap opens the card of the household there', async () => {
+    // Given
+    stubPointerEvents();
+    stubChartSize(stateChartSize(MONTANA_MAP, PHONE_MAP.width));
+    const canvas = recordCanvases();
+    const households = montanaSurveyHouseholds();
+    render(stateChart(MONTANA_CODE, households));
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
+
+    // Then
+    expect(everyCircleInside(canvas, MONTANA_MAP.cells)).toBe(true);
+
+    // When
+    tap(stateCentreOf(MONTANA_MAP, households, MONTANA_FIRST_DISTRICT_HOUSEHOLDS[0]));
+
+    // Then
+    expect(card()).toHaveTextContent('Montana 1');
+
+    // When
+    tap(stateCentreOf(MONTANA_MAP, households, FEW_HOUSEHOLDS.gainsALittle));
+
+    // Then
+    expect(card()).toHaveTextContent('Montana 2');
+  });
+
+  test('given Washington, DC then the dataset’s number for it is drawn in its one cell', async () => {
+    // Given
+    const dcMap = districtCells(stateHexMapFile('DC'));
+    stubChartSize(stateChartSize(dcMap, PHONE_MAP.width));
+    const canvas = recordCanvases();
+    const households = fewSurveyHouseholds({
+      congressional_district_geoid: Array.from({ length: 7 }, () => DC_IN_DATASET),
+    });
+
+    // When
+    render(stateChart('DC', households));
+
+    // Then
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
+    expect(dcMap.cells).toHaveLength(1);
+    expect(everyCircleInside(canvas, dcMap.cells)).toBe(true);
+    expect(label('DC')).toBeInTheDocument();
+  });
+
+  test.each([
+    { state: 'CA', shape: 'taller than wide' },
+    { state: MONTANA_CODE, shape: 'wider than tall' },
+  ])(
+    'given a state $shape then its chart is at most 720 px tall, in the middle of the section',
+    ({ state }) => {
+      // Given
+      const stateMap = districtCells(stateHexMapFile(state));
+      stubChartSize(stateChartSize(stateMap, WIDE_MAP.width));
+
+      // When
+      render(
+        stateChart(
+          state,
+          fewSurveyHouseholds({
+            congressional_district_geoid: Array.from(
+              { length: 7 },
+              () => stateMap.cells[0].district
+            ),
+          })
+        )
+      );
+
+      // Then
+      const plot = screen.getByRole('img', {
+        name: /households by congressional district/,
+      }).parentElement!;
+      expect(plot).toHaveStyle({
+        maxWidth: `${(720 * stateMap.width) / stateMap.height}px`,
+        marginLeft: 'auto',
+        marginRight: 'auto',
+      });
+    }
+  );
+
+  test('given no state then the chart is as wide as the section, however tall that makes it', () => {
+    // Given
+    stubChartSize(WIDE_MAP);
+
+    // When
+    render(chart());
+
+    // Then
+    expect(drawing().parentElement!.style.maxWidth).toBe('');
   });
 
   test('given a map file that fails to load then the chart says so', () => {
