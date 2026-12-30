@@ -39,10 +39,9 @@ import { currencySymbol } from '@/utils/formatters';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
 import {
-  buildHouseholdVariationEarningsAxis,
-  getHouseholdVariationIndexForEarnings,
-  getHouseholdVariationMaxEarnings,
   valueAtOwnEarnings,
+  variationChartEarnings,
+  type EarningsAxis,
 } from '@/utils/householdVariationAxes';
 import { capitalizeFirst } from '@/utils/parameterLabels';
 
@@ -60,6 +59,8 @@ interface Props {
   variablePicker?: ReactNode;
   /** What the card shows where its chart would be, while there is no chart to draw. */
   inPlaceOfChart?: ReactNode;
+  /** The earnings that a stored calculation varied; the app's own axis without one. */
+  earningsAxis?: EarningsAxis | null;
 }
 
 type ViewMode = 'both' | 'absolute' | 'relative';
@@ -131,6 +132,7 @@ export default function BaselineAndReformChart({
   tidyChart = false,
   variablePicker,
   inPlaceOfChart,
+  earningsAxis,
 }: Props) {
   // The link of this chart opens it in the view that was shared.
   const [, linkedViewMode] = useSharedChart('household_result', 'earnings-variation').positions;
@@ -169,9 +171,10 @@ export default function BaselineAndReformChart({
       metadata
     ) as number;
 
-    const maxEarnings = getHouseholdVariationMaxEarnings(currentEarnings);
-    const xValues = buildHouseholdVariationEarningsAxis(maxEarnings);
-    const currentIndex = getHouseholdVariationIndexForEarnings(currentEarnings, maxEarnings);
+    const { maxEarnings, xValues, currentIndex } = variationChartEarnings(
+      currentEarnings,
+      earningsAxis
+    );
     const absoluteDiff = baselineYValues.map(
       (baseValue, index) => reformYValues[index] - baseValue
     );
@@ -216,7 +219,7 @@ export default function BaselineAndReformChart({
       relativeDiff,
       xTicks: getNiceTicks([0, maxEarnings]),
     };
-  }, [baseline, baselineVariation, metadata, reformVariation, variableName, year]);
+  }, [baseline, baselineVariation, earningsAxis, metadata, reformVariation, variableName, year]);
 
   if (!variable) {
     return <div role="alert">Variable not found</div>;

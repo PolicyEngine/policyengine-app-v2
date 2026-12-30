@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getContrast } from "polished";
 
 import { ResearchFilters } from "@/app/[countryId]/research/ResearchClient";
 
@@ -10,7 +12,7 @@ const authors = Array.from({ length: 20 }, (_, index) => ({
   name: `Author ${index}`,
 }));
 
-function renderFilters() {
+function renderFilters(onTypesChange = noop, selectedTypes: string[] = []) {
   return render(
     <ResearchFilters
       searchQuery=""
@@ -22,8 +24,8 @@ function renderFilters() {
       onLocationsChange={noop}
       selectedAuthors={[]}
       onAuthorsChange={noop}
-      selectedTypes={[]}
-      onTypesChange={noop}
+      selectedTypes={selectedTypes}
+      onTypesChange={onTypesChange}
       availableAuthors={authors}
       countryId="us"
     />,
@@ -101,4 +103,41 @@ describe("ResearchFilters", () => {
     }).parentElement;
     expect(typeSection).toHaveStyle({ flexShrink: "0" });
   });
+
+  test.each(["Type", "Topic", "Location", "Author"])(
+    "%s options each expose one named checkbox",
+    (section) => {
+      renderFilters();
+      fireEvent.click(screen.getByRole("button", { name: section }));
+      for (const box of screen.getAllByRole("checkbox")) {
+        const row = box.parentElement!;
+        expect(box).toHaveAccessibleName(row.textContent!);
+        expect(row.closest('button, [role="button"]')).toBeNull();
+        expect(row.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
+        expect(box.tabIndex).toBe(0);
+      }
+    },
+  );
+
+  test("label click and Space each toggle a type once", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    renderFilters(change);
+    await user.click(screen.getByRole("button", { name: "Type" }));
+    await user.click(screen.getByText("Article"));
+    expect(change).toHaveBeenCalledExactlyOnceWith(["article"]);
+    change.mockClear();
+    screen.getByRole("checkbox", { name: "Article" }).focus();
+    await user.keyboard(" ");
+    expect(change).toHaveBeenCalledExactlyOnceWith(["article"]);
+  });
 });
+
+test.each(["article", "interactive"])(
+  "the selected filter count for %s meets AA for normal text",
+  (type) => {
+    renderFilters(noop, [type]);
+    const { color, backgroundColor } = getComputedStyle(screen.getByText("1"));
+    expect(getContrast(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  },
+);

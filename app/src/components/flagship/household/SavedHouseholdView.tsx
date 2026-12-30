@@ -5,6 +5,7 @@ import { isAccountId } from '@/api/v2Associations';
 import BackToListLink from '@/components/flagship/BackToListLink';
 import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
 import HouseholdInputsTable from '@/components/flagship/household/HouseholdInputsTable';
+import HouseholdRunBox from '@/components/flagship/household/HouseholdRunBox';
 import {
   SAVED_HOUSEHOLDS_UNAVAILABLE,
   savedHouseholdDescription,
@@ -31,7 +32,8 @@ const quietText = {
  * A saved household's own page (`/{country}/households/{id}`, the ID of
  * its user-household association), laid out as a saved reform's page is:
  * the way back to the list, its name with who it describes and when it
- * was saved, its inputs, and "Delete this household" last, at the left.
+ * was saved, its inputs, its run box ("Create a report for this
+ * household"), and "Delete this household" last, at the left.
  * Deleted, the list's address takes the page's place. At an address no
  * saved household has, or one that cannot open here, it says so.
  */
@@ -106,7 +108,7 @@ export default function SavedHouseholdView({
   );
 }
 
-/** The household's heading, its inputs and "Delete this household". */
+/** The household's heading, its inputs, its run box and "Delete this household". */
 function SavedHouseholdContent({
   saved,
   deleting,
@@ -127,6 +129,7 @@ function SavedHouseholdContent({
     <>
       <SavedItemHeading name={name} summary={summary} />
       <HouseholdInputsTable household={saved.household} variables={variables} />
+      <HouseholdRunBox savedHousehold={saved} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
         <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
           <DeleteConfirmationDialog

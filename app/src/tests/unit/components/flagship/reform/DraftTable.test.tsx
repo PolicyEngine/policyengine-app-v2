@@ -2312,3 +2312,59 @@ describe('DraftTable with a group of lists changed from different years', () => 
     );
   });
 });
+
+describe('Custom dates across a report year change', () => {
+  async function openCustomDates(year: number) {
+    const user = userEvent.setup();
+    seedDeductionMetadata();
+    clearProvisionFocus();
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    setDraftYear(year);
+    addDraftProvision('us', CTC);
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
+    await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+    return user;
+  }
+
+  afterEach(() => {
+    act(() => {
+      store.dispatch(clearMetadata());
+      clearDraftReform();
+    });
+  });
+
+  test('given untouched dates then the change covers the new report year', async () => {
+    const user = await openCustomDates(2025);
+    expect(screen.getByRole('button', { name: 'From: Jan 1, 2025' })).toBeVisible();
+
+    act(() => setDraftYear(2027));
+    fireEvent.change(screen.getByLabelText(/^Child tax credit base amount, /), {
+      target: { value: '2900' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Add change' }));
+
+    expect(provision(CTC_PATH)?.intervals).toEqual([
+      { startDate: '2027-01-01', endDate: '2027-12-31', value: 2900 },
+    ]);
+  });
+
+  test('given explicit dates then the range and typed value survive the year change', async () => {
+    const user = await openCustomDates(2026);
+    await user.click(screen.getByRole('button', { name: 'From: Jan 1, 2026' }));
+    await user.click(screen.getByRole('button', { name: 'Jul 1, 2026' }));
+    await user.click(screen.getByRole('button', { name: 'To: Dec 31, 2026' }));
+    await user.click(screen.getByRole('button', { name: 'No end date' }));
+    fireEvent.change(cell('Child tax credit base amount, Jul 1, 2026 onward'), {
+      target: { value: '2900' },
+    });
+
+    act(() => setDraftYear(2027));
+    await user.click(screen.getByRole('button', { name: 'Add change' }));
+
+    expect(provision(CTC_PATH)?.intervals).toEqual([
+      { startDate: '2026-07-01', endDate: FOREVER, value: 2900 },
+    ]);
+  });
+});

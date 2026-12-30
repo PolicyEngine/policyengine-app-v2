@@ -5,6 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ArticleColumn } from '@/components/article/ArticleColumn';
 import { ArticleLayout } from '@/components/article/ArticleLayout';
+import { ArticleMarkdown } from '@/components/article/ArticleMarkdown';
 import { useDisplayCategory } from '@/components/article/useDisplayCategory';
 import { useMobileChartLayout, usePhoneLayout } from '@/contexts/ColumnWidthContext';
 import { shareLinks } from '@/libs/shareLinks';
@@ -517,5 +518,45 @@ describe('ArticleLayout', () => {
         screen.getByText(ARTICLE_TEXT).closest('[class~="tw:@container/article"]')
       ).toBeInTheDocument();
     });
+  });
+
+  test('given repeated and formatted headings then each Contents click reaches its own heading after rerender', () => {
+    mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+    const markdown = [
+      '## Economic analysis',
+      '### Economic analysis',
+      '## Economic analysis 2',
+      '## A **bold** test',
+      '## See [details](/details)',
+    ].join('\n');
+    const page = () => (
+      <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES} contentsMarkdown={markdown}>
+        <ArticleMarkdown markdown={markdown} />
+      </ArticleLayout>
+    );
+    const { rerender } = render(page());
+    rerender(page());
+
+    const entries = screen.getAllByText(/^(Economic analysis|A .*test|See |details)/, {
+      selector: 'p',
+    });
+    const headings = screen
+      .getAllByLabelText('Direct link to heading')
+      .map((link) => link.parentElement!);
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      expect(entries).toHaveLength(5);
+      entries.forEach((entry, index) => {
+        const position = vi.spyOn(headings[index], 'getBoundingClientRect');
+        entry.click();
+        expect.soft(position).toHaveBeenCalledOnce();
+        position.mockRestore();
+      });
+      expect(scroll).toHaveBeenCalledTimes(5);
+      expect(entries[3]).toHaveTextContent('A bold test');
+      expect(entries[4]).toHaveTextContent('See details');
+    } finally {
+      scroll.mockRestore();
+    }
   });
 });

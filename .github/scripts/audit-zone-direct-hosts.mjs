@@ -123,6 +123,7 @@ export const DIRECT_HOST_REDIRECTS = [
   "/us/cliffwatch",
   "/us/marriage",
   "/us/salternative",
+  "/us/spm-calculator",
   "/us/tanf-calculator",
 ];
 

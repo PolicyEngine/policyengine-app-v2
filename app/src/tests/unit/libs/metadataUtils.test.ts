@@ -24,6 +24,7 @@ import {
   TEST_TIME_PERIOD_YEARS,
   US_TERRITORY_NAMES,
   US_TIME_PERIODS_NEWEST_FIRST,
+  verifiedPolicies,
 } from '@/tests/fixtures/libs/metadataUtilsMocks';
 
 describe('metadataUtils', () => {
@@ -392,4 +393,9 @@ describe('getStateLabels', () => {
     // Then
     expect(labels).toEqual({ ca: 'California', dc: 'District of Columbia' });
   });
+});
+
+it('preserves both verification years when transforming program metadata', () => {
+  const payload = mockMetadataPayload({ modelled_policies: verifiedPolicies });
+  expect(transformMetadataPayload(payload, 'us').modelledPolicies).toEqual(verifiedPolicies);
 });

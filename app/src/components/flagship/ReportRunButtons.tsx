@@ -21,6 +21,8 @@ interface ReportRunButtonsProps {
   title?: string;
   onUpdate: () => void;
   onCreate: () => void;
+  /** The report is of current law alone: the create button says so. */
+  currentLawAlone?: boolean;
   /**
    * In Modify reform ('panel') "Create new report" is above "Update
    * existing report"; in Build's bar ('bar') it is the last button of the
@@ -50,6 +52,7 @@ export default function ReportRunButtons({
   title,
   onUpdate,
   onCreate,
+  currentLawAlone = false,
   layout,
 }: ReportRunButtonsProps) {
   const { status } = useAuthStatus();
@@ -78,7 +81,7 @@ export default function ReportRunButtons({
   const create = (
     <Button key="create" className={className} onClick={onCreate} disabled={off} title={title}>
       <IconChartBar size={16} />
-      {createReportLabel(working === 'create')}
+      {createReportLabel(working === 'create', currentLawAlone)}
     </Button>
   );
   const reason = published ? (

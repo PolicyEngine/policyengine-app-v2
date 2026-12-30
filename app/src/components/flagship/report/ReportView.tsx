@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { hasUKLocalAreaImpacts } from '@/adapters/societyWideOutputNormalizer';
 import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdownAdapter';
-import type { BillChange } from '@/api/billFeed';
+import type { BillChange, BillHouseholdExamples, HouseholdExample } from '@/api/billFeed';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
@@ -9,9 +9,13 @@ import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/Polic
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
+import CurrentLawOverview from '@/components/flagship/report/CurrentLawOverview';
 import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
+import HouseholdExamples from '@/components/flagship/report/household/HouseholdExamples';
 import HouseholdImpactSection, {
+  HOUSEHOLD_COUNTRIES,
+  type HouseholdRequest,
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
@@ -52,6 +56,7 @@ import { REPORT_OVERVIEW_TAB } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { canShowCongressionalDistrictImpactCard } from '@/libs/flagship/districtOutcomes';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
+import { householdFromExample } from '@/libs/flagship/householdReport';
 import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
@@ -130,6 +135,7 @@ export interface ReportViewProps {
   /** A budget window asked for with the run (in Build): its section opens running. */
   budgetWindow?: { startYear: number; windowSize: number };
   provisions: RunReportProvision[];
+  currentLawOnly?: boolean;
   /**
    * The values of the report's dynamic (on the API v2 routes), which the
    * Adjust panel's "Model assumptions" control starts from.
@@ -273,6 +279,13 @@ export interface ReportViewProps {
   externalEstimates?: ReactNode;
   /** A line under the external estimates, e.g. where the bill's estimate came from. */
   externalEstimatesNote?: ReactNode;
+  /** A bill's example households, shown on the overview after its headline numbers. */
+  householdExamples?: BillHouseholdExamples;
+  /**
+   * Whether the Household tab can run the reform (a bill already in
+   * current law cannot): only then does each example open in the builder.
+   */
+  householdExamplesOpenable?: boolean;
 }
 
 /**
@@ -286,6 +299,7 @@ export default function ReportView({
   populationLabel,
   budgetWindow,
   provisions,
+  currentLawOnly = false,
   dynamics,
   dynamicsLoading = false,
   dynamicsUnknown = false,
@@ -327,6 +341,8 @@ export default function ReportView({
   trackRecord,
   externalEstimates,
   externalEstimatesNote,
+  householdExamples,
+  householdExamplesOpenable = true,
 }: ReportViewProps) {
   const calculationRoutes = useReportCalculationRoutes();
   // The saved reform the results are compared with, when it changes anything.
@@ -347,11 +363,12 @@ export default function ReportView({
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
-  const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
+  const showDistrictsSection = !currentLawOnly && !(isUK && isUKLocalLevelRegion(region));
   // Only the US's survey households are ever shown, only a nationwide report
   // calculates the national survey, and only API v2 answers its households:
   // a report saved on API v1 has none.
   const showBreakdownsSection =
+    !currentLawOnly &&
     countryId === 'us' &&
     congressionalDistrictScope(region) === 'nationwide' &&
     calculationRoutes === 'v2';
@@ -362,6 +379,7 @@ export default function ReportView({
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
       : SECTIONS.filter(
           ({ id }) =>
+            (id !== 'economy' || !currentLawOnly) &&
             (id !== 'districts' || showDistrictsSection) &&
             (id !== 'breakdowns' || showBreakdownsSection)
         ).map((section) =>
@@ -429,6 +447,34 @@ export default function ReportView({
     selectTab(section);
   }
 
+  // A bill's example households open in the household builder, in the
+  // report's year, when the Household tab can run them.
+  const openableExamples = useMemo(() => {
+    const canOpen = householdExamplesOpenable && !runsBlocked && HOUSEHOLD_COUNTRIES.has(countryId);
+    return new Map(
+      (canOpen ? (householdExamples?.examples ?? []) : []).flatMap((example) => {
+        const household = householdFromExample(example.household, {
+          countryId,
+          exampleYear: householdExamples!.year,
+          year,
+        });
+        return household ? [[example.id, household] as const] : [];
+      })
+    );
+  }, [householdExamples, householdExamplesOpenable, runsBlocked, countryId, year]);
+  const openableExampleIds = useMemo(() => new Set(openableExamples.keys()), [openableExamples]);
+  // The example household the reader asked for, until the household section opens it.
+  const [requestedHousehold, setRequestedHousehold] = useState<HouseholdRequest | null>(null);
+  const clearRequestedHousehold = useCallback(() => setRequestedHousehold(null), []);
+  function openHouseholdExample(example: HouseholdExample) {
+    const household = openableExamples.get(example.id);
+    if (!household) {
+      return;
+    }
+    setRequestedHousehold({ id: example.id, name: example.label, household });
+    openReportSection('household');
+  }
+
   // Whether the report's scope has districts at all, results loaded or not:
   // nationwide or one state. showUSDistricts also needs the run's policies.
   const districtScope = countryId === 'us' && congressionalDistrictScope(region) !== null;
@@ -439,11 +485,12 @@ export default function ReportView({
     year,
     region,
   });
-  const metrics = output
-    ? reportMetrics(output, countryId, {
-        stateRevenue: leadsWithStateRevenue(region, provisions),
-      })
-    : (storedMetrics ?? []);
+  const metrics =
+    output && !currentLawOnly
+      ? reportMetrics(output, countryId, {
+          stateRevenue: leadsWithStateRevenue(region, provisions),
+        })
+      : (storedMetrics ?? []);
 
   // One heading for the household tab's states that draw one: waiting for
   // the variables, the section itself, and the policies not known yet.
@@ -454,8 +501,22 @@ export default function ReportView({
     </ReportTabPanel>
   );
   // The report's own sections, drawn only when no view is in their place.
-  const sectionPanel = (id: string, content: ReactNode) =>
-    sectionsOverride ? null : tabPanel(id, content);
+  const sectionPanel = (id: string, content: ReactNode) => {
+    if (sectionsOverride || !sections.some((section) => section.id === id)) {
+      return null;
+    }
+    if (currentLawOnly && id === REPORT_OVERVIEW_TAB) {
+      return tabPanel(
+        id,
+        <>
+          {overviewLead}
+          {output && <CurrentLawOverview output={output} countryId={countryId} />}
+          {overviewFooter}
+        </>
+      );
+    }
+    return tabPanel(id, content);
+  };
 
   return (
     <div style={{ width: '100%', minWidth: 0 }}>
@@ -496,7 +557,7 @@ export default function ReportView({
                   'policy',
                   <Stack style={{ gap: spacing.xl }}>
                     {/* Said first, before a page of results that all read "no change". */}
-                    {output && isSocietyWideReportNoOp(output) && (
+                    {!currentLawOnly && output && isSocietyWideReportNoOp(output) && (
                       <NoChangeNotice
                         year={year}
                         provisions={provisions}
@@ -556,6 +617,14 @@ export default function ReportView({
                       showDistricts={showDistrictsSection}
                       onOpen={openReportSection}
                     />
+                    {householdExamples && (
+                      <HouseholdExamples
+                        examples={householdExamples}
+                        countryId={countryId}
+                        openable={openableExampleIds}
+                        onOpen={openHouseholdExample}
+                      />
+                    )}
                     {/* A window asked for in Build: its progress, then its total, here too. */}
                     {budgetWindow && !yearSwitcher && reformPolicyId && baselinePolicyId && (
                       <BudgetWindowSummary
@@ -705,6 +774,7 @@ export default function ReportView({
                         heading={householdHeading}
                       >
                         <HouseholdImpactSection
+                          currentLawOnly={currentLawOnly}
                           // The section sets its heading's line, with "Compare all" at the right.
                           heading={householdHeading}
                           // New policies, year or region start a new form, with nothing run.
@@ -717,6 +787,8 @@ export default function ReportView({
                           reformPaths={provisions.map((provision) => provision.path)}
                           reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
                           savedHouseholds={savedHouseholds}
+                          requestedHousehold={requestedHousehold}
+                          onRequestedHouseholdOpened={clearRequestedHousehold}
                         />
                       </V3VariablesGate>
                     ) : (
@@ -727,6 +799,16 @@ export default function ReportView({
                         >
                           A household runs once the full results start.
                         </Text>
+                        {requestedHousehold && (
+                          <Text
+                            style={{
+                              fontSize: typography.fontSize.sm,
+                              color: colors.text.secondary,
+                            }}
+                          >
+                            “{requestedHousehold.name}” opens in the builder once they do.
+                          </Text>
+                        )}
                         {pending}
                       </>
                     )}
@@ -737,6 +819,7 @@ export default function ReportView({
                   <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
                     <ReportSectionHeading id="validation" title="Validation" />
                     <ReportValidation
+                      currentLawOnly={currentLawOnly}
                       countryId={countryId}
                       paths={provisions.map((p) => p.path)}
                       region={region}
@@ -781,6 +864,7 @@ export default function ReportView({
           </Stack>
         </div>
         <ReportAdjustPanel
+          currentLawOnly={currentLawOnly}
           title={title}
           sourceNote={sourceNote}
           provisions={provisions}

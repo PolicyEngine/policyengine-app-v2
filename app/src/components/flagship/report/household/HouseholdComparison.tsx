@@ -46,12 +46,14 @@ function pendingText(state: string | undefined): string {
  * household's name opens its own results.
  */
 export default function HouseholdComparison({
+  currentLawOnly,
   households,
   countryId,
   year,
   onOpen,
 }: {
   households: HouseholdTile[];
+  currentLawOnly?: boolean;
   countryId: CountryId;
   year: string;
   onOpen: (key: number) => void;
@@ -71,7 +73,8 @@ export default function HouseholdComparison({
       }}
     >
       <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-        Annual net income in {year} under the report's baseline and reform.
+        Annual net income in {year} under{' '}
+        {currentLawOnly ? 'current law' : "the report's baseline and reform"}.
       </Text>
       <div style={{ overflowX: 'auto' }}>
         <table
@@ -89,12 +92,12 @@ export default function HouseholdComparison({
                 Household
               </th>
               <th scope="col" className={NUMBER_CELL} style={headerCell}>
-                Baseline
+                {currentLawOnly ? 'Current law' : 'Baseline'}
               </th>
-              <th scope="col" className={NUMBER_CELL} style={headerCell}>
+              <th hidden={currentLawOnly} scope="col" className={NUMBER_CELL} style={headerCell}>
                 Reform
               </th>
-              <th scope="col" className={NUMBER_CELL} style={headerCell}>
+              <th hidden={currentLawOnly} scope="col" className={NUMBER_CELL} style={headerCell}>
                 Change
               </th>
             </tr>
@@ -148,10 +151,11 @@ export default function HouseholdComparison({
                       <td className={NUMBER_CELL} style={bodyCell}>
                         {money(net.baseline, countryId)}
                       </td>
-                      <td className={NUMBER_CELL} style={bodyCell}>
+                      <td hidden={currentLawOnly} className={NUMBER_CELL} style={bodyCell}>
                         {money(net.reform, countryId)}
                       </td>
                       <td
+                        hidden={currentLawOnly}
                         className={NUMBER_CELL}
                         style={{
                           ...bodyCell,
@@ -164,7 +168,7 @@ export default function HouseholdComparison({
                     </>
                   ) : (
                     <td
-                      colSpan={3}
+                      colSpan={currentLawOnly ? 1 : 3}
                       className={NUMBER_CELL}
                       style={{
                         ...bodyCell,

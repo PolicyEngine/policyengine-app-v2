@@ -41,6 +41,23 @@ export function stubPublicApiFetch(handlers: Record<string, RouteHandler> = {}) 
 }
 
 /**
+ * Lets a page of a test send a request with a signal to stop it, as a read
+ * repeated until it is finished does: jsdom's signals aren't Node's, and
+ * Node's Request refuses them. `vi.unstubAllGlobals` ends it.
+ */
+export function stubRequestSignals() {
+  const NodeRequest = globalThis.Request;
+  vi.stubGlobal(
+    'Request',
+    class extends NodeRequest {
+      constructor(input: RequestInfo | URL, init?: RequestInit) {
+        super(input, { ...init, signal: undefined });
+      }
+    }
+  );
+}
+
+/**
  * A route handler whose first request gets its answer (`first`) only once
  * the test calls `release`, so a test can act while that request is still
  * out; every later request is answered at once by `later`.

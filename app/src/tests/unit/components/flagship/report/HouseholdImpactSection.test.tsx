@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { configureStore } from '@reduxjs/toolkit';
 import {
   focusManager,
   onlineManager,
@@ -6,8 +7,10 @@ import {
   QueryClientProvider,
 } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
+import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import metadataReducer from '@/reducers/metadataReducer';
 import {
   BASELINE_POLICY_ID,
   BASELINE_RESULT,
@@ -20,9 +23,13 @@ import {
   REFORM_POLICY_ID,
   REFORM_RESULT,
   REFORM_RESULT_LOSS,
+  RIVERA_FAMILY_LARGER_CREDIT_RESULT,
+  RIVERA_FAMILY_RESULT,
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
+  US_NET_INCOME_METADATA,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import { createMockStateWithData } from '@/tests/fixtures/reducers/metadataReducerMocks';
 import { chooseCounty, chooseThreshold } from '@/tests/fixtures/spm/spmChoiceActions';
 import {
   LOCAL_THRESHOLD,
@@ -31,6 +38,7 @@ import {
   SPM_RECEIPT,
   SPM_THRESHOLD_LIST_LABEL,
 } from '@/tests/fixtures/spm/spmMocks';
+import type { MetadataState } from '@/types/metadata';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -215,13 +223,26 @@ vi.mock('@/utils/HouseholdValidation', () => ({
   HouseholdValidation: { isReadyForSimulation: () => ({ isValid: true, errors: [] }) },
 }));
 
+const storeWithMetadata = (metadata: Partial<MetadataState>) =>
+  configureStore({
+    reducer: { metadata: metadataReducer },
+    preloadedState: { metadata: createMockStateWithData(metadata) },
+  });
+
 function renderSection({
   region,
   countryId = 'us',
   added = true,
-}: { region?: string; countryId?: string; added?: boolean } = {}) {
+  metadata,
+}: {
+  region?: string;
+  countryId?: string;
+  added?: boolean;
+  /** The model information, once it has loaded: none unless a test gives it. */
+  metadata?: Partial<MetadataState>;
+} = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(
+  const section = (
     <QueryClientProvider client={queryClient}>
       <HouseholdImpactSection
         countryId={countryId}
@@ -232,9 +253,12 @@ function renderSection({
       />
     </QueryClientProvider>
   );
+  const view = render(
+    metadata ? <Provider store={storeWithMetadata(metadata)}>{section}</Provider> : section
+  );
   // Most tests start from a household already added.
   if (added && (countryId === 'us' || countryId === 'uk')) {
-    act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
+    act(() => screen.getByRole('button', { name: 'Set up household' }).click());
   }
   return view;
 }
@@ -279,15 +303,13 @@ describe('HouseholdImpactSection', () => {
   test('given the section then only a button to add a household shows', () => {
     renderSection({ added: false });
 
-    expect(
-      screen.getByRole('button', { name: 'Create and simulate a new household' })
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set up household' })).toBeInTheDocument();
     expect(screen.queryByRole('generic', { name: 'Household builder' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Calculate' })).not.toBeInTheDocument();
     expect(mockCreateHousehold).not.toHaveBeenCalled();
   });
 
-  test('given Create and simulate a new household then the builder opens with nothing filled in', async () => {
+  test('given Set up household then the builder opens with nothing filled in', async () => {
     renderSection({ region: 'state/ny' });
 
     expect(screen.getByRole('generic', { name: 'Household builder' })).toHaveTextContent(
@@ -304,7 +326,7 @@ describe('HouseholdImpactSection', () => {
     const user = userEvent.setup();
     renderSection();
 
-    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Set up household' }));
 
     // The new household opens; the first waits behind its tile.
     expect(screen.queryByRole('region', { name: 'Household 1' })).not.toBeInTheDocument();
@@ -365,7 +387,7 @@ describe('HouseholdImpactSection', () => {
 
     // Another tab, then another household: the run is still held.
     await user.click(within(result).getByRole('tab', { name: 'Summary' }));
-    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Set up household' }));
     expect(screen.getByTestId('variation-kept')).toBeInTheDocument();
 
     await openTile(user, /^Household 1/);
@@ -418,7 +440,7 @@ describe('HouseholdImpactSection', () => {
     renderSection();
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await screen.findByRole('region', { name: 'Household impact' });
-    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Set up household' }));
 
     // The comparison opens beside the heading, not among the tiles; no tile is selected meanwhile.
     expect(
@@ -447,7 +469,7 @@ describe('HouseholdImpactSection', () => {
   test('given Compare all pressed again then the household open before it reopens', async () => {
     const user = userEvent.setup();
     renderSection();
-    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Set up household' }));
     await openTile(user, /^Household 1/);
 
     await user.click(screen.getByRole('button', { name: 'Compare all (2)' }));
@@ -516,7 +538,7 @@ describe('HouseholdImpactSection', () => {
   test('given Remove then that household goes, and the others keep their inputs', async () => {
     const user = userEvent.setup();
     renderSection();
-    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Set up household' }));
     await user.click(
       within(screen.getByRole('region', { name: 'Household 2' })).getByRole('button', {
         name: 'Married',
@@ -536,9 +558,7 @@ describe('HouseholdImpactSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Household 2' }));
 
-    expect(
-      screen.getByRole('button', { name: 'Create and simulate a new household' })
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set up household' })).toBeInTheDocument();
   });
 
   test('given the new household then it earns nothing, on national poverty thresholds', async () => {
@@ -638,7 +658,7 @@ describe('HouseholdImpactSection', () => {
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     expect(await screen.findByRole('status')).toHaveTextContent('0s · 0%');
 
-    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Set up household' }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     // A minute later, back on the household that runs.
     const now = Date.now() + 60_000;
@@ -668,25 +688,21 @@ describe('HouseholdImpactSection', () => {
     });
   });
 
-  test('given a result then its taxes, benefits and credits that change are listed', async () => {
+  test('given a result then each tax, credit and benefit that changes is listed once', async () => {
     const user = userEvent.setup();
     renderSection();
 
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     const parts = await screen.findByRole('table', { name: 'What changes' });
-    const federal = within(parts).getByRole('row', { name: /Federal income tax/ });
-    expect(federal).toHaveTextContent('$3,000$2,000−$1,000');
+    expect(within(parts).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
+      '$4,400$5,400+$1,000'
+    );
     expect(within(parts).getByRole('row', { name: /Net income/ })).toHaveTextContent(
       '$72,000$73,000+$1,000'
     );
-    expect(within(parts).queryByRole('row', { name: /State income tax/ })).not.toBeInTheDocument();
-    expect(
-      within(parts).getByRole('columnheader', { name: 'Credits and benefits' })
-    ).toBeInTheDocument();
-    expect(within(parts).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
-      '+$1,000'
-    );
+    // Neither the tax that the credit lowers, nor one that stays as it is.
+    expect(within(parts).queryByRole('row', { name: /income tax/ })).not.toBeInTheDocument();
     // The result leads; the inputs open on their tab, with nothing to run again.
     expect(screen.queryByRole('button', { name: 'Calculate again' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Inputs' }));
@@ -720,6 +736,26 @@ describe('HouseholdImpactSection', () => {
       await screen.findByText("No change in this household's taxes or benefits.")
     ).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  test('given a larger Child Tax Credit then the list above the table names it as the table does', async () => {
+    const user = userEvent.setup();
+    mockFetchHouseholdCalculation.mockImplementation(
+      async (_country: string, _household: string, policyId: string) =>
+        policyId === BASELINE_POLICY_ID ? RIVERA_FAMILY_RESULT : RIVERA_FAMILY_LARGER_CREDIT_RESULT
+    );
+    renderSection({ metadata: US_NET_INCOME_METADATA });
+
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    const table = await screen.findByRole('table', { name: 'What changes' });
+    expect(within(table).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
+      '+$2,800'
+    );
+    // Not the two amounts the model splits it into, $2,040 less tax and $760 paid out.
+    expect(screen.getByText('What changes').parentElement).toHaveTextContent(
+      /^What changesChild Tax Credit\+\$2,800$/
+    );
   });
 
   test('given a result then a switcher offers the v2 breakdowns, each opened only when chosen', async () => {
@@ -767,7 +803,7 @@ describe('HouseholdImpactSection', () => {
     renderSection();
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await screen.findByRole('region', { name: 'Household impact' });
-    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Set up household' }));
     const second = screen.getByRole('region', { name: 'Household 2' });
     await user.click(within(second).getByRole('button', { name: 'Calculate' }));
     await within(second).findByRole('region', { name: 'Household impact' });
@@ -912,9 +948,7 @@ describe('HouseholdImpactSection', () => {
     expect(
       screen.getByText('Household impacts are available for US and UK reports.')
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Create and simulate a new household' })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set up household' })).not.toBeInTheDocument();
   });
 
   test('given a US report then a dependent keeps its name', () => {
@@ -964,7 +998,7 @@ describe('HouseholdImpactSection', () => {
       expect(headlineNumber(result, 'Net income · relative change')).toBe('2.0% increase');
       const parts = within(result).getByRole('table', { name: 'What changes' });
       expect(within(parts).getByRole('row', { name: /Income Tax/ })).toHaveTextContent(
-        '£3,486£2,986−£500'
+        '£3,486£2,986+£500'
       );
       expect(result).not.toHaveTextContent('$');
     });
@@ -1026,5 +1060,25 @@ describe('HouseholdImpactSection', () => {
 
       expect(within(result).getByLabelText('Breakdown')).toHaveAttribute('data-country', 'uk');
     });
+  });
+
+  test('given two household setups then only Calculate submits the selected draft once', async () => {
+    const user = userEvent.setup();
+    renderSection({ added: false });
+
+    for (const name of ['Household 1', 'Household 2']) {
+      await user.click(screen.getByRole('button', { name: 'Set up household' }));
+      const draft = within(screen.getByRole('region', { name }));
+      const builder = draft.getByRole('generic', { name: 'Household builder' });
+      expect(builder).toHaveTextContent('single · 0');
+      await user.click(draft.getByRole('button', { name: 'Married' }));
+      expect(builder).toHaveTextContent('married · 0');
+      expect(mockCreateHousehold).not.toHaveBeenCalled();
+      expect(mockFetchHouseholdCalculation).not.toHaveBeenCalled();
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(mockCreateHousehold).toHaveBeenCalledOnce();
   });
 });
