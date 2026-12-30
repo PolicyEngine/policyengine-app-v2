@@ -28,6 +28,7 @@ import {
   MONTANA_CODE,
   MONTANA_REGION,
   montanaSurveyHouseholds,
+  STATE_REPORT_COLOUR_LABELS,
   surveyHouseholdsEnvelope,
   surveyHouseholdsPath,
   surveyHouseholdsRefusal,
@@ -372,11 +373,9 @@ describe('SurveyHouseholdsSection', () => {
     await user.click(screen.getByRole('combobox', { name: 'Color' }));
 
     // Then
-    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
-      'Change in net income',
-      'Income decile',
-      'People in the household',
-    ]);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(
+      STATE_REPORT_COLOUR_LABELS
+    );
     expect(screen.queryByRole('combobox', { name: 'State' })).not.toBeInTheDocument();
   });
 

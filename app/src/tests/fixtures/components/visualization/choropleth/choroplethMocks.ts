@@ -274,6 +274,26 @@ export const STATE_FIPS_CODES = {
 } as const;
 
 /**
+ * One district of each named state, beside features that
+ * carry no properties or no `DISTRICT_ID`, as a map file may.
+ */
+export function districtsWithGaps(stateCodes: string[]): GeoJSONFeatureCollection {
+  const empty = { type: 'Polygon' as const, coordinates: [] };
+  return {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: null, geometry: empty },
+      { type: 'Feature', properties: { GEOID: '9999' }, geometry: empty },
+      ...stateCodes.map((stateCode) => ({
+        type: 'Feature' as const,
+        properties: { DISTRICT_ID: `${stateCode}-01` },
+        geometry: empty,
+      })),
+    ],
+  };
+}
+
+/**
  * Districts that name their state by its FIPS code alone, with no
  * `DISTRICT_ID`, as some district maps do: one feature for each code given.
  */

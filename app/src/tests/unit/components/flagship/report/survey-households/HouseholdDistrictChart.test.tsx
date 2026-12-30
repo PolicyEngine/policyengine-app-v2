@@ -83,6 +83,17 @@ const stateChart = (state: string, households: V2SurveyHouseholds) => (
   />
 );
 
+/** The tallest a state report's map may be drawn. */
+const GREATEST_STATE_CHART_HEIGHT = 720;
+/**
+ * The height of the band above a state's map that holds its zoom buttons:
+ * the buttons' row sits 8 px down, with 4 px of padding around buttons 24 px
+ * tall, so it ends 40 px down, where the map starts.
+ */
+const ZOOM_BUTTONS_BAND = '40px';
+/** How far a computed size may differ from an exact one, in pixels. */
+const PIXEL_TOLERANCE = 0.01;
+
 /** A state's cells, as the hex map draws them, and its chart as wide as a phone's section in their shape. */
 const MONTANA_MAP = districtCells(stateHexMapFile(MONTANA_CODE));
 const stateChartSize = (map: DistrictMap, width: number) => ({
@@ -101,9 +112,23 @@ function stateCentreOf(map: DistrictMap, households: V2SurveyHouseholds, index: 
   return { clientX: x[index] * pixelsPerUnit, clientY: y[index] * pixelsPerUnit };
 }
 
-/** The tallest a chart's box can be: as wide as it may be, in its own shape. */
-const greatestHeightOf = (plot: HTMLElement) =>
-  parseFloat(plot.style.maxWidth) / parseFloat(plot.style.aspectRatio);
+/**
+ * The box the chart draws its map in, and the frame around it that sets how
+ * wide that box may be.
+ */
+function mapBox() {
+  const box = screen.getByRole('img', {
+    name: /households by congressional district/,
+  }).parentElement!;
+  return { box, frame: box.parentElement! };
+}
+
+/** The tallest the map's box can be: as wide as its frame may be, in the box's own shape. */
+const greatestHeightOf = ({ box, frame }: ReturnType<typeof mapBox>) =>
+  parseFloat(frame.style.maxWidth) / parseFloat(box.style.aspectRatio);
+
+/** The row of zoom buttons. */
+const zoomButtons = () => screen.getByRole('button', { name: 'Zoom in' }).parentElement!;
 
 /** Whether every circle the canvas drew is inside one of the cells, all of it. */
 function everyCircleInside(
@@ -540,7 +565,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     { state: STATE_CODES.california, shape: 'taller than wide' },
     { state: MONTANA_CODE, shape: 'wider than tall' },
   ])(
-    'given a state $shape then its chart is at most 720 px tall, in the middle of the section',
+    'given a state $shape then its map is at most 720 px tall, in the middle of the section',
     ({ state }) => {
       // Given
       const stateMap = districtCells(stateHexMapFile(state));
@@ -560,17 +585,17 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
       );
 
       // Then
-      const plot = screen.getByRole('img', {
-        name: /households by congressional district/,
-      }).parentElement!;
-      expect(plot).toHaveStyle({ width: '100%', marginLeft: 'auto', marginRight: 'auto' });
-      expect(parseFloat(plot.style.maxWidth)).toBeCloseTo((720 * stateMap.width) / stateMap.height);
-      expect(parseFloat(plot.style.aspectRatio)).toBeCloseTo(stateMap.width / stateMap.height);
-      expect(greatestHeightOf(plot)).toBeCloseTo(720);
+      const { box, frame } = mapBox();
+      expect(frame).toHaveStyle({ width: '100%', marginLeft: 'auto', marginRight: 'auto' });
+      expect(parseFloat(frame.style.maxWidth)).toBeCloseTo(
+        (GREATEST_STATE_CHART_HEIGHT * stateMap.width) / stateMap.height
+      );
+      expect(parseFloat(box.style.aspectRatio)).toBeCloseTo(stateMap.width / stateMap.height);
+      expect(greatestHeightOf({ box, frame })).toBeCloseTo(GREATEST_STATE_CHART_HEIGHT);
     }
   );
 
-  test('given a state whose map’s file is still loading then its chart is already at most 720 px tall, in the middle of the section', () => {
+  test('given a state whose map’s file is still loading then its map is already at most 720 px tall, in the middle of the section', () => {
     // Given
     stubChartSize(WIDE_MAP);
     vi.mocked(useGeoJSONLoader).mockReturnValue({ geoJSON: null, loading: true, error: null });
@@ -579,12 +604,14 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     render(stateChart(STATE_CODES.california, fewSurveyHouseholds()));
 
     // Then
-    const plot = drawing().parentElement!;
-    expect(greatestHeightOf(plot)).toBeLessThanOrEqual(720);
-    expect(plot).toHaveStyle({ width: '100%', marginLeft: 'auto', marginRight: 'auto' });
+    const { box, frame } = mapBox();
+    expect(greatestHeightOf({ box, frame })).toBeLessThanOrEqual(
+      GREATEST_STATE_CHART_HEIGHT + PIXEL_TOLERANCE
+    );
+    expect(frame).toHaveStyle({ width: '100%', marginLeft: 'auto', marginRight: 'auto' });
   });
 
-  test('given no state then the chart is as wide as the section, however tall that makes it', () => {
+  test('given no state then the chart is as wide as the section, however tall that makes it, with the zoom buttons over its top left corner', () => {
     // Given
     stubChartSize(WIDE_MAP);
 
@@ -592,7 +619,33 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     render(chart());
 
     // Then
-    expect(drawing().parentElement!.style.maxWidth).toBe('');
+    const { box, frame } = mapBox();
+    expect(frame.style.maxWidth).toBe('');
+    expect(box.style.maxWidth).toBe('');
+    expect(box).toContainElement(zoomButtons());
+  });
+
+  test('given a state then its zoom buttons sit in a band above its map, where they hide none of its households', async () => {
+    // Given
+    const californiaMap = districtCells(stateHexMapFile(STATE_CODES.california));
+    stubChartSize(stateChartSize(californiaMap, PHONE_MAP.width));
+    const canvas = recordCanvases();
+    const households = fewSurveyHouseholds({
+      congressional_district_geoid: Array.from(
+        { length: 7 },
+        () => californiaMap.cells[0].district
+      ),
+    });
+
+    // When
+    render(stateChart(STATE_CODES.california, households));
+
+    // Then
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
+    const { box, frame } = mapBox();
+    expect(box).not.toContainElement(zoomButtons());
+    expect(frame).toContainElement(zoomButtons());
+    expect(frame).toHaveStyle({ position: 'relative', paddingTop: ZOOM_BUTTONS_BAND });
   });
 
   test('given a map file that fails to load then the chart says so', () => {

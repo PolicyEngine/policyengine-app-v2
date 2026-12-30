@@ -15,6 +15,7 @@ import {
   fakeSurveyHouseholdsApi,
   MONTANA_REGION,
   montanaSurveyHouseholds,
+  STATE_REPORT_COLOUR_LABELS,
   surveyHouseholdsEnvelope,
   surveyHouseholdsPath,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
@@ -190,11 +191,9 @@ describe('ReportView Breakdowns tab', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Color' }));
 
     // Then: the tab is the state's own, so no color tells its households apart by state
-    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
-      'Change in net income',
-      'Income decile',
-      'People in the household',
-    ]);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(
+      STATE_REPORT_COLOUR_LABELS
+    );
   });
 
   test.each([

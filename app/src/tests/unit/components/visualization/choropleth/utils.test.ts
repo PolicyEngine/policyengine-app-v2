@@ -16,6 +16,7 @@ import {
   STATE_CODES,
 } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
+  districtsWithGaps,
   EXPECTED_ASYMMETRIC_NEGATIVE_RANGE,
   EXPECTED_ASYMMETRIC_POSITIVE_RANGE,
   EXPECTED_EMPTY_DATA_RANGE,
@@ -253,5 +254,16 @@ describe('stateDistrictFeatures', () => {
 
     // Then
     expect(features.map(({ properties }) => properties?.STATEFP)).toEqual([montana, montana]);
+  });
+
+  test('given features with no properties or no district then it passes over them', () => {
+    // Given
+    const collection = districtsWithGaps([STATE_CODES.montana, STATE_CODES.wyoming]);
+
+    // When
+    const features = stateDistrictFeatures(collection, STATE_CODES.montana);
+
+    // Then
+    expect(features.map(({ properties }) => properties?.DISTRICT_ID)).toEqual(['MT-01']);
   });
 });

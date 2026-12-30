@@ -55,6 +55,13 @@ export function fewSurveyHouseholds(
 export const MONTANA_REGION = 'state/mt';
 export const MONTANA_CODE = STATE_CODES.montana;
 
+/** The colours a state report's charts offer, in the order "Color" lists them: none by state. */
+export const STATE_REPORT_COLOUR_LABELS = [
+  'Change in net income',
+  'Income decile',
+  'People in the household',
+];
+
 /** The households of Montana's first district in `montanaSurveyHouseholds`; the others are in its second. */
 export const MONTANA_FIRST_DISTRICT_HOUSEHOLDS = [0, 2, 4, 6] as const;
 
