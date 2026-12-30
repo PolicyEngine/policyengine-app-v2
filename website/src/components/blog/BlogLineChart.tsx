@@ -36,14 +36,18 @@
  * time, such as household types, with a labelled control above the chart:
  *   "select": { "label": "Household", "default": "lone" },
  *   "views": [{ "key": "lone", "name": "Lone parent", "data": [...], "markers": [...] }, ...]
- * Every view draws the same series; the y axis fits the view shown.
+ * Every view draws the same series; the y axis fits the view shown. A view's
+ * optional "note" explains it in a box below the chart, under the view's name:
+ *   { "key": "lone", "name": "Lone parent", "data": [...], "note": "..." }
  *
  * "measures" adds a switch between units for the same series, such as pounds
  * and a share of income, each with its own axis label and format:
  *   "measureSelect": { "label": "Show change as", "default": "pct" },
  *   "measures": [{ "key": "pct", "name": "% of net income", "yLabel": "...", "format": {...} }, ...]
  * Each row then holds a value for every series and measure, under
- * "<series key>_<measure key>" in place of "<series key>".
+ * "<series key>_<measure key>" in place of "<series key>". A measure's
+ * optional "note" joins the view's note while both show, such as to say which
+ * unit the view's note uses.
  */
 
 import { useState } from "react";
@@ -97,6 +101,8 @@ export interface BlogLineView {
   name: string;
   data: BlogChartRow[];
   markers?: BlogLineMarker[];
+  /** Shown in a box below the chart while the view is. */
+  note?: string;
 }
 
 /** One unit of a line chart with a switch between units. */
@@ -105,6 +111,8 @@ export interface BlogLineMeasure {
   name: string;
   yLabel?: string;
   format?: BlogChartFormat;
+  /** Added to the view's note while the measure shows. */
+  note?: string;
 }
 
 export interface BlogLineSpec {
@@ -154,6 +162,10 @@ function validMarkers(markers: unknown): boolean {
   );
 }
 
+function validNote(note: unknown): boolean {
+  return note === undefined || (typeof note === "string" && note.trim() !== "");
+}
+
 /** A menu's label, and a default that is one of its option keys. */
 function validSelect(select: unknown, optionKeys: string[]): boolean {
   return (
@@ -180,6 +192,7 @@ function validMeasures(s: Record<string, unknown>): boolean {
         typeof m.key === "string" &&
         typeof m.name === "string" &&
         (m.yLabel === undefined || typeof m.yLabel === "string") &&
+        validNote(m.note) &&
         validFormat(m.format),
     ) &&
     validSelect(
@@ -207,7 +220,8 @@ function validViews(
         typeof v.key === "string" &&
         typeof v.name === "string" &&
         validLineData(v.data, xKey, keys) &&
-        validMarkers(v.markers),
+        validMarkers(v.markers) &&
+        validNote(v.note),
     )
   ) {
     return false;
@@ -331,7 +345,47 @@ export function LineBody({ spec }: { spec: BlogLineSpec }) {
         </div>
       )}
       <LinePlot spec={shown} data={view?.data ?? spec.data ?? []} />
+      {views?.some((v) => v.note) && (
+        // Always in the page, so that screen readers announce a new view's note.
+        <div role="status">
+          {view?.note && (
+            <ViewNote name={view.name} notes={[view.note, measure?.note]} />
+          )}
+        </div>
+      )}
     </>
+  );
+}
+
+/** What a view's lines show, in a box below the chart. */
+function ViewNote({
+  name,
+  notes,
+}: {
+  name: string;
+  notes: (string | undefined)[];
+}) {
+  return (
+    <div
+      style={{
+        fontFamily: "var(--font-sans)",
+        fontSize: 14,
+        lineHeight: 1.5,
+        color: "var(--foreground)",
+        background: "color-mix(in srgb, var(--primary) 6%, var(--background))",
+        borderLeft: "3px solid var(--primary)",
+        borderRadius: 4,
+        padding: "12px 16px",
+        margin: "16px 0 0",
+      }}
+    >
+      <p style={{ fontWeight: 600, margin: "0 0 4px" }}>{name}</p>
+      {notes.filter(Boolean).map((note, i) => (
+        <p key={i} style={{ margin: i ? "8px 0 0" : 0 }}>
+          {note}
+        </p>
+      ))}
+    </div>
   );
 }
 

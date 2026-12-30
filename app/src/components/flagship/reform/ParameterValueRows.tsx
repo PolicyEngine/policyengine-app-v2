@@ -111,18 +111,22 @@ interface ParameterValueRowsProps {
 /** Past this many members, a group's rows get a filter, and its closed row a summary. */
 export const MANY_MEMBERS = 12;
 
-/** The jurisdictions a federal parameter keys by that are not states. */
+/**
+ * The jurisdictions a federal parameter keys by that are not states. Each
+ * the model's `state_name` offers has its name there, as Build's
+ * "All jurisdictions" menu and the household form show it.
+ */
 const OTHER_JURISDICTIONS: Record<string, string> = {
   PR: 'Puerto Rico',
   GU: 'Guam',
-  VI: 'U.S. Virgin Islands',
+  VI: 'Virgin Islands',
   AS: 'American Samoa',
   MP: 'Northern Mariana Islands',
   FM: 'Micronesia',
   MH: 'Marshall Islands',
   PW: 'Palau',
-  AA: 'Armed Forces Americas',
-  AE: 'Armed Forces Europe',
+  AA: 'Armed Forces Americas (Except Canada)',
+  AE: 'Armed Forces Africa/Canada/Europe/Middle East',
   AP: 'Armed Forces Pacific',
 };
 

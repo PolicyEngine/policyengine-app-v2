@@ -123,7 +123,7 @@ function renderSection() {
       </ReportCalculationRoutesContext.Provider>
     </QueryClientProvider>
   );
-  act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
+  act(() => screen.getByRole('button', { name: 'Set up household' }).click());
 }
 
 describe('HouseholdImpactSection with v3 on the v2 routes', () => {

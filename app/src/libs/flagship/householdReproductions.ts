@@ -8,7 +8,13 @@ import type { HouseholdReproduction } from '@/utils/reproducibilityCode';
 
 /** A calculation's model versions, from its .py bundle, else its SPM receipt. */
 function versionsOf(provenance: HouseholdCalculationProvenance, countryId: string) {
+  const bundle = provenance.policyengineBundle;
+  // Older runs carry only the two versions already represented below.
+  const hasRelease =
+    bundle &&
+    Object.keys(bundle).some((key) => key !== 'policyengine_version' && key !== 'model_version');
   return {
+    ...(hasRelease ? { policyengineBundle: bundle } : {}),
     policyengineVersion:
       provenance.policyengineBundle?.policyengine_version ??
       provenance.spmProvenance?.runtime_versions?.policyengine ??

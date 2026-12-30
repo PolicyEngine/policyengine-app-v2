@@ -7,6 +7,7 @@ import {
   GroupedTable,
   GroupedTableGroup,
   GroupedTableRow,
+  NARROW_NEXT_LINE,
   NARROW_ONLY,
 } from '@/components/flagship/report/ReportTable';
 import VariableInfoTip from '@/components/household/VariableInfoTip';
@@ -18,7 +19,13 @@ import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagsh
 const COLUMNS = [
   { heading: 'Baseline', wideOnly: true },
   { heading: 'Reform', wideOnly: true },
-  { heading: 'Change' },
+  {
+    heading: (
+      <>
+        Effect on <span className={NARROW_NEXT_LINE}>net income</span>
+      </>
+    ),
+  },
 ];
 
 /** A model variable's description, by its name; none for a variable without one. */
@@ -32,7 +39,7 @@ export function LineName({
   line,
   describe,
 }: {
-  line: HouseholdLineChange;
+  line: Pick<HouseholdLineChange, 'label' | 'variable'>;
   describe?: DescribeVariable;
 }) {
   return (
@@ -48,61 +55,54 @@ export function LineName({
 }
 
 /**
- * The amounts of a household that a reform changes, in one table, so that
- * every number column stands over the same column in both of its groups: the
- * taxes and benefits that make up net income, with net income as their total,
- * then the credits and benefits within them. On a phone it folds as
- * PolicyValuesTable does.
+ * The taxes, credits and benefits of a household that a reform changes, each
+ * once, with net income as their total. The last column is what each does to
+ * net income, so it adds up: a tax that rises lowers net income. On a phone
+ * it folds as PolicyValuesTable does.
  */
 export default function HouseholdChangesTable({
   impact,
   countryId,
   describe,
+  showExplanations = true,
 }: {
   impact: FlagshipHouseholdImpact;
+  /** The household tab already gives these notes in its summary. */
+  showExplanations?: boolean;
   countryId: CountryId;
   /** A model variable's description, for the tip beside each line. */
   describe?: DescribeVariable;
 }) {
-  const { netIncome, components, programs } = impact;
-  const changes = Math.round(netIncome.change) !== 0;
-  const amount = (value: number | null) => (value === null ? '—' : money(value, countryId));
-  const total: HouseholdLineChange = {
-    id: 'net_income',
-    label: 'Net income',
-    variable: 'household_net_income',
-    baseline: netIncome.baseline,
-    reform: netIncome.reform,
-    change: netIncome.change,
-    effect: netIncome.change,
-  };
-  const groups = [
-    {
-      label: 'Taxes and benefits',
-      lines: components.length > 0 || changes ? [...components, total] : [],
-    },
-    { label: 'Credits and benefits', lines: programs },
-  ].filter((group) => group.lines.length > 0);
-  if (groups.length === 0) {
+  const { netIncome, changes, explanations } = impact;
+  if (!explanations?.length && changes.length === 0 && Math.round(netIncome.change) === 0) {
     return (
       <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
         No change in this household&apos;s taxes or benefits.
       </Text>
     );
   }
-  return (
+  const total: HouseholdLineChange = {
+    id: 'net_income',
+    label: 'Net income',
+    variable: 'household_net_income',
+    baseline: netIncome.baseline,
+    reform: netIncome.reform,
+    effect: netIncome.change,
+  };
+  const amount = (value: number | null) => (value === null ? '—' : money(value, countryId));
+  const table = (
     <GroupedTable label="What changes">
-      {groups.map(({ label, lines }, groupIndex) => (
-        <GroupedTableGroup key={label} label={label} columns={COLUMNS} isFirst={groupIndex === 0}>
-          {lines.map((line, index) => (
-            <GroupedTableRow
-              key={line.id}
-              index={index}
-              isTotal={line === total}
-              name={
-                <>
-                  <LineName line={line} describe={describe} />
-                  {/* On a phone both amounts fold under the name, as a policy's values do. */}
+      <GroupedTableGroup label="Taxes and benefits" columns={COLUMNS} isFirst>
+        {[...changes, total].map((line, index) => (
+          <GroupedTableRow
+            key={line.id}
+            index={index}
+            isTotal={line === total}
+            name={
+              <>
+                <LineName line={line} describe={describe} />
+                {/* On a phone both amounts fold under the name, as a policy's values do. */}
+                {line.baseline !== null && line.reform !== null && (
                   <span
                     className={NARROW_ONLY}
                     style={{
@@ -114,17 +114,27 @@ export default function HouseholdChangesTable({
                   >
                     {amount(line.baseline)} → {amount(line.reform)}
                   </span>
-                </>
-              }
-              values={[
-                { text: amount(line.baseline), wideOnly: true },
-                { text: amount(line.reform), wideOnly: true },
-                { text: signedMoney(line.change, countryId), color: effectColor(line.effect) },
-              ]}
-            />
-          ))}
-        </GroupedTableGroup>
-      ))}
+                )}
+              </>
+            }
+            values={[
+              { text: amount(line.baseline), wideOnly: true },
+              { text: amount(line.reform), wideOnly: true },
+              { text: signedMoney(line.effect, countryId), color: effectColor(line.effect) },
+            ]}
+          />
+        ))}
+      </GroupedTableGroup>
     </GroupedTable>
+  );
+  return showExplanations ? (
+    <>
+      {explanations?.map((text) => (
+        <Text key={text}>{text}</Text>
+      ))}
+      {table}
+    </>
+  ) : (
+    table
   );
 }

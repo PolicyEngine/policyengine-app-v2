@@ -25,6 +25,7 @@ import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { publishedReportPath } from '@/libs/flagship/publishedReportAddress';
 
 interface PublishReportButtonProps {
+  hidePublish?: boolean;
   countryId: string;
   /** The page's link: the saved report's user-report association. */
   userReportId: string;
@@ -44,6 +45,7 @@ interface PublishReportButtonProps {
  * the reader.
  */
 export default function PublishReportButton({
+  hidePublish,
   countryId,
   userReportId,
   ownRecord,
@@ -58,7 +60,11 @@ export default function PublishReportButton({
         minimum="author"
         fallback={<OwnersTakeDown countryId={countryId} userReportId={userReportId} />}
       >
-        <PublicationControls countryId={countryId} userReportId={userReportId} />
+        <PublicationControls
+          countryId={countryId}
+          userReportId={userReportId}
+          hidePublish={hidePublish}
+        />
       </MinimumUserType>
     </MinimumUserType>
   );
@@ -134,9 +140,10 @@ function TakenDownNote({
 }
 
 function PublicationControls({
+  hidePublish,
   countryId,
   userReportId,
-}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'>) {
+}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId' | 'hidePublish'>) {
   const nav = useAppNavigate();
   const { data: publication, isError, refetch } = usePublication(countryId, userReportId);
   if (publication === undefined) {
@@ -149,6 +156,9 @@ function PublicationControls({
   }
   const openAuthorsPage = () => nav.push(`${reportLinkPath(countryId, userReportId)}/publish`);
   if (publication === null) {
+    if (hidePublish) {
+      return null;
+    }
     return (
       <Button variant="secondary" size="sm" onClick={openAuthorsPage}>
         <IconWorldUpload aria-hidden />

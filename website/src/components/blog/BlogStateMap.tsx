@@ -24,6 +24,29 @@
  *
  * A value falls in the first bin whose "below" it is under; the last bin has
  * no bound. Tiles print the value without the suffix; the tooltip adds it.
+ *
+ * "views" replaces "valueKey" to show one of several values of the same rows
+ * at a time, with a labelled control above the map. A view's "key" names its
+ * value in each row, and every view shares the bins, so shades compare:
+ *   "select": { "label": "Filer", "default": "renter" },
+ *   "views": [{ "key": "owner", "name": "Homeowner" }, { "key": "renter", "name": "Renter" }]
+ * A map with views takes no "summary", which holds one view's value. A view's
+ * optional "detailKey" names a text in each row, such as the rule behind the
+ * value. The tooltip and the tile's accessible name add it, and a row can
+ * leave it out:
+ *   { "key": "owner", "name": "Homeowner", "detailKey": "ownerRule" }
+ * A view's optional "tooltip" replaces the tooltip's value with labelled
+ * lines, each naming a value in every row. The accessible name adds the
+ * lines other than the view's own value:
+ *   "tooltip": [
+ *     { "key": "owner", "label": "State" },
+ *     { "key": "ownerTotal", "label": "State + federal" }
+ *   ]
+ *
+ * "setApart" shades some states gray instead of by bin, to show why they
+ * differ from others with the same value. They keep their values, and the
+ * label joins the legend, the tooltip and the tile's accessible name:
+ *   "setApart": { "label": "No income tax on wages", "states": ["AK", ...] }
  */
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
@@ -39,6 +62,7 @@ import {
   isFiniteNumber,
   isRecord,
 } from "./blogChartUtils";
+import { BlogOptionControl } from "./BlogOptionControl";
 
 /** Tile column and row on the 11 by 8 grid, from the slides' state map. */
 export const US_STATE_TILES: Record<
@@ -107,14 +131,28 @@ export interface BlogStateMapBin {
   label: string;
 }
 
+/** One value of a state map with a menu; "key" names it in each row. */
+export interface BlogStateMapView {
+  key: string;
+  name: string;
+  /** Names a text in each row for the tooltip. */
+  detailKey?: string;
+  /** Labelled values for the tooltip, in place of the view's value. */
+  tooltip?: { key: string; label: string }[];
+}
+
 export interface BlogStateMapSpec {
   type: "stateMap";
   title?: string;
   subtitle?: string;
   stateKey: string;
-  valueKey: string;
+  /** Absent when "views" names the values. */
+  valueKey?: string;
+  views?: BlogStateMapView[];
+  select?: { label: string; default?: string };
   data: BlogChartRow[];
   bins: BlogStateMapBin[];
+  setApart?: { label: string; states: string[] };
   summary?: { label: string; value: number };
   note?: string;
   format?: BlogChartFormat;
@@ -142,23 +180,102 @@ function validBins(bins: unknown): bins is BlogStateMapBin[] {
   });
 }
 
+/** Whether a view's "tooltip" is absent or a list of labelled row keys. */
+function validTooltip(tooltip: unknown): boolean {
+  return (
+    tooltip === undefined ||
+    (Array.isArray(tooltip) &&
+      tooltip.length > 0 &&
+      tooltip.every(
+        (line) =>
+          isRecord(line) &&
+          typeof line.key === "string" &&
+          typeof line.label === "string" &&
+          line.label.trim() !== "",
+      ))
+  );
+}
+
+/** The row keys the map reads: "valueKey", or one per view; null if malformed. */
+function valueKeys(s: Record<string, unknown>): string[] | null {
+  const { valueKey, views, select } = s;
+  if (views === undefined) {
+    return typeof valueKey === "string" && select === undefined
+      ? [valueKey]
+      : null;
+  }
+  if (valueKey !== undefined || s.summary !== undefined) return null;
+  if (!Array.isArray(views) || views.length === 0) return null;
+  if (
+    !views.every(
+      (v) =>
+        isRecord(v) &&
+        typeof v.key === "string" &&
+        typeof v.name === "string" &&
+        v.name.trim() !== "" &&
+        (v.detailKey === undefined || typeof v.detailKey === "string") &&
+        validTooltip(v.tooltip),
+    )
+  ) {
+    return null;
+  }
+  const keys = (views as BlogStateMapView[]).map((v) => v.key);
+  const valid =
+    new Set(keys).size === keys.length &&
+    isRecord(select) &&
+    typeof select.label === "string" &&
+    select.label.trim() !== "" &&
+    (select.default === undefined ||
+      (typeof select.default === "string" && keys.includes(select.default)));
+  return valid ? keys : null;
+}
+
+/** Whether "setApart" has a label and names distinct states from the data. */
+function validSetApart(setApart: unknown, inData: Set<string>): boolean {
+  if (!isRecord(setApart)) return false;
+  const { label, states } = setApart;
+  return (
+    typeof label === "string" &&
+    label.trim() !== "" &&
+    Array.isArray(states) &&
+    states.length > 0 &&
+    new Set(states).size === states.length &&
+    states.every((code) => inData.has(code))
+  );
+}
+
 export function parseStateMapSpec(
   s: Record<string, unknown>,
 ): BlogStateMapSpec | null {
-  const { stateKey, valueKey, data, bins, summary } = s;
+  const { stateKey, data, bins, summary } = s;
   if (s.type !== "stateMap") return null;
-  if (typeof stateKey !== "string" || typeof valueKey !== "string") return null;
+  const keys = valueKeys(s);
+  if (typeof stateKey !== "string" || !keys) return null;
+  const detailKeys = ((s.views ?? []) as BlogStateMapView[]).flatMap((v) =>
+    v.detailKey === undefined ? [] : [v.detailKey],
+  );
+  const tooltipKeys = ((s.views ?? []) as BlogStateMapView[]).flatMap(
+    (v) => v.tooltip?.map((line) => line.key) ?? [],
+  );
   if (!validBins(bins)) return null;
   if (!Array.isArray(data) || data.length === 0) return null;
   const seen = new Set<string>();
   for (const row of data) {
     if (!isRecord(row)) return null;
     const code = row[stateKey];
-    if (!isState(code) || seen.has(code) || !isFiniteNumber(row[valueKey])) {
+    if (
+      !isState(code) ||
+      seen.has(code) ||
+      ![...keys, ...tooltipKeys].every((key) => isFiniteNumber(row[key])) ||
+      !detailKeys.every(
+        (key) => row[key] === undefined || typeof row[key] === "string",
+      )
+    ) {
       return null;
     }
     seen.add(code);
   }
+  if (s.setApart !== undefined && !validSetApart(s.setApart, seen)) return null;
   if (
     summary !== undefined &&
     !(
@@ -193,6 +310,12 @@ export function binShade(i: number, n: number): { fill: string; text: string } {
       };
 }
 
+/** A neutral gray, dark enough to tell from the palest bin and from NO_DATA. */
+const SET_APART = {
+  fill: "color-mix(in srgb, var(--foreground) 15%, var(--background))",
+  text: "var(--foreground)",
+};
+
 const NO_DATA = {
   fill: "var(--background-tertiary)",
   text: "var(--text-secondary)",
@@ -225,7 +348,43 @@ function tooltipPosition(col: number, row: number): CSSProperties {
   };
 }
 
+/** A state map, below a control for its "views". */
 export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
+  const { views } = spec;
+  const [viewKey, setViewKey] = useState(spec.select?.default);
+  const view = views?.find((v) => v.key === viewKey) ?? views?.[0];
+  return (
+    <>
+      {views && view && (
+        <BlogOptionControl
+          label={spec.select?.label ?? ""}
+          options={views.map((v) => ({ value: v.key, label: v.name }))}
+          value={view.key}
+          onChange={setViewKey}
+          className="tw:mb-3 tw:sm:max-w-[28rem]"
+        />
+      )}
+      <StateTiles
+        spec={spec}
+        valueKey={view?.key ?? spec.valueKey ?? ""}
+        detailKey={view?.detailKey}
+        tooltip={view?.tooltip}
+      />
+    </>
+  );
+}
+
+function StateTiles({
+  spec,
+  valueKey,
+  detailKey,
+  tooltip,
+}: {
+  spec: BlogStateMapSpec;
+  valueKey: string;
+  detailKey?: string;
+  tooltip?: BlogStateMapView["tooltip"];
+}) {
   const [active, setActive] = useState<string | null>(null);
   const pointerType = useRef("mouse");
   const mapRef = useRef<HTMLDivElement>(null);
@@ -243,10 +402,36 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
   const values = new Map(
     spec.data.map((row) => [
       row[spec.stateKey] as string,
-      row[spec.valueKey] as number,
+      row[valueKey] as number,
     ]),
   );
+  const details = new Map(
+    spec.data.flatMap((row) =>
+      detailKey && row[detailKey]
+        ? [[row[spec.stateKey] as string, String(row[detailKey])]]
+        : [],
+    ) as [string, string][],
+  );
+  const rows = new Map(
+    spec.data.map((row) => [row[spec.stateKey] as string, row]),
+  );
+  /** A state's labelled tooltip lines; none without "tooltip" or data. */
+  const lines = (code: string) => {
+    const row = rows.get(code);
+    return row && tooltip
+      ? tooltip.map(({ key, label }) => ({
+          key,
+          text: `${label}: ${formatChartValue(row[key] as number, format)}`,
+        }))
+      : [];
+  };
   const shades = spec.bins.map((_, i) => binShade(i, spec.bins.length));
+  const { setApart } = spec;
+  const isApart = (code: string) => setApart?.states.includes(code) ?? false;
+  const legend = [
+    ...(setApart ? [{ label: setApart.label, fill: SET_APART.fill }] : []),
+    ...spec.bins.map((bin, i) => ({ label: bin.label, fill: shades[i].fill })),
+  ];
   const activeTile = active ? US_STATE_TILES[active] : undefined;
   const activeValue = active ? values.get(active) : undefined;
 
@@ -278,7 +463,7 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
             gap: "4px 16px",
           }}
         >
-          {spec.bins.map((bin, i) => (
+          {legend.map(({ label, fill }, i) => (
             <li
               key={i}
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
@@ -290,10 +475,10 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
                   height: 12,
                   flexShrink: 0,
                   borderRadius: 2,
-                  background: shades[i].fill,
+                  background: fill,
                 }}
               />
-              {bin.label}
+              {label}
             </li>
           ))}
         </ul>
@@ -319,7 +504,9 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
             const shade =
               value === undefined
                 ? NO_DATA
-                : shades[binIndex(value, spec.bins)];
+                : isApart(code)
+                  ? SET_APART
+                  : shades[binIndex(value, spec.bins)];
             return (
               <div
                 key={code}
@@ -328,6 +515,11 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
                   value === undefined
                     ? "no data"
                     : formatChartValue(value, format)
+                }${isApart(code) ? ` (${setApart?.label})` : ""}${lines(code)
+                  .filter((line) => line.key !== valueKey)
+                  .map((line) => `. ${line.text}`)
+                  .join("")}${
+                  details.has(code) ? `. ${details.get(code)}` : ""
                 }`}
                 onPointerEnter={(e) => {
                   if (e.pointerType === "mouse") setActive(code);
@@ -382,7 +574,9 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
               position: "absolute",
               zIndex: 1,
               pointerEvents: "none",
-              whiteSpace: "nowrap",
+              ...(details.has(active)
+                ? { width: "max-content", maxWidth: "min(260px, 60cqw)" }
+                : { whiteSpace: "nowrap" }),
               ...tooltipPosition(activeTile.col, activeTile.row),
             }}
           >
@@ -391,11 +585,34 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
             >
               {activeTile.name}
             </p>
-            <p style={{ margin: "4px 0 0", color: "var(--muted-foreground)" }}>
-              {activeValue === undefined
-                ? "No data"
-                : formatChartValue(activeValue, format)}
-            </p>
+            {(lines(active).length
+              ? lines(active).map((line) => line.text)
+              : [
+                  activeValue === undefined
+                    ? "No data"
+                    : formatChartValue(activeValue, format),
+                ]
+            ).map((text, i) => (
+              <p
+                key={text}
+                style={{
+                  margin: i ? 0 : "4px 0 0",
+                  color: "var(--muted-foreground)",
+                }}
+              >
+                {text}
+              </p>
+            ))}
+            {isApart(active) && (
+              <p style={{ margin: 0, color: "var(--muted-foreground)" }}>
+                {setApart?.label}
+              </p>
+            )}
+            {details.has(active) && (
+              <p style={{ margin: 0, color: "var(--muted-foreground)" }}>
+                {details.get(active)}
+              </p>
+            )}
           </div>
         )}
       </div>

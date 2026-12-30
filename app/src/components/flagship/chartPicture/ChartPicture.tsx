@@ -10,7 +10,10 @@ import {
 import HouseholdBreakdowns, {
   type HouseholdBreakdownView,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
-import { HouseholdRead } from '@/components/flagship/report/household/householdOutputCards';
+import {
+  HouseholdCardChanges,
+  HouseholdRead,
+} from '@/components/flagship/report/household/householdOutputCards';
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
 import ReadReportProviders from '@/components/flagship/report/ReadReportProviders';
 import UKLocalAreaSection from '@/components/flagship/report/UKLocalAreaSection';
@@ -135,12 +138,16 @@ export default function ChartPicture({ countryId, report, runId, chart }: ChartP
               {({ run, summary, runsReform, breakdowns }) => (
                 <PictureLook title={sharedChartTitle(report, chart)} details={summary}>
                   {output === 'summary' ? (
-                    <HouseholdReportResult
-                      run={run}
-                      countryId={countryId}
-                      summary={summary}
-                      runsReform={runsReform}
-                    />
+                    <HouseholdCardChanges run={run} source={breakdowns} countryId={countryId}>
+                      {(explained) => (
+                        <HouseholdReportResult
+                          run={explained}
+                          countryId={countryId}
+                          summary={summary}
+                          runsReform={runsReform}
+                        />
+                      )}
+                    </HouseholdCardChanges>
                   ) : (
                     <HouseholdBreakdowns
                       view={output as HouseholdBreakdownView}

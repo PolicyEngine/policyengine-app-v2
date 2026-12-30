@@ -39,6 +39,23 @@ const SPEC = {
 const parse = (spec: unknown) =>
   parseStateMapSpec(JSON.parse(JSON.stringify(spec)));
 
+beforeAll(() => {
+  // jsdom has no PointerEvent, so fired pointer events lose pointerType.
+  if (!("PointerEvent" in window)) {
+    class PointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? "";
+      }
+    }
+    Object.defineProperty(window, "PointerEvent", {
+      value: PointerEvent,
+      configurable: true,
+    });
+  }
+});
+
 describe("US_STATE_TILES", () => {
   test("places the 50 states and DC on distinct cells of the 11 by 8 grid", () => {
     const tiles = Object.values(US_STATE_TILES);
@@ -148,24 +165,225 @@ describe("parseStateMapSpec", () => {
   });
 });
 
-describe("BlogChart state map", () => {
-  beforeAll(() => {
-    // jsdom has no PointerEvent, so fired pointer events lose pointerType.
-    if (!("PointerEvent" in window)) {
-      class PointerEvent extends MouseEvent {
-        pointerType: string;
-        constructor(type: string, init: PointerEventInit = {}) {
-          super(type, init);
-          this.pointerType = init.pointerType ?? "";
-        }
-      }
-      Object.defineProperty(window, "PointerEvent", {
-        value: PointerEvent,
-        configurable: true,
-      });
+const VIEWS_SPEC = {
+  type: "stateMap",
+  title: "Tax saved by filer",
+  stateKey: "state",
+  select: { label: "Filer", default: "owner" },
+  views: [
+    { key: "renter", name: "Renter" },
+    { key: "owner", name: "Homeowner" },
+  ],
+  bins: [{ below: 1, label: "under 1¢" }, { label: "1¢ and up" }],
+  data: [
+    { state: "CA", renter: 0, owner: 8.5 },
+    { state: "MA", renter: 5, owner: 5 },
+  ],
+  format: { decimals: 1, suffix: "¢" },
+};
+
+describe("state map views", () => {
+  test("rejects malformed views", () => {
+    const [renter, owner] = VIEWS_SPEC.views;
+    expect(parse(VIEWS_SPEC)?.views).toHaveLength(2);
+    for (const spec of [
+      { ...VIEWS_SPEC, valueKey: "owner" },
+      { ...VIEWS_SPEC, summary: { label: "United States", value: 3 } },
+      { ...VIEWS_SPEC, views: [] },
+      { ...VIEWS_SPEC, views: [renter, { ...owner, key: "renter" }] },
+      { ...VIEWS_SPEC, views: [renter, { key: "owner" }] },
+      { ...VIEWS_SPEC, views: [renter, { ...owner, name: " " }] },
+      { ...VIEWS_SPEC, views: [renter, { key: "missing", name: "Missing" }] },
+      { ...VIEWS_SPEC, select: undefined },
+      { ...VIEWS_SPEC, select: { label: " " } },
+      { ...VIEWS_SPEC, select: { label: "Filer", default: "other" } },
+      { ...SPEC, select: { label: "Filer" } },
+    ]) {
+      expect(parse(spec)).toBeNull();
     }
   });
 
+  test("shows the default view, then the one chosen", () => {
+    render(<BlogChart data={JSON.stringify(VIEWS_SPEC)} />);
+    const group = screen.getByRole("radiogroup", { name: "Filer" });
+    expect(
+      within(group).getByRole("radio", { name: "Homeowner" }),
+    ).toBeChecked();
+    const california = screen.getByRole("listitem", { name: /^California/ });
+    expect(california).toHaveTextContent("CA8.5");
+    fireEvent.click(within(group).getByRole("radio", { name: "Renter" }));
+    expect(california).toHaveTextContent("CA0.0");
+    expect(
+      screen.getByRole("listitem", { name: "Massachusetts: 5.0¢" }),
+    ).toBeInTheDocument();
+  });
+
+  test("shows the first view when no default is named", () => {
+    render(
+      <BlogChart
+        data={JSON.stringify({ ...VIEWS_SPEC, select: { label: "Filer" } })}
+      />,
+    );
+    expect(
+      screen.getByRole("listitem", { name: "California: 0.0¢" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("states set apart", () => {
+  const LABEL = "No income tax on wages";
+  const APART_SPEC = {
+    ...VIEWS_SPEC,
+    data: [
+      ...VIEWS_SPEC.data,
+      { state: "OH", renter: 0, owner: 0 },
+      { state: "TX", renter: 0, owner: 0 },
+      { state: "WA", renter: 0, owner: 0 },
+    ],
+    setApart: { label: LABEL, states: ["TX", "WA"] },
+  };
+  const tile = (name: RegExp) => screen.getByRole("listitem", { name });
+  const swatch = (label: string) =>
+    screen.getByText(label).querySelector("span")?.style.background;
+
+  test("rejects a malformed group", () => {
+    expect(parse(APART_SPEC)?.setApart?.states).toEqual(["TX", "WA"]);
+    for (const setApart of [
+      null,
+      [],
+      { states: ["TX"] },
+      { label: " ", states: ["TX"] },
+      { label: LABEL },
+      { label: LABEL, states: "TX" },
+      { label: LABEL, states: [] },
+      { label: LABEL, states: ["TX", "TX"] },
+      { label: LABEL, states: ["XX"] },
+      // A state the data leaves out has no value to show.
+      { label: LABEL, states: ["FL"] },
+    ]) {
+      expect(parse({ ...APART_SPEC, setApart })).toBeNull();
+    }
+  });
+
+  test("shades all of them, and only them, like their legend entry in every view", () => {
+    render(<BlogChart data={JSON.stringify(APART_SPEC)} />);
+    const gray = swatch(LABEL);
+    const palest = binShade(0, 2).fill;
+    expect(gray).toContain("var(--foreground)");
+    expect(swatch(VIEWS_SPEC.bins[0].label)).toBe(palest);
+    for (const view of ["Homeowner", "Renter"]) {
+      fireEvent.click(screen.getByRole("radio", { name: view }));
+      expect(tile(/^Texas/).style.background).toBe(gray);
+      expect(tile(/^Washington/).style.background).toBe(gray);
+      expect(tile(/^Ohio/).style.background).toBe(palest);
+    }
+    // California saves the renter nothing but is not set apart.
+    expect(tile(/^California/).style.background).toBe(palest);
+  });
+
+  test("says why in the tile's name and the tooltip, on hover and on tap", () => {
+    render(<BlogChart data={JSON.stringify(APART_SPEC)} />);
+    const washington = screen.getByRole("listitem", {
+      name: `Washington: 0.0¢ (${LABEL})`,
+    });
+    expect(washington).toHaveTextContent("WA0.0");
+    const tip = `Washington0.0¢${LABEL}`;
+    const mouse = { pointerType: "mouse" };
+    fireEvent.pointerEnter(washington, mouse);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(tip);
+    fireEvent.pointerLeave(washington, mouse);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    const touch = { pointerType: "touch" };
+    fireEvent.pointerEnter(washington, touch);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.pointerDown(washington, touch);
+    fireEvent.click(washington);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(tip);
+    fireEvent.pointerDown(document.body, touch);
+
+    const ohio = screen.getByRole("listitem", { name: "Ohio: 0.0¢" });
+    fireEvent.pointerEnter(ohio, mouse);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Ohio0\.0¢$/);
+  });
+});
+
+describe("state map details", () => {
+  const [renter, owner] = VIEWS_SPEC.views;
+  const RULE = "$5,000 deduction at 8% and 9.3%";
+  const tile = (name: RegExp) => screen.getByRole("listitem", { name });
+  const DETAIL_SPEC = {
+    ...VIEWS_SPEC,
+    views: [renter, { ...owner, detailKey: "ownerRule" }],
+    data: VIEWS_SPEC.data.map((row) =>
+      row.state === "CA" ? { ...row, ownerRule: RULE } : row,
+    ),
+  };
+
+  test("adds the row's text to the tooltip and the tile's name, in its view only", () => {
+    render(<BlogChart data={JSON.stringify(DETAIL_SPEC)} />);
+    const mouse = { pointerType: "mouse" };
+    fireEvent.click(screen.getByRole("radio", { name: "Renter" }));
+    fireEvent.pointerEnter(tile(/^California/), mouse);
+    expect(screen.getByRole("tooltip")).not.toHaveTextContent(RULE);
+    fireEvent.click(screen.getByRole("radio", { name: "Homeowner" }));
+    const california = tile(/^California/);
+    expect(california.getAttribute("aria-label")).toContain(`. ${RULE}`);
+    fireEvent.pointerEnter(california, mouse);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(RULE);
+    fireEvent.pointerEnter(tile(/^Ohio/), mouse);
+    expect(screen.getByRole("tooltip")).not.toHaveTextContent(RULE);
+  });
+
+  test("lists a view's labelled values in the tooltip and the tile's name", () => {
+    const spec = {
+      ...DETAIL_SPEC,
+      views: [
+        renter,
+        {
+          ...owner,
+          detailKey: "ownerRule",
+          tooltip: [
+            { key: "owner", label: "State" },
+            { key: "total", label: "State + federal" },
+          ],
+        },
+      ],
+      data: DETAIL_SPEC.data.map((row) => ({ ...row, total: 12.5 })),
+    };
+    render(<BlogChart data={JSON.stringify(spec)} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Homeowner" }));
+    const california = tile(/^California/);
+    const name = california.getAttribute("aria-label") ?? "";
+    expect(name).toMatch(
+      /^California: [\d.]+¢\. State \+ federal: 12\.5¢\. \$/,
+    );
+    fireEvent.pointerEnter(california, { pointerType: "mouse" });
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      /^CaliforniaState: [\d.]+¢State \+ federal: 12\.5¢\$5,000 deduction/,
+    );
+    // Every row needs every labelled value, and every line a label.
+    expect(parse(spec)?.type).toBe("stateMap");
+    expect(parse({ ...spec, data: DETAIL_SPEC.data })).toBeNull();
+    for (const tooltip of [[], [{ key: "total" }], [{ label: "State" }], "x"]) {
+      expect(
+        parse({ ...spec, views: [renter, { ...owner, tooltip }] }),
+      ).toBeNull();
+    }
+  });
+
+  test("rejects a key or a text that isn't a string", () => {
+    expect(parse(DETAIL_SPEC)?.type).toBe("stateMap");
+    const [first, ...rest] = DETAIL_SPEC.data;
+    for (const bad of [
+      { ...DETAIL_SPEC, views: [renter, { ...owner, detailKey: 1 }] },
+      { ...DETAIL_SPEC, data: [{ ...first, ownerRule: 1 }, ...rest] },
+    ]) {
+      expect(parse(bad)).toBeNull();
+    }
+  });
+});
+
+describe("BlogChart state map", () => {
   test("renders every state tile, the legend, summary and note", () => {
     render(<BlogChart data={JSON.stringify(SPEC)} />);
     const map = screen.getByRole("list", { name: SPEC.title });

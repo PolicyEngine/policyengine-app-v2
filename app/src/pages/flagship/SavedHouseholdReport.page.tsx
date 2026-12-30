@@ -99,6 +99,7 @@ import { reportYearLabel, UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
 import { householdReproductions } from '@/libs/flagship/householdReproductions';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
+import { explainHouseholdChanges } from '@/libs/flagship/netIncomeTree';
 import {
   reportBaselineLabel,
   reportBaselineStatus,
@@ -111,7 +112,6 @@ import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item, storedPersonNames } from '@/models/household/v2DocumentCodec';
 import type { RootState } from '@/store';
-import type { MetadataState } from '@/types/metadata';
 import { trackHouseholdOutputViewed } from '@/utils/analytics';
 
 export interface SavedHouseholdReportPageProps {
@@ -380,19 +380,23 @@ function SavedHouseholdReportContent({
       : (ownRecord?.year ?? null);
   const baselinePolicyId = knownReport?.baseline_simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
   const reformPolicyId = knownReport?.reform_simulation?.policy_id ?? undefined;
-  const reportPolicies = useV2ReportPolicies(countryId, [baselinePolicyId, reformPolicyId]);
+  const reportPolicies = useV2ReportPolicies(
+    countryId,
+    reformPolicyId ? [baselinePolicyId, reformPolicyId] : [baselinePolicyId]
+  );
   const policiesPending = reportPolicies.isLoading && reportPolicies.failedPolicyIds.length === 0;
   const policies =
     policiesPending || reportPolicies.failedPolicyIds.length ? undefined : reportPolicies.policies;
+  const partPolicies = useMemo(() => {
+    const baseline = policies?.find(({ id }) => id === baselinePolicyId);
+    const reform = knownReport?.reform_simulation
+      ? policies?.find(({ id }) => id === reformPolicyId)
+      : baseline;
+    return { baseline, reform };
+  }, [policies, baselinePolicyId, reformPolicyId, knownReport?.reform_simulation]);
   const pageVariables = useMemo(
-    () =>
-      pageYear
-        ? householdTabVariables(countryId, pageYear, metadata as unknown as MetadataState, {
-            baseline: policies?.find(({ id }) => id === baselinePolicyId),
-            reform: policies?.find(({ id }) => id === reformPolicyId),
-          })
-        : [],
-    [pageYear, countryId, metadata, policies, baselinePolicyId, reformPolicyId]
+    () => (pageYear ? householdTabVariables(countryId, pageYear, metadata, partPolicies) : []),
+    [pageYear, countryId, metadata, partPolicies]
   );
   // Completion is local if the run already holds every requested value.
   // Otherwise show the saved run until we know all the variables to add.
@@ -944,7 +948,11 @@ function SavedHouseholdReportContent({
           />
         </PolicyValuesGrid>
         <HouseholdReportResult
-          run={run}
+          run={
+            runsReform
+              ? explainHouseholdChanges(run, countryId, details.year, metadata, partPolicies)
+              : run
+          }
           countryId={countryId as CountryId}
           summary={summary}
           runsReform={runsReform}

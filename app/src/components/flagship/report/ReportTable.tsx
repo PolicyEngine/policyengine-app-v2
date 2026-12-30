@@ -41,6 +41,8 @@ const APP_STYLES: ReportTableStyles = {
 export const WIDE_ONLY = 'tw:hidden tw:sm:table-cell tw:@max-[48rem]/article:hidden';
 /** The values folded under the name, below the small breakpoint. */
 export const NARROW_ONLY = 'tw:block tw:sm:hidden tw:@max-[48rem]/article:block';
+/** The end of a long heading, on a line of its own below the small breakpoint. */
+export const NARROW_NEXT_LINE = 'tw:block tw:sm:inline tw:@max-[48rem]/article:block';
 
 export function useReportTableStyles({
   manyColumns = false,

@@ -1,3 +1,4 @@
+import type { PolicyEngineBundle } from '@/api/societyWideCalculation';
 import { countryIds } from '@/libs/countries';
 import type {
   HouseholdCalculationOutput,
@@ -20,6 +21,7 @@ export interface Report {
   countryId: (typeof countryIds)[number];
   year: string; // Report calculation year (e.g., '2025')
   apiVersion: string | null;
+  policyengineBundle?: PolicyEngineBundle;
   simulationIds: string[];
   status: 'pending' | 'complete' | 'error';
   requestedAt?: string | null; // Base report execution timestamp, not user-specific last run

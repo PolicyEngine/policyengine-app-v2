@@ -1,5 +1,9 @@
-import { createEvent, fireEvent, screen, userEvent, within } from '@test-utils';
-import { vi } from 'vitest';
+import { useMemo, useState } from 'react';
+import { createEvent, fireEvent, screen, userEvent, waitFor, within } from '@test-utils';
+import { expect, vi } from 'vitest';
+import { ApiReportHouseholdStore } from '@/api/reportHouseholdStore';
+import { useV3SavedWork } from '@/hooks/useFlagshipStores';
+import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import PublishReportPage from '@/pages/flagship/PublishReport.page';
 import {
@@ -37,6 +41,47 @@ export async function openForm(options: ApiOptions = {}) {
   const page = openPublishPage(options);
   await screen.findByLabelText('Title');
   return page;
+}
+
+/** The report's Household tab: it reads the owner's households as it opens. */
+function HouseholdTabStandIn() {
+  const { account } = useV3SavedWork();
+  const store = useMemo(() => new ApiReportHouseholdStore(account!, OWN_REPORT_ID), [account]);
+  const { isFetchedAfterMount } = useReportHouseholdList(store, 'us', OWN_REPORT_ID);
+  return isFetchedAfterMount ? <p>The households are read.</p> : null;
+}
+
+function PageAndHouseholdTab() {
+  const [onTab, setOnTab] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOnTab(!onTab)}>
+        {onTab ? 'Go to the publish page' : 'Go to the Household tab'}
+      </button>
+      {onTab ? (
+        <HouseholdTabStandIn />
+      ) : (
+        <PublishReportPage
+          userReportId={OWN_REPORT_ID}
+          authors={AUTHORS}
+          takenSlugs={[POST_ADDRESS]}
+        />
+      )}
+    </>
+  );
+}
+
+/** Opens the form, goes to the report's Household tab, does `onTab` there, and comes back to the form. */
+export async function openFormAgainAfterHouseholdTab(options: ApiOptions, onTab: () => void) {
+  const api = stubAuthorsApi(options);
+  renderForAuthor(<PageAndHouseholdTab />);
+  await screen.findByLabelText('Title');
+  await press('Go to the Household tab');
+  await screen.findByText('The households are read.');
+  onTab();
+  await press('Go to the publish page');
+  await screen.findByLabelText('Title');
+  return api;
 }
 
 export const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
@@ -121,9 +166,51 @@ export function gapOf(label: string) {
   return gap;
 }
 
-/** The handle of a chart left out of the page, by the name of its "Add" button. */
-export const leftOutHandle = (addButton: string) =>
-  gripHandleIn(button(addButton).parentElement, `beside ${addButton}`);
+/** The button at the end of the page that opens the library of charts and tables. */
+export const OPEN_LIBRARY = 'Add chart or table';
+
+/** Opens the library with `opener`: the button at the end of the page, or a gap's or a block's. */
+export async function openLibrary(opener: string = OPEN_LIBRARY) {
+  // jsdom lacks what a select needs to open.
+  Element.prototype.scrollIntoView ??= vi.fn();
+  Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+  await press(opener);
+  return within(await screen.findByRole('dialog', { name: OPEN_LIBRARY }));
+}
+
+/** The library, once it is open. */
+export const library = () => within(screen.getByRole('dialog', { name: OPEN_LIBRARY }));
+
+/** Chooses a kind of chart or table in the open library, and whose, where it asks. */
+export async function chooseChart(kind: string, household?: string) {
+  await userEvent.click(library().getByRole('button', { name: kind }));
+  if (household) {
+    await chooseHousehold(household);
+  }
+}
+
+/** Chooses the household that the library's charts are of. */
+export async function chooseHousehold(household: string) {
+  await userEvent.click(await library().findByRole('combobox', { name: 'Household' }));
+  await userEvent.click(await screen.findByRole('option', { name: household }));
+}
+
+/** Adds the chart that the library shows, once it is ready. */
+export async function addShownChart() {
+  const add = await library().findByRole('button', { name: 'Add to the page' });
+  await waitFor(() => expect(add).toBeEnabled());
+  await userEvent.click(add);
+}
+
+/** Adds a chart or table to the page from its library. */
+export async function addChart(
+  kind: string,
+  { household, opener }: { household?: string; opener?: string } = {}
+) {
+  await openLibrary(opener);
+  await chooseChart(kind, household);
+  await addShownChart();
+}
 
 /** What a browser gives a drag's events: what is dragged, and how. */
 export const dragData = () => ({

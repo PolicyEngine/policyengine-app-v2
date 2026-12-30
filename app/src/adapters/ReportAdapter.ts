@@ -2,6 +2,7 @@ import { Report } from '@/types/ingredients/Report';
 import { ReportMetadata } from '@/types/metadata/reportMetadata';
 import { ReportCreationPayload } from '@/types/payloads/ReportCreationPayload';
 import { ReportSetOutputPayload } from '@/types/payloads/ReportSetOutputPayload';
+import { recordedBundle } from '@/utils/executionBundle';
 import { convertJsonToReportOutput, convertReportOutputToJson } from './conversionHelpers';
 import { normalizeSocietyWideOutput } from './societyWideOutputNormalizer';
 
@@ -38,6 +39,7 @@ export class ReportAdapter {
       ? [String(metadata.simulation_1_id), String(metadata.simulation_2_id)]
       : [String(metadata.simulation_1_id)];
 
+    const output = normalizeSocietyWideOutput(convertJsonToReportOutput(metadata.output));
     return {
       id: String(metadata.id),
       countryId: metadata.country_id,
@@ -49,7 +51,8 @@ export class ReportAdapter {
       ...(metadata.started_at ? { startedAt: metadata.started_at } : {}),
       ...(metadata.finished_at ? { finishedAt: metadata.finished_at } : {}),
       // Can be economy or household output; a stored UK result may hold the list shape.
-      output: normalizeSocietyWideOutput(convertJsonToReportOutput(metadata.output)) as any,
+      output: output as any,
+      policyengineBundle: recordedBundle(output, metadata),
     };
   }
 

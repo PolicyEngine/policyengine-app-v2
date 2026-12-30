@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   ApiFlagshipReportStore,
+  ApiV2FlagshipReportStore,
   FLAGSHIP_REPORTS_KEY,
   getFlagshipReportStore,
   LocalStorageFlagshipReportStore,
   NewFlagshipReport,
 } from '@/api/flagshipReportStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
+import { V2_MAX_PAGE_SIZE } from '@/api/v2UserClient';
 import { validationToWire } from '@/libs/flagship/reportValidation';
+import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import {
   ASSOCIATION_IDS,
   createTestApiContext,
@@ -719,5 +723,78 @@ describe('getFlagshipReportStore', () => {
     expect(getFlagshipReportStore(createTestApiContext().context, 'v1')).toBeInstanceOf(
       ApiFlagshipReportStore
     );
+  });
+});
+
+describe('findIncludingHousehold', () => {
+  /** The user-report associations of a society-wide report and a household report that include the household. */
+  const SOCIETY_WIDE_ROW_ID = '77777777-7777-4777-8777-777777777777';
+  const HOUSEHOLD_REPORT_ROW_ID = '88888888-8888-4888-8888-888888888888';
+  /** An association that names no report the app can open. */
+  const NO_REPORT_ROW_ID = '99999999-9999-4999-8999-999999999999';
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test('given a saved household then the API v2 store lists the reports that include it with one filtered read', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      pageResponse([
+        reportItem({
+          id: SOCIETY_WIDE_ROW_ID,
+          report_id: V2_ECONOMY_REPORT_ID,
+          legacy_report_id: null,
+          created_at: '2026-12-20T09:00:00+00:00',
+        }),
+        reportItem({
+          id: HOUSEHOLD_REPORT_ROW_ID,
+          report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+          legacy_report_id: null,
+          created_at: '2026-12-21T09:00:00+00:00',
+        }),
+        reportItem({ id: NO_REPORT_ROW_ID, report_id: null, legacy_report_id: null }),
+      ])
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const records = await store.findIncludingHousehold(ASSOCIATION_IDS.HOUSEHOLD);
+
+    // Then: newest first, and only the rows that name a report
+    expect(records.map((record) => [record.id, record.reportId])).toEqual([
+      [HOUSEHOLD_REPORT_ROW_ID, V2_HOUSEHOLD_REPORT_IDS.REPORT],
+      [SOCIETY_WIDE_ROW_ID, V2_ECONOMY_REPORT_ID],
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('GET');
+    expect(call.path).toBe('/v2/user-reports');
+    expect(call.query).toEqual({
+      country_id: 'us',
+      user_household_id: ASSOCIATION_IDS.HOUSEHOLD,
+      offset: '0',
+      limit: String(V2_MAX_PAGE_SIZE),
+    });
+  });
+
+  test("given a saved household then the API v1 store and the browser's store list none", async () => {
+    // Given: a saved report in the account and one in this browser
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(pageResponse([reportItem()]));
+    const browserStore = new LocalStorageFlagshipReportStore();
+    await browserStore.create(newReport);
+
+    // When
+    const accountRecords = await new ApiFlagshipReportStore(context).findIncludingHousehold(
+      ASSOCIATION_IDS.HOUSEHOLD
+    );
+    const browserRecords = await browserStore.findIncludingHousehold(ASSOCIATION_IDS.HOUSEHOLD);
+
+    // Then: neither holds saved households, so neither asks
+    expect(accountRecords).toEqual([]);
+    expect(browserRecords).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

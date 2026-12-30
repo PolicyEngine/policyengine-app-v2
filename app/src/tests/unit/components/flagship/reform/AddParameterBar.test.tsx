@@ -261,7 +261,8 @@ describe('AddParameterBar with a list of names', () => {
     const contributed = screen.getByLabelText('Include contributed parameters').closest('label')!
       .parentElement as HTMLElement;
     for (const control of [jurisdictions, contributed]) {
-      expect(control).toHaveStyle({ height: '44px', fontSize: typography.fontSize.sm });
+      expect(control).toHaveClass('tw:h-11', 'tw:max-sm:min-h-11');
+      expect(control).toHaveStyle({ fontSize: typography.fontSize.sm });
       expect(control.className).not.toMatch(/max-sm:(min-)?h-10/);
     }
     // And the policy tree's button
@@ -269,6 +270,22 @@ describe('AddParameterBar with a list of names', () => {
     expect(browse).toHaveClass('tw:h-11');
     expect(browse.className).not.toMatch(/h-\[30px\]|max-sm:h-10/);
     expect(browse).toHaveStyle({ fontSize: typography.fontSize.sm });
+  });
+
+  test('given a phone and a place name longer than two lines then its row grows, both halves alike, rather than the name spilling past the border (review)', () => {
+    // When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then: on a phone the filters keep 44px as their least height, not a fixed one
+    const jurisdictions = screen.getByRole('button', { name: /^State scope: All jurisdictions/ });
+    const contributed = screen.getByLabelText('Include contributed parameters').closest('label')!
+      .parentElement as HTMLElement;
+    for (const control of [jurisdictions, contributed]) {
+      expect(control).toHaveClass('tw:max-sm:h-auto', 'tw:max-sm:min-h-11');
+      expect(control.style.height).toBe('');
+    }
+    // And the two halves of a row stretch to the taller one
+    expect(jurisdictions.parentElement).toHaveClass('tw:max-sm:items-stretch');
   });
 
   test('given a phone then "Include contributed" wraps within its half of the row, as "Add model assumptions" does in the run bar, rather than running past its border (visual review)', () => {

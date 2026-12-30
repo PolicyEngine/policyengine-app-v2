@@ -55,6 +55,9 @@ export interface ReportHousehold {
   runId: string;
 }
 
+/** What a household without a name of its own is called: its place, from 1, among those of its year. */
+export const defaultHouseholdName = (place: number) => `Household ${place}`;
+
 /** A household on the owner's tab: the listed fields and the saved household it is. */
 export interface OwnedReportHousehold extends ReportHousehold {
   /** The saved household (`/v2/user-households`). */
