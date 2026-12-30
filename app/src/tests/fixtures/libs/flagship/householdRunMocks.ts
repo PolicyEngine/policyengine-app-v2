@@ -409,6 +409,40 @@ export const UNTAXED_MARKETPLACE_WITHOUT_FEDERAL_TAX_RESULT = householdResult({
   countedPremiumTaxCredit: 0,
 });
 
+/**
+ * A household whose income is too high for the Premium Tax Credit; then
+ * with the credit extended to that income and the federal income tax
+ * abolished, so that the household still gets none.
+ */
+const TOO_HIGH_INCOME_FOR_PREMIUM_TAX_CREDIT = {
+  netIncome: 58000,
+  incomeTax: 6500,
+  stateIncomeTax: 0,
+  calculatedFederalTax: { beforeCredits: 6500, nonRefundable: 0, refundable: 0 },
+  countedPremiumTaxCredit: 0,
+};
+export const TOO_HIGH_INCOME_FOR_PREMIUM_TAX_CREDIT_RESULT = householdResult(
+  TOO_HIGH_INCOME_FOR_PREMIUM_TAX_CREDIT
+);
+export const EXTENDED_PREMIUM_TAX_CREDIT_WITHOUT_FEDERAL_TAX_RESULT = householdResult({
+  ...TOO_HIGH_INCOME_FOR_PREMIUM_TAX_CREDIT,
+  netIncome: 64500,
+  incomeTax: 0,
+  availablePremiumTaxCredit: 8330,
+});
+
+/** A household that could have the Premium Tax Credit but doesn't use it, then with a smaller one to use. */
+export const UNUSED_PREMIUM_TAX_CREDIT_RESULT = householdResult({
+  ...MARKETPLACE_HOUSEHOLD,
+  availablePremiumTaxCredit: 5000,
+  countedPremiumTaxCredit: 0,
+});
+export const UNUSED_SMALLER_PREMIUM_TAX_CREDIT_RESULT = householdResult({
+  ...MARKETPLACE_HOUSEHOLD,
+  availablePremiumTaxCredit: 2000,
+  countedPremiumTaxCredit: 0,
+});
+
 /** The credit among the benefits, then with the federal income tax abolished: that model version keeps the credit. */
 const TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS = {
   ...MARKETPLACE_HOUSEHOLD,
@@ -439,7 +473,8 @@ interface UkResultValues {
   pensionCredit?: number;
   /** The total of the benefits, where it isn't those above. */
   benefits?: number;
-  /** The total of the taxes, where it isn't those above. */
+  highValueCouncilTaxSurcharge?: number;
+  /** The total of the taxes, where it isn't the first three above. */
   taxes?: number;
 }
 
@@ -459,6 +494,7 @@ export function ukHouseholdResult({
   statePension = 0,
   pensionCredit = 0,
   benefits = universalCredit + childBenefit + councilTaxReduction + statePension + pensionCredit,
+  highValueCouncilTaxSurcharge = 0,
   taxes = incomeTax + nationalInsurance + councilTax,
 }: UkResultValues): HouseholdCalculationData {
   return {
@@ -485,6 +521,7 @@ export function ukHouseholdResult({
         household_benefits: at(benefits),
         household_tax: at(taxes),
         council_tax: at(councilTax),
+        high_value_council_tax_surcharge: at(highValueCouncilTaxSurcharge),
         council_tax_reduction: at(councilTaxReduction),
         region: at('LONDON'),
       },
@@ -607,6 +644,22 @@ export const GLASGOW_PENSIONER_WITH_LOWER_BENEFITS_RESULT = ukHouseholdResult({
   ...GLASGOW_PENSIONER,
   netIncome: 11857,
   benefits: 13537,
+});
+
+/** The owner of a home worth £3 million, with the surcharge on it; then with council tax abolished, and the surcharge with it. */
+const HIGH_VALUE_HOME_OWNER = {
+  netIncome: 70000,
+  incomeTax: 27432,
+  nationalInsurance: 4011,
+  councilTax: 3800,
+  highValueCouncilTaxSurcharge: 3500,
+  taxes: 38923,
+};
+export const HIGH_VALUE_HOME_OWNER_RESULT = ukHouseholdResult(HIGH_VALUE_HOME_OWNER);
+export const HIGH_VALUE_HOME_OWNER_WITHOUT_COUNCIL_TAX_RESULT = ukHouseholdResult({
+  ...HIGH_VALUE_HOME_OWNER,
+  netIncome: 77300,
+  taxes: 31623,
 });
 
 /**

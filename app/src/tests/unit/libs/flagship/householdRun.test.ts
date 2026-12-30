@@ -25,10 +25,13 @@ import {
   COUNTED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
   COUNTRY_WITHOUT_HOUSEHOLD_RESULT_ROWS,
   CREATED_HOUSEHOLD_ID,
+  EXTENDED_PREMIUM_TAX_CREDIT_WITHOUT_FEDERAL_TAX_RESULT,
   GLASGOW_PENSIONER_RESULT,
   GLASGOW_PENSIONER_WITH_LAND_VALUE_TAX_FOR_COUNCIL_TAX_RESULT,
   GLASGOW_PENSIONER_WITH_LOWER_BENEFITS_RESULT,
   GLASGOW_PENSIONER_WITHOUT_COUNCIL_TAX_WITH_BASIC_INCOME_RESULT,
+  HIGH_VALUE_HOME_OWNER_RESULT,
+  HIGH_VALUE_HOME_OWNER_WITHOUT_COUNCIL_TAX_RESULT,
   HIGHER_EARNING_PARENT_RESULT,
   HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
   HIGHER_STATE_TAX_AND_CREDIT_RESULT,
@@ -58,6 +61,7 @@ import {
   STATE_CREDITS_RESULT,
   TAX_USED_UP_RESULT,
   TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+  TOO_HIGH_INCOME_FOR_PREMIUM_TAX_CREDIT_RESULT,
   UK_BASELINE_RESULT,
   UK_FAMILY_BASELINE_RESULT,
   UK_FAMILY_REFORM_RESULT,
@@ -66,6 +70,8 @@ import {
   UK_REFORM_RESULT,
   UNTAXED_MARKETPLACE_RESULT,
   UNTAXED_MARKETPLACE_WITHOUT_FEDERAL_TAX_RESULT,
+  UNUSED_PREMIUM_TAX_CREDIT_RESULT,
+  UNUSED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
   US_COUPLE_WITH_CHILDREN_PAYLOAD,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
@@ -261,6 +267,28 @@ describe('compareHouseholds', () => {
     );
 
     expect(rowsOf(impact)).toEqual([['Premium Tax Credit', 32203, 0, -32203]]);
+  });
+
+  test('given an abolished federal income tax and a Premium Tax Credit extended to a household then it still gets none', () => {
+    const impact = compareHouseholds(
+      TOO_HIGH_INCOME_FOR_PREMIUM_TAX_CREDIT_RESULT,
+      EXTENDED_PREMIUM_TAX_CREDIT_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Federal income tax', 6500, 0, 6500]]);
+  });
+
+  test('given a smaller Premium Tax Credit that a household does not use then its amounts stay, with no effect', () => {
+    const impact = compareHouseholds(
+      UNUSED_PREMIUM_TAX_CREDIT_RESULT,
+      UNUSED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Premium Tax Credit', 5000, 2000, 0]]);
   });
 
   test('given an abolished federal income tax and a Premium Tax Credit among the benefits then the credit stays', () => {
@@ -519,6 +547,20 @@ describe('compareHouseholds for the UK', () => {
       ['Council Tax', 1500, 0, 1500],
       ['Council Tax Reduction', 1500, 0, -1500],
       ['Other', null, null, -660],
+    ]);
+  });
+
+  test('given an abolished council tax and the surcharge that goes with it then only the surcharge is in "Other"', () => {
+    const impact = compareHouseholds(
+      HIGH_VALUE_HOME_OWNER_RESULT,
+      HIGH_VALUE_HOME_OWNER_WITHOUT_COUNCIL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Council Tax', 3800, 0, 3800],
+      ['Other', null, null, 3500],
     ]);
   });
 
