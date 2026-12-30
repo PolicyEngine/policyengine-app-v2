@@ -273,6 +273,16 @@ export interface RunReportBaseline {
   v2PolicyId?: string;
 }
 
+/** An edited copy must create its policy from values on both API versions. */
+export function comparisonForRun(
+  comparison: RunReportBaseline & { edited?: boolean }
+): RunReportBaseline {
+  if (!comparison.edited) {
+    return comparison;
+  }
+  return { label: comparison.label, parameters: comparison.parameters, reformId: null };
+}
+
 /** What a run on the v2 routes needs from the model catalog app v3 loads on demand. */
 export interface V2ReportRunContext {
   /** The loaded catalog version (its .py version and model); null until it loads. */

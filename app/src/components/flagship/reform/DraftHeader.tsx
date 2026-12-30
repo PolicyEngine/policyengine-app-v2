@@ -830,6 +830,13 @@ export function DraftRunBar({
             }
           />
           <BaselinePicker
+            year={year}
+            startedAt={draft.startedAt}
+            editableComparison={
+              baseline.pending || baseline.failed || baseline.missingParameters.length > 0
+                ? undefined
+                : baseline.reform
+            }
             value={baseline.reform?.id}
             onChange={(reformId) =>
               setDraftBaseline(reformId, {

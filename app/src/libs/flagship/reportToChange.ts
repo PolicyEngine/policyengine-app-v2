@@ -1,6 +1,7 @@
 import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import type { CountryId } from '@/libs/countries';
 import {
+  getDraftReform,
   loadProvisionsIntoDraft,
   type DraftHouseholdChoice,
   type DraftProvision,
@@ -153,12 +154,22 @@ export interface ReportForBuild {
 
 /** What the draft starts with, where Modify reform has changed it. */
 export interface ReportDraftStart {
+  editComparison?: boolean;
   /** The draft's name; an untitled one is left for Build to name. */
   name: string | undefined;
   dynamics?: DraftProvision[];
   savedDynamic?: DraftSavedDynamic;
   /** The settings as the panel has them; the report's own when unset. */
   changed?: { provisions: DraftProvision[]; region: string | undefined; windowYears: number };
+}
+
+// A one-time request for Build, never persisted with the draft.
+let comparisonRequestedFor: number | undefined;
+
+export function takeComparisonRequest(startedAt: number): boolean {
+  const requested = comparisonRequestedFor === startedAt;
+  comparisonRequestedFor = undefined;
+  return requested;
 }
 
 /**
@@ -170,7 +181,7 @@ export interface ReportDraftStart {
  */
 export function loadReportIntoDraft(
   report: ReportForBuild,
-  { name, dynamics, savedDynamic, changed }: ReportDraftStart
+  { name, dynamics, savedDynamic, changed, editComparison }: ReportDraftStart
 ): void {
   const { countryId, title, region, provisions, onePolicy = false, baseline } = report;
   const ownRecord = report.baselineStatus === 'ready' ? report.ownRecord : null;
@@ -202,4 +213,5 @@ export function loadReportIntoDraft(
     savedDynamic,
     isDynamic: report.isDynamic,
   });
+  comparisonRequestedFor = editComparison ? getDraftReform()?.startedAt : undefined;
 }
