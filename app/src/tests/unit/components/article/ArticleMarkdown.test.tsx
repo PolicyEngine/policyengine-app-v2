@@ -265,3 +265,29 @@ describe('ArticleInlineMarkdown', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });
+
+test('given repeated headings then direct links preserve numbered destinations across rerenders', () => {
+  const markdown = [
+    '## Economic analysis',
+    '### Economic analysis',
+    '## Economic analysis 2',
+    '## **Economic** [analysis](/details)',
+    '#### See [more *details*](/more)',
+  ].join('\n');
+  const { container, rerender } = render(<ArticleMarkdown markdown={markdown} />);
+  const ids = [
+    'economic-analysis',
+    'economic-analysis-3',
+    'economic-analysis-2',
+    'economic-analysis-4',
+    'see-more-details',
+  ];
+  expect(elementIds(container)).toEqual(ids);
+
+  rerender(<ArticleMarkdown markdown={markdown} />);
+  expect(elementIds(container)).toEqual(ids);
+  screen.getAllByLabelText('Direct link to heading').forEach((link, index) => {
+    expect(link).toHaveAttribute('href', `#${ids[index]}`);
+    expect(document.getElementById(ids[index])).toBe(link.parentElement);
+  });
+});
