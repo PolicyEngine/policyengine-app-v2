@@ -16,6 +16,7 @@ import {
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { reportHouseholdRoutes } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import {
   ASSOCIATION_IDS,
   meItemOfType,
@@ -208,12 +209,16 @@ export function stubAuthorsApi({
       return item(stored.publication);
     }),
     [VERSIONS_PATH]: answerOr((_method, body) => {
+      const { run_id: runId, ...page } = body;
       stored.publication = {
         ...stored.publication!,
-        versions: [versionOf(body.run_id), ...stored.publication!.versions],
+        ...page,
+        versions: [versionOf(runId), ...stored.publication!.versions],
       };
       return item(stored.publication, 201);
     }),
+    // No household is on the report, unless `handlers` says otherwise.
+    ...reportHouseholdRoutes({ userReportId: OWN_REPORT_ID }),
     ...Object.fromEntries(
       reports.map((report) => [
         `/v2/reports/${report.id}`,
