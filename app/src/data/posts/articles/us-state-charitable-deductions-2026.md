@@ -97,13 +97,13 @@ In two states, the renter saves more on state income tax than the homeowner does
 | New Mexico[^open] | 4.4¢ | $4,500 deduction at 4.9% | 0.0¢ | None: must itemize federally |
 | Maryland | 4.3¢ | $4,500 deduction at 4.75% | 0.0¢ | None: must itemize federally |
 | Nebraska | 4.1¢ | $4,500 deduction at 4.55% | 0.0¢ | None: must itemize federally |
-| Missouri | 4.1¢ | $4,500 deduction at 4.7%, partly offset by a smaller federal tax deduction | 0.0¢ | None: must itemize federally, and owes $1.55 more |
+| Missouri | 4.1¢ | $4,500 deduction at 4.7%, partly offset by a smaller deduction for federal income tax | 0.0¢ | None: must itemize federally, and owes $1.55 more |
 | Oklahoma | 4.1¢ | $4,500 deduction at 4.5% | 0.0¢ | None: must itemize federally |
 | Colorado | 4.0¢ | $4,500 deduction at 4.4% | 4.4¢ | Deduction for the whole gift |
 | Arkansas[^open] | 3.6¢ | $5,000 deduction at about 3.7% | 1.8¢ | Itemized deduction |
 | Mississippi[^open] | 3.6¢ | $4,500 deduction at 4% | 1.8¢ | Itemized deduction |
 | North Carolina | 3.6¢ | $4,500 deduction at 3.99% | 0.0¢ | None: $12,750 standard deduction is worth more |
-| Alabama | 3.5¢ | $4,500 deduction at 5%, partly offset by a smaller federal tax deduction | 4.3¢ | Itemized deduction |
+| Alabama | 3.5¢ | $4,500 deduction at 5%, partly offset by a smaller deduction for federal income tax | 4.3¢ | Itemized deduction |
 | Iowa | 3.4¢ | $4,500 deduction at 3.8% | 0.8¢ | Deduction for up to $1,000 |
 | Kentucky[^open] | 3.2¢ | $4,500 deduction at 3.5% | 0.8¢ | Itemized deduction |
 | Arizona | 2.3¢ | $4,500 deduction at 2.5% | 0.5¢ | Deduction for up to $1,000 |
