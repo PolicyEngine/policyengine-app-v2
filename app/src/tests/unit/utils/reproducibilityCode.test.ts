@@ -1086,3 +1086,15 @@ describe('getEconomyReproductionUnavailableReason', () => {
     ).toBe(ECONOMY_REPRODUCTION_REASONS.US_UNREADABLE_VERSION);
   });
 });
+
+test('current law uses one scoped simulation for total household net income', () => {
+  const code = getEconomyReproducibilityCode({
+    ...economyReproduction(),
+    currentLawOnly: true,
+    regionCode: 'state/ut',
+  }).join('\n');
+  expect(code.match(/pe\.Simulation\(/g)).toHaveLength(1);
+  expect(code).toContain('scoping_strategy=region.scoping_strategy');
+  expect(code).toContain('household_net_income');
+  expect(code).not.toContain('ChangeAggregate');
+});

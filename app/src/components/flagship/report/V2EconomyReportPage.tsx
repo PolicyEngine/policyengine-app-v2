@@ -253,6 +253,12 @@ export default function V2EconomyReportPage({
     reformPolicyFailed,
   } = useV2ReportProvisions(countryId, report, growthSettings);
   const comparedWithCurrentLaw = baselinePolicyId === V2_CURRENT_LAW_POLICY_ID;
+  const currentLawOnly =
+    !!report?.baseline_simulation &&
+    !!report.reform_simulation &&
+    comparedWithCurrentLaw &&
+    reformPolicyId === V2_CURRENT_LAW_POLICY_ID &&
+    report.baseline_simulation.dynamic_id === report.reform_simulation.dynamic_id;
   // A report whose policies set parameters the current model no longer has
   // cannot be run again: the page names them and runs nothing, as on API v1.
   // Until the policies are read, it offers no re-run either.
@@ -503,7 +509,7 @@ export default function V2EconomyReportPage({
   const linkedYear = String(
     parseSharedChart(new URLSearchParams(search).get(REPORT_CHART_PARAM))?.year
   );
-  const firstView = windowYears.length > 1 ? ALL_YEARS : year;
+  const firstView = windowYears.length > 1 && !currentLawOnly ? ALL_YEARS : year;
   const shownView = view ?? (windowYears.includes(linkedYear) ? linkedYear : firstView);
   const allYears = shownView === ALL_YEARS;
   const shownYear = allYears || !windowYears.includes(shownView) ? year : shownView;
@@ -710,6 +716,7 @@ export default function V2EconomyReportPage({
   // current run calculates, after it fails, or when it can't be read.
   const publishButton = (
     <PublishReportButton
+      hidePublish={currentLawOnly}
       countryId={countryId}
       userReportId={link}
       ownRecord={recordQuery.data ?? null}
@@ -953,6 +960,7 @@ export default function V2EconomyReportPage({
   // figure leads isn't known, so the code waits for them too.
   const sidesLoaded = sideValues.status === 'ready' && !provisionsLoading;
   const reproduction: EconomyReproduction = {
+    currentLawOnly,
     countryId,
     regionCode: report?.region_code ?? null,
     datasetName: report?.dataset_name ?? null,
@@ -976,7 +984,7 @@ export default function V2EconomyReportPage({
       )}
       <PythonCodeBlock
         countryId={countryId}
-        title="Baseline and reform simulations"
+        title={currentLawOnly ? 'Current law simulation' : 'Baseline and reform simulations'}
         lines={getEconomyReproducibilityCode(reproduction)}
         unavailableReason={getEconomyReproductionUnavailableReason(reproduction)}
         policyengineVersion={reproduction.policyengineVersion}
@@ -1009,6 +1017,7 @@ export default function V2EconomyReportPage({
             <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
               <SharedChartProvider page={sharedChartPage}>
                 <ReportView
+                  currentLawOnly={currentLawOnly}
                   title={title}
                   // A new name alone renames the reader's own record of the report.
                   ownRecord={ownRecord}
@@ -1095,6 +1104,7 @@ export default function V2EconomyReportPage({
                   yearSwitcher={
                     windowYears.length > 1 ? (
                       <ReportYearSwitcher
+                        annualOnly={currentLawOnly}
                         years={windowYears}
                         value={shownView}
                         onChange={selectView}

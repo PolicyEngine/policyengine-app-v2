@@ -27,6 +27,7 @@ import {
   v2EconomyRun,
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
+  v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   seedDeductionMetadata,
@@ -337,5 +338,42 @@ describe('FlagshipReportPage on the v2 report routes, an API v1 report', () => {
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Python' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toBeInTheDocument();
+  });
+});
+
+describe('Economy report simulation choices', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    clearDraftReform();
+    forgetComparisonReports();
+    stubPublicApiFetch();
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test('both sides running current law show one simulation and no comparison tabs', async () => {
+    stubEconomyReport({ report: { reform_simulation: v2Simulation() } });
+    renderPage(V2_ECONOMY_REPORT_ID, atRunInPythonTab(V2_REPORT_RUN_ID));
+
+    const section = await screen.findByRole('region', { name: 'Current law simulation' });
+    expect((await codeOf(section)).match(/pe\.Simulation\(/g)).toHaveLength(1);
+    expect(screen.queryByRole('tab', { name: /Economic impacts|Districts|Breakdowns/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+  });
+
+  test.each([
+    v2Simulation({ policy_id: V2_REFORM_POLICY_ID }),
+    v2Simulation({ dynamic_id: V2_OTHER_REPORT_RUN_ID }),
+  ])('keeps comparison tabs for a different baseline %j', async (baseline) => {
+    stubEconomyReport({
+      report: { baseline_simulation: baseline, reform_simulation: v2Simulation() },
+    });
+    renderPage(V2_ECONOMY_REPORT_ID, `?run=${V2_REPORT_RUN_ID}`);
+    expect(await screen.findByRole('tab', { name: 'Economic impacts' })).toBeInTheDocument();
   });
 });

@@ -43,6 +43,7 @@ function StatusMark({ status }: { status: YearStatus }) {
  * year says whether its results are ready, being calculated, or not run.
  */
 export default function ReportYearSwitcher({
+  annualOnly,
   years,
   value,
   onChange,
@@ -50,6 +51,7 @@ export default function ReportYearSwitcher({
   countryId = 'us',
 }: {
   years: string[];
+  annualOnly?: boolean;
   /** A year, or ALL_YEARS. */
   value: string;
   onChange: (value: string) => void;
@@ -57,7 +59,7 @@ export default function ReportYearSwitcher({
   /** A UK year reads as its fiscal year, "2027-28". */
   countryId?: string;
 }) {
-  const options = [ALL_YEARS, ...years];
+  const options = annualOnly ? years : [ALL_YEARS, ...years];
   return (
     <div
       role="tablist"

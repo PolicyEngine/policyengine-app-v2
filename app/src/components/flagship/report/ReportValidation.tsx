@@ -27,6 +27,7 @@ import { spacing } from '@/designTokens';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 
 export interface ReportValidationProps {
+  currentLawOnly?: boolean;
   countryId: string;
   /** The reform's parameter paths, to match against the scorecard. */
   paths: string[];
@@ -105,6 +106,7 @@ const NO_PATHS: string[] = [];
  * scorecard tracks.
  */
 export default function ReportValidation({
+  currentLawOnly,
   countryId,
   paths,
   region,
@@ -122,12 +124,14 @@ export default function ReportValidation({
   const readers = useReformReaders(countryId, scorecardPaths);
   return (
     <Stack style={{ gap: spacing.xl }}>
-      <ExternalEstimates
-        estimates={externalEstimates}
-        note={externalEstimatesNote}
-        scorecard={scorecard}
-        baselineLabel={baselineLabel}
-      />
+      {!currentLawOnly && (
+        <ExternalEstimates
+          estimates={externalEstimates}
+          note={externalEstimatesNote}
+          scorecard={scorecard}
+          baselineLabel={baselineLabel}
+        />
+      )}
       {hasCalibrationDiagnostics(countryId) ? (
         <CalibrationMatchSection matches={calibration} pin={calibrationPin} />
       ) : (
@@ -142,7 +146,7 @@ export default function ReportValidation({
         trackRecord={trackRecord}
         scorecardRows={scorecard === undefined ? undefined : scorecard === null ? null : baseline}
         baselineLabel={baselineLabel}
-        reform={readers && { countryId, paths, readers, region }}
+        reform={currentLawOnly ? undefined : readers && { countryId, paths, readers, region }}
         countryId={countryId}
       />
     </Stack>
