@@ -120,7 +120,8 @@ class NoDraftHouseholdError extends Error {
 }
 
 /**
- * The saved household the draft names, or null when it no longer opens:
+ * The saved household the draft names (or a new household's page last
+ * saved), or null when it no longer opens:
  * deleted since (`get` answers null), saved before households moved to
  * API v2 (SavedHouseholdUnavailableError), or kept only in a browser
  * (BrowserOnlyIdError). The run then saves the household as a new one.
@@ -128,7 +129,7 @@ class NoDraftHouseholdError extends Error {
  * that trying again does not leave the reader with two copies of an
  * unchanged household.
  */
-async function savedHouseholdIfOpens(
+export async function savedHouseholdIfOpens(
   store: SavedHouseholdStore,
   savedHouseholdId: string
 ): Promise<SavedHousehold | null> {

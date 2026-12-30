@@ -182,7 +182,9 @@ describe('NewHouseholdView', () => {
     );
     mockRename.mockReset();
     mockRename.mockResolvedValue(undefined);
-    mockReadSaved.mockImplementation(async (savedHouseholdId: string) => ({ id: savedHouseholdId }));
+    mockReadSaved.mockImplementation(async (savedHouseholdId: string) => ({
+      id: savedHouseholdId,
+    }));
   });
 
   afterEach(() => {

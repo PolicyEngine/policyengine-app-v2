@@ -15,7 +15,12 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdRun } from '@/hooks/useHouseholdRun';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useRenameSavedHousehold, useSaveHousehold } from '@/hooks/useSavedHouseholds';
+import { savedHouseholdIfOpens } from '@/hooks/useRunHouseholdReport';
+import {
+  useRenameSavedHousehold,
+  useSavedHouseholdStore,
+  useSaveHousehold,
+} from '@/hooks/useSavedHouseholds';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import { cn } from '@/lib/utils';
 import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
@@ -78,6 +83,7 @@ export default function NewHouseholdView({
   const variables = useV3Variables();
   const saveHousehold = useSaveHousehold();
   const renameHousehold = useRenameSavedHousehold();
+  const { store: savedHouseholdStore } = useSavedHouseholdStore();
 
   const [name, setName] = useState('');
   const [open, setOpen] = useState(true);
@@ -111,24 +117,31 @@ export default function NewHouseholdView({
       const sent = householdAsSent(household, reduxStore.getState().metadata, String(year));
       const label = name.trim();
       const last = lastSave.current;
-      // Unchanged since a start that failed: the household is used again,
-      // renamed if only its name changed, as Build's run reuses its own.
-      if (last && haveSameStoredContent(sent, last.saved.household)) {
-        if (last.label === label) {
-          return last.saved;
+      // Unchanged since a start that failed, and still saved: the household
+      // is used again, renamed if only its name changed. It is read again
+      // first, as Build's run reads its own, so that one deleted since (as
+      // from another tab) is saved again below.
+      const reusable =
+        last &&
+        haveSameStoredContent(sent, last.saved.household) &&
+        (!savedHouseholdStore ||
+          (await savedHouseholdIfOpens(savedHouseholdStore, last.saved.id)) !== null)
+          ? last
+          : null;
+      if (reusable) {
+        if (reusable.label === label) {
+          return reusable.saved;
         }
         try {
-          await renameHousehold.mutateAsync({ savedHouseholdId: last.saved.id, label });
-          const renamed = { ...last.saved, label };
+          await renameHousehold.mutateAsync({ savedHouseholdId: reusable.saved.id, label });
+          const renamed = { ...reusable.saved, label };
           lastSave.current = { label, saved: renamed };
           return renamed;
         } catch (error) {
-          // Deleted since, as from another tab: saved again below, as Build's
-          // run saves a household that no longer opens.
+          // Deleted between the read and the rename: saved again below.
           if (!isV2ApiError(error, 404)) {
             throw error;
           }
-          lastSave.current = null;
         }
       }
       const saved = await saveHousehold.mutateAsync({ household: sent, label });
