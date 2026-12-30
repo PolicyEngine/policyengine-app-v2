@@ -180,6 +180,9 @@ export function summarizeIntervals(
 /** What an unnamed reform, and its report, is called. */
 export const UNTITLED_REFORM = 'Untitled reform';
 
+/** What a report of current law alone is called. */
+export const CURRENT_LAW_REPORT_TITLE = 'Current law';
+
 /** What a household with no name is called: in Build's household section and in Your households. */
 export const UNTITLED_HOUSEHOLD = 'Untitled household';
 
@@ -198,7 +201,31 @@ export function savedDynamicName(savedDynamic: { label?: string | null }): strin
 export const UNTITLED_ASSUMPTIONS = 'Untitled assumptions';
 
 /** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
-export function isUntitledReform(name: string | null | undefined): boolean {
+function isUntitledReform(name: string | null | undefined): boolean {
   const trimmed = (name ?? '').trim();
   return trimmed === '' || trimmed === UNTITLED_REFORM || trimmed === 'Draft reform';
+}
+
+/** Whether a report's name is one the app gave it. Only one that ran no reform was called "Current law". */
+export function isUntitledReport(name: string | null | undefined, ranReform: boolean): boolean {
+  return isUntitledReform(name) || (!ranReform && name?.trim() === CURRENT_LAW_REPORT_TITLE);
+}
+
+/** What a report with no name of its own is called: by whether it runs a reform. */
+export function unnamedReportTitle(runsReform: boolean): string {
+  return runsReform ? UNTITLED_REFORM : CURRENT_LAW_REPORT_TITLE;
+}
+
+/**
+ * The app's name for a report after a change: "Untitled reform" once it runs
+ * a reform, "Current law" once it runs none. Null when the report keeps the
+ * name it has: a person gave it, or the report runs a reform as it did.
+ */
+export function appTitleAfterChange(
+  name: string,
+  { ranReform, runsReform }: { ranReform: boolean; runsReform: boolean }
+): string | null {
+  return isUntitledReport(name, ranReform) && !(ranReform && runsReform)
+    ? unnamedReportTitle(runsReform)
+    : null;
 }

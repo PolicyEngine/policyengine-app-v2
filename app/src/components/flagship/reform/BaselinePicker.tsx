@@ -46,7 +46,7 @@ export function savedReformName(reform: Pick<Reform, 'label'>): string {
 }
 
 /** A saved reform without its dynamic parameters, among its changes and its missing ones. */
-function reformPolicyOnly(reform: Reform, isDynamic: (path: string) => boolean): Reform {
+export function reformPolicyOnly(reform: Reform, isDynamic: (path: string) => boolean): Reform {
   if (!reform.parameters.some((parameter) => isDynamic(parameter.name))) {
     return reform;
   }
@@ -225,18 +225,26 @@ interface BaselinePickerProps {
   reforms: Reform[];
   /** What the draft's report is compared with, when no saved reform has it. */
   reportComparison?: Reform;
+  /**
+   * What the choice is, over it and in the trigger's name ("Compared with:
+   * Current law"): a saved household's run box chooses its "Reform".
+   */
+  label?: string;
 }
 
 /**
  * What the report compares the reform with: current law, or one of the
  * reforms saved in Your reforms. It sits beside the year and population
- * pickers and reads the same way: "Compared with Current law".
+ * pickers and reads the same way: "Compared with Current law". A saved
+ * household's run box offers the same choice as its reform, under its own
+ * `label`.
  */
 export default function BaselinePicker({
   value,
   onChange,
   reforms,
   reportComparison,
+  label = 'Compared with',
 }: BaselinePickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -278,7 +286,7 @@ export default function BaselinePicker({
       <PopoverTrigger asChild>
         <PickerButton
           icon={<IconScale size={16} />}
-          label="Compared with"
+          label={label}
           choice={currentLabel}
           choiceMaxWidth={200}
           open={open}

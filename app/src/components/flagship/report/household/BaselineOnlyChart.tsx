@@ -35,10 +35,9 @@ import { currencySymbol } from '@/utils/formatters';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
 import {
-  buildHouseholdVariationEarningsAxis,
-  getHouseholdVariationIndexForEarnings,
-  getHouseholdVariationMaxEarnings,
   valueAtOwnEarnings,
+  variationChartEarnings,
+  type EarningsAxis,
 } from '@/utils/householdVariationAxes';
 import { capitalizeFirst } from '@/utils/parameterLabels';
 
@@ -54,6 +53,8 @@ interface Props {
   variablePicker?: ReactNode;
   /** What the card shows where its chart would be, while there is no chart to draw. */
   inPlaceOfChart?: ReactNode;
+  /** The earnings that a stored calculation varied; the app's own axis without one. */
+  earningsAxis?: EarningsAxis | null;
 }
 
 function EarningsTooltip({ active, payload, label, formatValue, symbol }: any) {
@@ -91,6 +92,7 @@ export default function BaselineOnlyChart({
   tidyChart = false,
   variablePicker,
   inPlaceOfChart,
+  earningsAxis,
 }: Props) {
   const countryId = useCurrentCountry();
   const isAnimationActive = useChartAnimation();
@@ -112,9 +114,10 @@ export default function BaselineOnlyChart({
       baseline,
       metadata
     ) as number;
-    const maxEarnings = getHouseholdVariationMaxEarnings(currentEarnings);
-    const xValues = buildHouseholdVariationEarningsAxis(maxEarnings);
-    const currentIndex = getHouseholdVariationIndexForEarnings(currentEarnings, maxEarnings);
+    const { maxEarnings, xValues, currentIndex } = variationChartEarnings(
+      currentEarnings,
+      earningsAxis
+    );
     const chartData = xValues.map((earnings, index) => ({
       earnings,
       value: yValues[index],
@@ -131,7 +134,7 @@ export default function BaselineOnlyChart({
       xTicks: getNiceTicks([0, maxEarnings]),
       yTicks: getNiceTicks([Math.min(...yNumValues), Math.max(...yNumValues)]),
     };
-  }, [baseline, baselineVariation, metadata, variableName, year]);
+  }, [baseline, baselineVariation, earningsAxis, metadata, variableName, year]);
 
   if (!variable) {
     return <div role="alert">Variable not found</div>;
