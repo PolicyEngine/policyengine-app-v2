@@ -49,6 +49,7 @@ import { ErrorState } from '@/components/flagship/states';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import {
+  useFlagshipHouseholdPolicies,
   useRequestedHouseholdRun,
   useSaveCalculatedHousehold,
   type PlaceRequestedHouseholdReport,
@@ -89,6 +90,7 @@ import {
   trackHouseholdVariableAdded,
 } from '@/utils/analytics';
 import { HouseholdValidation } from '@/utils/HouseholdValidation';
+import type { PartPolicies } from '@/utils/householdValues';
 import { getNormalizedVariableMetadata } from '@/utils/variableMetadata';
 import { getInputVariables } from '@/utils/VariableResolver';
 
@@ -460,9 +462,26 @@ function HouseholdTab({
   const suggestedVariables = useSuggestedInputs(reformChangesNothing ? [] : reformPaths, countryId);
   const metadata = useSelector((state: RootState) => state.metadata);
   // What each household report calculates: the variables the tab reads.
+  const policyIds = useMemo(
+    () => [baselinePolicyId, reformPolicyId],
+    [baselinePolicyId, reformPolicyId]
+  );
+  const policyQuery = useFlagshipHouseholdPolicies({
+    countryId,
+    policyIds,
+    enabled: true,
+    forBreakdown: true,
+  });
+  const partPolicies = useMemo(
+    () => ({
+      baseline: policyQuery.policies.find(({ id }) => id === baselinePolicyId),
+      reform: policyQuery.policies.find(({ id }) => id === reformPolicyId),
+    }),
+    [policyQuery.policies, baselinePolicyId, reformPolicyId]
+  );
   const variables = useMemo(
-    () => householdTabVariables(countryId, year, metadata),
-    [countryId, year, metadata]
+    () => householdTabVariables(countryId, year, metadata, partPolicies),
+    [countryId, year, metadata, partPolicies]
   );
   const dynamicId = savedHouseholds?.dynamicId ?? null;
   // A re-run carries the owner's credential, so API v2 records it as theirs.
@@ -741,6 +760,20 @@ function HouseholdTab({
   );
   const saveNotice = saveError && <SaveFailureNotice message={saveError} />;
 
+  if (policyQuery.error) {
+    return (
+      <ErrorState
+        compact
+        title="The report's policies could not be loaded"
+        description={policyQuery.error.message}
+        onRetry={policyQuery.retry}
+      />
+    );
+  }
+  if (policyQuery.isLoading) {
+    return <Text role="status">Loading the report&apos;s policies...</Text>;
+  }
+
   if (households.length === 0) {
     return (
       <Stack style={{ gap: spacing.md }}>
@@ -835,6 +868,8 @@ function HouseholdTab({
       {/* Every household stays mounted, so a run carries on while another shows. */}
       {households.map((household) => (
         <HouseholdCard
+          partPolicies={partPolicies}
+          tabVariables={variables}
           key={household.key}
           householdKey={household.key}
           label={household.name}
@@ -988,6 +1023,8 @@ function HouseholdCard({
   region,
   baselinePolicyId,
   reformPolicyId,
+  partPolicies,
+  tabVariables,
   dynamicId,
   entry,
   placeReport,
@@ -1014,6 +1051,8 @@ function HouseholdCard({
   region?: string;
   baselinePolicyId: string;
   reformPolicyId: string;
+  partPolicies: PartPolicies;
+  tabVariables: string[];
   /** On API v2, the dynamic both sides run with: the economy report's. */
   dynamicId?: string | null;
   /**
@@ -1074,6 +1113,7 @@ function HouseholdCard({
   // out of date.
   const { requested, run, running, failed, result, request, retry, shows } =
     useRequestedHouseholdRun({
+      tabVariables,
       year,
       baselinePolicyId,
       reformPolicyId,
@@ -1242,9 +1282,10 @@ function HouseholdCard({
       output(result.baseline),
       output(result.reform),
       metadata as unknown as MetadataState,
-      year
+      year,
+      partPolicies
     );
-  }, [result, metadata, countryId, year]);
+  }, [result, metadata, countryId, year, partPolicies]);
   const resultId = result?.householdId;
   const variationStartedAt =
     variationRun && variationRun.householdId === resultId ? variationRun.startedAt : undefined;

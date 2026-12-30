@@ -378,12 +378,18 @@ function SavedHouseholdReportContent({
     knownReport?.year !== undefined && knownReport.year !== null
       ? String(knownReport.year)
       : (ownRecord?.year ?? null);
+  const baselinePolicyId = knownReport?.baseline_simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
+  const reformPolicyId = knownReport?.reform_simulation?.policy_id ?? undefined;
+  const reportPolicies = useV2ReportPolicies(countryId, [baselinePolicyId, reformPolicyId]);
   const pageVariables = useMemo(
     () =>
       pageYear
-        ? householdTabVariables(countryId, pageYear, metadata as unknown as MetadataState)
+        ? householdTabVariables(countryId, pageYear, metadata as unknown as MetadataState, {
+            baseline: reportPolicies.policies.find(({ id }) => id === baselinePolicyId),
+            reform: reportPolicies.policies.find(({ id }) => id === reformPolicyId),
+          })
         : [],
-    [pageYear, countryId, metadata]
+    [pageYear, countryId, metadata, reportPolicies.policies, baselinePolicyId, reformPolicyId]
   );
   const completion = useQuery({
     queryKey: [
@@ -482,14 +488,6 @@ function SavedHouseholdReportContent({
       return reportYearLabel(year, countryId);
     }
   }, [details, pageYear, stored.data, countryId, metadata.variables]);
-  // The policies the report links (`/v2/policies`), checked against the
-  // current model; its "Policy changes" reads them too, and its cover names
-  // the baseline's, while the run calculates as well.
-  const baselinePolicyId = knownReport?.baseline_simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
-  const reportPolicies = useV2ReportPolicies(countryId, [
-    baselinePolicyId,
-    knownReport?.reform_simulation?.policy_id ?? undefined,
-  ]);
   // The baseline's name, when it isn't current law, as an economy report's
   // page names it: by the saved report's baseline reform, else as a policy
   // without a name.

@@ -34,6 +34,7 @@ import {
   flagshipReportQueryKeys,
   forgetAccountReportMetaOf,
   prepareV2RunRecords,
+  provisionParameters,
   type RunReportBaseline,
   type RunReportProvision,
   type SavedReportChanges,
@@ -232,7 +233,10 @@ export function useRunHouseholdReport() {
           baselinePolicyId: prepared.baselinePolicyId,
           reformPolicyId: prepared.reformPolicyId,
           dynamicId: prepared.dynamicId,
-          variables: householdTabVariables(countryId, String(year), metadata),
+          variables: householdTabVariables(countryId, String(year), metadata, {
+            baseline: { parameters: prepared.comparison?.parameters },
+            reform: { parameters: provisionParameters(provisions) },
+          }),
         },
         reportClient
       );

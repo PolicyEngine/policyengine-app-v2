@@ -1,6 +1,11 @@
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { MetadataState } from '@/types/metadata';
-import { getParameterNamedParts, getValueFromHousehold } from '@/utils/householdValues';
+import {
+  compareParts,
+  getValueFromHousehold,
+  type Membership,
+  type PartPolicies,
+} from '@/utils/householdValues';
 
 /** One programme, tax or benefit whose amount the reform changes. */
 export interface HouseholdProgrammeChange {
@@ -84,26 +89,6 @@ function total(name: string, household: HouseholdCalculationOutput, metadata: Me
 }
 
 /**
- * A variable's parts as the net income breakdown reads them: a list, or a
- * parameter naming one (on the v2 routes from the catalog's part values,
- * as the parameter list holds only what has loaded).
- */
-function parts(list: unknown, metadata: MetadataState, year: string): string[] {
-  if (Array.isArray(list)) {
-    return list;
-  }
-  if (typeof list === 'string') {
-    return getParameterNamedParts(
-      list,
-      `${year}-01-01`,
-      metadata.parameters,
-      metadata.v2PartParameterValues
-    );
-  }
-  return [];
-}
-
-/**
  * A variable's parts in net income's tree, as the net income breakdown
  * lists them: its adds and subtracts, or, for a total the model calculates
  * by a formula, the parts the breakdown lists for it (all added).
@@ -112,16 +97,23 @@ function treeParts(
   name: string,
   countryId: string,
   metadata: MetadataState,
-  year: string
-): { part: string; subtracted: boolean }[] {
+  year: string,
+  policies?: PartPolicies
+): { part: string; subtracted: boolean; membership?: Membership }[] {
   const variable = metadata.variables[name];
-  const adds = parts(variable.adds, metadata, year);
-  const subtracts = parts(variable.subtracts, metadata, year);
-  const added =
-    adds.length + subtracts.length > 0 ? adds : (FORMULA_PARTS[countryId]?.[name] ?? []);
+  const adds = compareParts(variable.adds, year, metadata, policies);
+  const subtracts = compareParts(variable.subtracts, year, metadata, policies);
+  if (
+    !adds.length &&
+    !subtracts.length &&
+    typeof variable.adds !== 'string' &&
+    typeof variable.subtracts !== 'string'
+  ) {
+    return (FORMULA_PARTS[countryId]?.[name] ?? []).map((part) => ({ part, subtracted: false }));
+  }
   return [
-    ...added.map((part) => ({ part, subtracted: false })),
-    ...subtracts.map((part) => ({ part, subtracted: true })),
+    ...adds.map((item) => ({ ...item, subtracted: false })),
+    ...subtracts.map((item) => ({ ...item, subtracted: true })),
   ];
 }
 
@@ -135,7 +127,8 @@ function treeParts(
 export function netIncomeTreeVariables(
   countryId: string,
   metadata: MetadataState,
-  year: string
+  year: string,
+  policies?: PartPolicies
 ): string[] {
   const seen = new Set<string>();
   const visit = (name: string) => {
@@ -143,7 +136,7 @@ export function netIncomeTreeVariables(
       return;
     }
     seen.add(name);
-    treeParts(name, countryId, metadata, year).forEach(({ part }) => visit(part));
+    treeParts(name, countryId, metadata, year, policies).forEach(({ part }) => visit(part));
   };
   visit('household_net_income');
   return [...seen];
@@ -160,37 +153,47 @@ export function householdProgrammeChanges(
   baseline: HouseholdCalculationOutput,
   reform: HouseholdCalculationOutput,
   metadata: MetadataState,
-  year: string
+  year: string,
+  policies?: PartPolicies
 ): HouseholdProgrammeChange[] {
   const changes: HouseholdProgrammeChange[] = [];
   const seen = new Set<string>();
 
-  const walk = (name: string, sign: 1 | -1) => {
+  const delta = (name: string, membership?: Membership) =>
+    (membership === 'excludes' ? 0 : total(name, reform, metadata)) -
+    (membership === 'includes' ? 0 : total(name, baseline, metadata));
+
+  const walk = (name: string, sign: 1 | -1, membership?: Membership) => {
     const variable = metadata.variables[name];
     if (!variable || seen.has(name)) {
       return;
     }
     seen.add(name);
-    const change = total(name, reform, metadata) - total(name, baseline, metadata);
-    const children = treeParts(name, baseline.countryId, metadata, year)
-      .map(({ part, subtracted }) => ({
-        child: part,
-        sign: (subtracted ? -sign : sign) as 1 | -1,
-      }))
-      .filter(({ child }) => metadata.variables[child])
-      .map(({ child, sign: childSign }) => ({
-        child,
-        childSign,
-        effect: childSign * (total(child, reform, metadata) - total(child, baseline, metadata)),
-      }))
+    const change = delta(name, membership);
+    const parts = membership ? [] : treeParts(name, baseline.countryId, metadata, year, policies);
+    const children = parts
+      .filter(({ part }) => metadata.variables[part])
+      .map(({ part, subtracted, membership: childMembership }) => {
+        const childSign = (subtracted ? -sign : sign) as 1 | -1;
+        return {
+          part,
+          childSign,
+          childMembership,
+          effect: childSign * delta(part, childMembership),
+        };
+      })
       .filter(({ effect }) => Math.abs(effect) >= EPSILON);
     const explained = children.reduce((sum, { effect }) => sum + effect, 0);
     if (children.length > 0 && Math.abs(explained - sign * change) < 1) {
-      children.forEach(({ child, childSign }) => walk(child, childSign));
+      children.forEach(({ part, childSign, childMembership }) =>
+        walk(part, childSign, childMembership)
+      );
     } else if (Math.abs(change) >= EPSILON) {
       changes.push({
         variable: name,
-        label: sentenceStart(variable.label ?? name),
+        label: membership
+          ? `The reform ${membership} ${variable.label ?? name}`
+          : sentenceStart(variable.label ?? name),
         change,
         effect: sign * change,
       });

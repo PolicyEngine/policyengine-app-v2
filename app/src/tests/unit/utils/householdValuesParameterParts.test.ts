@@ -73,3 +73,37 @@ describe('getParameterNamedParts', () => {
     expect(withoutEntry).toEqual([]);
   });
 });
+
+describe('dated policy list overrides', () => {
+  test.each([
+    ['2025-12-31', ['snap']],
+    ['2026-01-01', ['ssi']],
+    ['2026-12-31', ['ssi']],
+    ['2027-01-01', ['snap', 'ssi', 'wic']],
+    ['2028-01-01', []],
+    ['2029-01-01', ['snap', 'ssi']],
+  ])('uses the effective list on %s', (instant, expected) => {
+    const policy = {
+      parameters: [
+        {
+          name: BENEFITS_PARAMETER_PATH,
+          values: [
+            { startDate: '2026-01-01', endDate: '2026-12-31', value: ['ssi'] },
+            { startDate: '2027-01-01', endDate: '2027-12-31', value: ['snap', 'ssi', 'wic'] },
+            { startDate: '2028-01-01', endDate: '2028-12-31', value: [] },
+          ],
+        },
+      ],
+    };
+
+    const parts = getParameterNamedParts(
+      BENEFITS_PARAMETER_PATH,
+      instant,
+      V1_PARAMETERS,
+      BENEFITS_PART_VALUES,
+      policy
+    );
+
+    expect(parts).toEqual(expected);
+  });
+});

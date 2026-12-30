@@ -147,3 +147,33 @@ describe('householdProgrammeChanges', () => {
     expect(householdProgrammeChanges(household({}), household({}), METADATA, YEAR)).toEqual([]);
   });
 });
+
+test('excluding an unchanged tax from deductions raises net income', () => {
+  const name = 'gov.example.deductions';
+  const metadata = {
+    ...METADATA,
+    variables: {
+      ...METADATA.variables,
+      household_net_income: { ...METADATA.variables.household_net_income, subtracts: name },
+    },
+    v2PartParameterValues: { [name]: { '2026-01-01': ['income_tax', 'national_insurance'] } },
+  };
+  const reform = household({});
+  reform.householdData.households!['your household'].household_net_income = { [YEAR]: 29000 };
+  const values = [
+    { startDate: '2026-01-01', endDate: '2026-12-31', value: ['national_insurance'] },
+  ];
+
+  const changes = householdProgrammeChanges(household({}), reform, metadata, YEAR, {
+    reform: { parameters: [{ name, values }] },
+  });
+
+  expect(changes).toEqual([
+    {
+      variable: 'income_tax',
+      label: 'The reform excludes Income Tax',
+      change: -3000,
+      effect: 3000,
+    },
+  ]);
+});
