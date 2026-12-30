@@ -50,12 +50,22 @@ function keyAreaRowsByName(
   codeField: 'constituency_code' | 'local_authority_code'
 ): AreaImpactsByName {
   const byName: AreaImpactsByName = {};
+  const seenCodes = new Set<string>();
   for (const row of rows) {
     const name = row?.[nameField] ?? row?.[codeField];
     if (!name) {
       continue;
     }
     const code = row?.[codeField];
+    if (code) {
+      if (seenCodes.has(code)) {
+        throw new Error(`Duplicate ${codeField}: ${code}`);
+      }
+      seenCodes.add(code);
+    }
+    if (Object.hasOwn(byName, name)) {
+      throw new Error(`Duplicate ${nameField}: ${name}`);
+    }
     const area: UKAreaImpact = {
       average_household_income_change: row.average_household_income_change,
       relative_household_income_change: row.relative_household_income_change,
