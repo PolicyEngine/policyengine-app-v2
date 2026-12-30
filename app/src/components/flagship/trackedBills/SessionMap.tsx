@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ComposableMap, Geographies, Geography } from 'react-simple-maps';
 import { STATE_NAMES } from '@/api/billFeed';
 import { Text } from '@/components/ui';
@@ -171,6 +171,7 @@ export default function SessionMap({
 }: SessionMapProps) {
   const { topology, failed } = useStatesTopology(US_STATES_TOPOJSON_PATH);
   const [hover, setHover] = useState<Hover | null>(null);
+  const tooltipId = useId();
 
   if (failed) {
     return (
@@ -199,6 +200,8 @@ export default function SessionMap({
     count: counts[code] ?? 0,
   });
   const hovered = hover ? { ...hover, ...describe(hover.code) } : null;
+  /** The hovered or focused state names the tooltip as its description. */
+  const describedBy = (code: string) => (hover?.code === code ? tooltipId : undefined);
 
   return (
     <div style={{ position: 'relative', width: '100%' }} onMouseLeave={() => setHover(null)}>
@@ -264,6 +267,7 @@ export default function SessionMap({
                       geography={geo}
                       role="button"
                       aria-label={stateMapLabel(code, info.status, info.progress, info.count)}
+                      aria-describedby={describedBy(code)}
                       aria-pressed={selected === code}
                       onClick={() => onSelect(code)}
                       onKeyDown={(event) => activateOnKey(event, () => onSelect(code))}
@@ -349,6 +353,7 @@ export default function SessionMap({
                       role="button"
                       tabIndex={0}
                       aria-label={stateMapLabel('DC', dc.status, dc.progress, dc.count)}
+                      aria-describedby={describedBy('DC')}
                       aria-pressed={selected === 'DC'}
                       transform={`translate(${dcCallout[0]}, ${dcCallout[1]})`}
                       onClick={() => onSelect('DC')}
@@ -395,7 +400,7 @@ export default function SessionMap({
 
       {hovered && (
         <div
-          // Visual only: each state's button name already says all of this.
+          id={tooltipId}
           role="tooltip"
           style={{
             position: 'absolute',

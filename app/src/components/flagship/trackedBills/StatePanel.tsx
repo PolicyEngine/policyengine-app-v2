@@ -296,6 +296,7 @@ export default function StatePanel({
             >
               Session dates: source
               <IconExternalLink size={12} aria-hidden />
+              <span className="tw:sr-only"> (opens in a new tab)</span>
             </a>
           )}
         </>

@@ -205,8 +205,11 @@ describe('TrackedBillsPage', () => {
       act(() => georgia.focus());
 
       // Then
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('In session · Day 23 of 88');
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip).toHaveTextContent('In session · Day 23 of 88');
       expect(georgia).toHaveAccessibleName('Georgia: in session, day 23 of 88, 2 analyses');
+      expect(georgia).toHaveAttribute('aria-describedby', tooltip.id);
+      expect(await mapState('New York')).not.toHaveAttribute('aria-describedby');
 
       // When
       await user.keyboard('{Enter}');
@@ -214,6 +217,19 @@ describe('TrackedBillsPage', () => {
       // Then
       expect(location()).toHaveTextContent('state=ga');
       expect(georgia).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test("given a state's session then its source link says it opens in a new tab", async () => {
+      // When
+      renderSection('/us/bills?session=2027&view=map&state=ga');
+
+      // Then
+      const panel = await screen.findByRole('region', { name: 'Georgia' });
+      const source = within(panel).getByRole('link', {
+        name: 'Session dates: source (opens in a new tab)',
+      });
+      expect(source).toHaveAttribute('href', 'https://www.legis.ga.gov/');
+      expect(source).toHaveAttribute('target', '_blank');
     });
 
     test('given a state with no analyses is selected then the panel says so and offers to request one', async () => {
