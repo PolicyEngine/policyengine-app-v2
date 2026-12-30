@@ -105,11 +105,30 @@ vi.mock('@/hooks/useRunHouseholdReport', async () => {
 
 const mockSave = vi.fn();
 const mockRename = vi.fn();
+// The saved household as the store reads it again: null once it was deleted.
+const mockReadSaved = vi.fn();
 vi.mock('@/hooks/useSavedHouseholds', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSavedHouseholds')>()),
   useSaveHousehold: () => ({ mutateAsync: mockSave, isPending: false }),
   useRenameSavedHousehold: () => ({ mutateAsync: mockRename, isPending: false }),
+  useSavedHouseholdStore: () => ({
+    store: { get: mockReadSaved },
+    scope: 'signed-in',
+    countryId: 'us',
+  }),
 }));
+
+/** The user-household association a second save makes, apart from the first's. */
+const SECOND_SAVED_NEW_HOUSEHOLD_ID = 'b7a1c2d3-0000-4000-8000-000000000002';
+
+/** Saves from now on make the second association. */
+const saveAsSecondAssociation = () =>
+  mockSave.mockImplementation(
+    async ({ household, label }: { household: Household; label: string }) => ({
+      ...savedNewHousehold(household, label),
+      id: SECOND_SAVED_NEW_HOUSEHOLD_ID,
+    })
+  );
 
 const mockFindReforms = vi.fn();
 vi.mock('@/api/reformStore', async (importOriginal) => ({
@@ -161,6 +180,9 @@ describe('NewHouseholdView', () => {
       async ({ household, label }: { household: Household; label: string }) =>
         savedNewHousehold(household, label)
     );
+    mockRename.mockReset();
+    mockRename.mockResolvedValue(undefined);
+    mockReadSaved.mockImplementation(async (savedHouseholdId: string) => ({ id: savedHouseholdId }));
   });
 
   afterEach(() => {
@@ -337,6 +359,7 @@ describe('NewHouseholdView', () => {
     expect(await within(bar).findByRole('alert')).toHaveTextContent(START_FAILED_MESSAGE);
     await nameHousehold(user, NEW_HOUSEHOLD_NAME);
     mockRunOutcome.fails = false;
+    saveAsSecondAssociation();
 
     // When
     await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
@@ -345,8 +368,34 @@ describe('NewHouseholdView', () => {
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
     expect(mockSave).toHaveBeenCalledTimes(2);
     expect(mockSave.mock.calls[1][0].label).toBe(NEW_HOUSEHOLD_NAME);
-    expect(mockRun.mock.calls[1][0].savedHousehold).toMatchObject({ label: NEW_HOUSEHOLD_NAME });
+    expect(mockRun.mock.calls[1][0].savedHousehold).toMatchObject({
+      id: SECOND_SAVED_NEW_HOUSEHOLD_ID,
+      label: NEW_HOUSEHOLD_NAME,
+    });
     expect(within(bar).queryByText(SAVE_FAILED_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  test('given the unchanged household pressed again after a start that failed, and its saved copy deleted since, then it is saved again and run', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockRunOutcome.fails = true;
+    const { bar } = await renderPage();
+    await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
+    expect(await within(bar).findByRole('alert')).toHaveTextContent(START_FAILED_MESSAGE);
+    mockReadSaved.mockResolvedValue(null);
+    mockRunOutcome.fails = false;
+    saveAsSecondAssociation();
+
+    // When
+    await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
+    expect(mockReadSaved).toHaveBeenCalledWith(SAVED_NEW_HOUSEHOLD_ID);
+    expect(mockSave).toHaveBeenCalledTimes(2);
+    expect(mockRun.mock.calls[1][0].savedHousehold).toMatchObject({
+      id: SECOND_SAVED_NEW_HOUSEHOLD_ID,
+    });
   });
 
   test('given a rename that fails for another reason then the page says so, saves nothing more and runs nothing', async () => {
