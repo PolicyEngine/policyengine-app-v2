@@ -10,7 +10,10 @@ import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunCont
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { useRegions } from '@/hooks/useRegions';
 import { V2_STATE_REPORT_REQUEST_CONCURRENCY } from '@/hooks/useV2StateDistrictRuns';
-import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  V2_REFORM_POLICY_ID,
+  v2DuplicateConstituencyReport,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   COMPUTE_DISTRICTS_LABEL,
   TIME_LIMIT_FAILURE,
@@ -421,5 +424,33 @@ describe('CongressionalDistrictSection on an API v2 report page', { timeout: 30_
     expect(stateApi.createdStates().length).toBeLessThanOrEqual(
       4 * V2_STATE_REPORT_REQUEST_CONCURRENCY
     );
+  });
+
+  test('given an unreadable state result then only that state fails and the other stays on the map', async () => {
+    // Given
+    vi.mocked(useRegions).mockReturnValue({
+      data: US_STATE_REGIONS.filter(({ code }) => code === CALIFORNIA || code === UTAH),
+    } as ReturnType<typeof useRegions>);
+    const stateApi = fakeV2StateApi({
+      create: (state, attempt) =>
+        state === CALIFORNIA && attempt === 0
+          ? { result: v2DuplicateConstituencyReport().result }
+          : {},
+    });
+    const user = userEvent.setup();
+
+    // When
+    renderV2Page({ stateApi });
+
+    // Then
+    expect(
+      await screen.findByText(`${stateName(CALIFORNIA)}: Duplicate constituency_code: E14001063.`)
+    ).toBeInTheDocument();
+    expect(await mapOf(stateDistricts(UTAH).length)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    const total = stateDistricts(UTAH).length + stateDistricts(CALIFORNIA).length;
+    expect(await mapOf(total)).toBeInTheDocument();
+    expect(createsFor(stateApi, CALIFORNIA)).toBe(2);
+    expect(createsFor(stateApi, UTAH)).toBe(1);
   });
 });

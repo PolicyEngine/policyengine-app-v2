@@ -150,12 +150,18 @@ function requestLimitFor(queryClient: QueryClient): ConcurrencyLimit {
   return limit;
 }
 
-/** Each state report's districts, read once per answer, so the merged map data holds between renders. */
-const districtsByReport = new WeakMap<V2EconomyReportItem, District[] | null>();
+type DistrictRead = { districts: District[] | null } | { error: string };
 
-function districtsOfReport(report: V2EconomyReportItem): District[] | null {
+/** Read each answer once, including answers that fail to normalize. */
+const districtsByReport = new WeakMap<V2EconomyReportItem, DistrictRead>();
+
+function districtsOfReport(report: V2EconomyReportItem): DistrictRead {
   if (!districtsByReport.has(report)) {
-    districtsByReport.set(report, stateReportDistricts(report));
+    try {
+      districtsByReport.set(report, { districts: stateReportDistricts(report) });
+    } catch (error) {
+      districtsByReport.set(report, { error: errorMessage(error) });
+    }
   }
   return districtsByReport.get(report)!;
 }
@@ -438,7 +444,11 @@ export function useV2StateDistrictRuns({
       };
     }
     if (report.status === 'succeeded') {
-      const districts = districtsOfReport(report);
+      const result = districtsOfReport(report);
+      if ('error' in result) {
+        return { kind: 'failed', error: result.error, retry: askAgain };
+      }
+      const { districts } = result;
       return districts ? { kind: 'in', districts } : { kind: 'no-districts' };
     }
     // Failed: asking again starts a new run on the current versions.
