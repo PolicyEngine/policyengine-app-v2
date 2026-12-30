@@ -104,6 +104,15 @@ export const US_DYNAMIC_PARAMETERS_RESULT: DynamicParametersResult = {
     'gov.simulation.labor_supply_responses.elasticities.substitution': null,
     simulation: null,
   },
+  node_descriptions: {
+    gov: null,
+    'gov.simulation': null,
+    'gov.simulation.capital_gains_responses': null,
+    'gov.simulation.labor_supply_responses': null,
+    'gov.simulation.labor_supply_responses.elasticities': null,
+    'gov.simulation.labor_supply_responses.elasticities.substitution': null,
+    simulation: null,
+  },
 };
 
 /** The UK's income elasticity of labour supply. */
@@ -138,6 +147,12 @@ export const UK_DYNAMIC_PARAMETERS_RESULT: DynamicParametersResult = {
     'gov.dynamic': null,
     'gov.simulation': null,
     'gov.simulation.labour_supply_responses': 'Labour supply responses',
+  },
+  node_descriptions: {
+    gov: null,
+    'gov.dynamic': null,
+    'gov.simulation': null,
+    'gov.simulation.labour_supply_responses': null,
   },
 };
 

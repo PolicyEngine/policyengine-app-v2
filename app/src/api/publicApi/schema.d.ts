@@ -444,7 +444,7 @@ export interface paths {
     put?: never;
     /**
      * Publish one of the current user's saved reports
-     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
+     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). A card's household shows one of the saved report's households: the household report report_id, which must be on the saved report (404 otherwise), its succeeded run run_id and the name the page calls it (1 to 255 characters). A card's chart draws one variable of that run, by the calculations POST /v2/reports/{report_id}/runs/{run_id}/household-calculations started: across_earnings, with the head's employment income varied, and at_own_earnings, without axes, or null; each names the baseline's and, unless the report has no reform, the reform's. They must be the run's own (404 otherwise), have succeeded, calculate the variable, and have at least one axis in across_earnings and none in at_own_earnings (409 otherwise); which input varies, and whether both sides' axes are the same, isn't checked. On a published household report, a chart is of the page's own run and names no household; on any other, it must name one (409). A card is on a page at most once, but may repeat for another household or another variable. With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
      */
     post: operations['publish_report_v2_user_reports__association_id__publication_post'];
     /**
@@ -456,7 +456,7 @@ export interface paths {
     head?: never;
     /**
      * Edit the current user's published report
-     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.
+     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content's arrangement, texts and household names are the whole page's, for every version; its household runs and charts are the newest version's, and earlier versions keep their own. A household already on the page may stay after it is taken off the saved report. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.
      */
     patch: operations['update_publication_v2_user_reports__association_id__publication_patch'];
     trace?: never;
@@ -472,7 +472,7 @@ export interface paths {
     put?: never;
     /**
      * Move the current user's published report to another run
-     * @description Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). Earlier versions stay, and readers may open them while show_past_versions is on. Running the report again never moves the page.
+     * @description Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). content replaces the page's content as it moves, checked as on publishing, such as with each household's newer run and charts; left out, the page keeps the content it has, and it can't be null. A household already on the page may stay after it is taken off the saved report. 404 for a published household report whose page would keep a chart of the run before. Earlier versions stay, each with the household runs and charts it showed, and readers may open them while show_past_versions is on. Running the report, or a household's, again never moves the page.
      */
     post: operations['add_publication_version_v2_user_reports__association_id__publication_versions_post'];
     delete?: never;
@@ -510,7 +510,7 @@ export interface paths {
     };
     /**
      * Read a published report
-     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window, the name of the reform it was compared with, and archived, true when its owner archived it; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
+     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window, the name of the reform it was compared with, and archived, true when its owner archived it; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). An earlier version's content is the page's now, with the household runs and charts that version showed, and without the household cards and charts it didn't show. The owner, the owner's notes and the owner's saved-reform IDs are left out.
      */
     get: operations['get_published_report_v2_published_reports__user_report_id__get'];
     put?: never;
@@ -866,7 +866,7 @@ export interface paths {
     put?: never;
     /**
      * Create or find an immutable policy
-     * @description Binds the policy to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores it once per content hash. A policy may not set the model's assumptions, the parameters under gov.simulation (plus simulation in the US and gov.dynamic in the UK): those answer 422 with code dynamic_parameters, and go in a dynamic through POST /v2/dynamics. Answers 201 when it creates the policy and 200 when identical content is already stored.
+     * @description Binds the policy to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores it once per content hash. The ID of a parameter's old name is stored as the ID of its current name in the same version; a policy that sets one parameter under both names with values that conflict answers 400. A policy may not set the model's assumptions, the parameters under gov.simulation (plus simulation in the US and gov.dynamic in the UK): those answer 422 with code dynamic_parameters, and go in a dynamic through POST /v2/dynamics. Answers 201 when it creates the policy and 200 when identical content is already stored.
      */
     post: operations['create_policy_v2_policies_post'];
     delete?: never;
@@ -903,7 +903,7 @@ export interface paths {
     put?: never;
     /**
      * Create or find an immutable dynamic
-     * @description Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.
+     * @description Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. The ID of a parameter's old name is stored as the ID of its current name in the same version; a dynamic that sets one parameter under both names with values that conflict answers 400. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.
      */
     post: operations['create_dynamic_v2_dynamics_post'];
     delete?: never;
@@ -1330,7 +1330,7 @@ export interface paths {
     };
     /**
      * List one level of a catalog version's dynamic parameter tree
-     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels, order and `logical_parameter_count` on each folder (null for a parameter).
+     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels and order. Each folder has its stored `description`, null when it has none, and its `logical_parameter_count` (both null for a parameter).
      */
     get: operations['list_dynamic_parameter_children_v2_dynamic_parameters_children_get'];
     put?: never;
@@ -1566,7 +1566,7 @@ export interface paths {
     };
     /**
      * Get every dynamic parameter of one PolicyEngine.py catalog version
-     * @description Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels of their ancestor nodes. It takes no names.
+     * @description Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels and descriptions of their ancestor nodes. It takes no names.
      */
     get: operations['get_catalog_dynamic_parameters_v2_model_catalog_dynamic_parameters_get'];
     put?: never;
@@ -2208,6 +2208,83 @@ export interface components {
       baseline: string[] | null;
       /** Reform */
       reform: string[] | null;
+    };
+    /**
+     * CardChart
+     * @description A chart of one variable of a household's run, by the calculations it draws.
+     *
+     *     ``across_earnings`` varies the head's employment income, and
+     *     ``at_own_earnings`` is at the household's own earnings, or None. Each is
+     *     an extra calculation API v2 stores (``household_run_calculations``). A
+     *     write checks only that the first have axes and the second none, not which
+     *     input varies or that both sides' axes are the same.
+     */
+    CardChart: {
+      /** Variable */
+      variable: string;
+      across_earnings: components['schemas']['SideCalculations'];
+      at_own_earnings?: components['schemas']['SideCalculations'] | null;
+    };
+    /**
+     * CardChartItem
+     * @description The chart a card draws of a household's run.
+     *
+     *     ``variable`` is the variable drawn, ``across_earnings`` the calculations
+     *     with the head's employment income varied, and ``at_own_earnings`` those
+     *     at the household's own earnings, or null. API v2 checks that the first
+     *     have axes and the second none, not which input varies or that both sides'
+     *     axes are the same.
+     */
+    CardChartItem: {
+      /** Variable */
+      variable: string;
+      across_earnings: components['schemas']['SideCalculationsItem'];
+      at_own_earnings: components['schemas']['SideCalculationsItem'] | null;
+    };
+    /**
+     * CardHousehold
+     * @description The household a card shows, by its household report and that report's run.
+     *
+     *     ``report_id`` is the household report, ``run_id`` the run of it whose
+     *     results the card shows, and ``name`` what the page calls the household.
+     */
+    CardHousehold: {
+      /**
+       * Report Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      run_id: string;
+      /** Name */
+      name: string;
+    };
+    /**
+     * CardHouseholdItem
+     * @description The household a card shows.
+     *
+     *     ``report_id`` is its household report's ID, ``run_id`` the run of that
+     *     report whose results the card shows (``GET
+     *     /v2/reports/{report_id}?run_id=``), and ``name`` what the page calls it.
+     */
+    CardHouseholdItem: {
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Name */
+      name: string;
     };
     /**
      * CliffCalculationItem
@@ -3894,7 +3971,9 @@ export interface components {
      *     order. node_labels maps each ancestor of a parameter that the version
      *     stores as a parameter node to the node's stored label (null when it has
      *     none), for breadcrumbs and grouping; a bracket index such as ``rates[0]``
-     *     counts as a child of its schedule ``rates``.
+     *     counts as a child of its schedule ``rates``. node_descriptions has
+     *     node_labels' keys, each mapped to the node's stored description (null when
+     *     the country package gives none).
      */
     MetadataCatalogDynamicParametersResult: {
       /** Policyengine Version */
@@ -3905,6 +3984,10 @@ export interface components {
       parameters: components['schemas']['MetadataCatalogParameter'][];
       /** Node Labels */
       node_labels: {
+        [key: string]: string | null;
+      };
+      /** Node Descriptions */
+      node_descriptions: {
         [key: string]: string | null;
       };
     };
@@ -4582,9 +4665,8 @@ export interface components {
      *     explorer shows them in. The latter is the same in both views, and null for
      *     a node of a version whose stored tree was written without counts. A
      *     parameter leaf carries the parameter's summary, which holds its
-     *     description, and null counts. description is a node's of
-     *     the policy parameter tree, null when the country package states none; it
-     *     is null for every parameter leaf and in the dynamic parameter tree.
+     *     description, and null counts. description is a node's, null when the
+     *     country package states none; it is null for every parameter leaf.
      */
     MetadataParameterChild: {
       /** Path */
@@ -5019,6 +5101,11 @@ export interface components {
      *     the Markdown ``side_text`` beside the card: a half-width card always has
      *     some, so no page shows half a row empty, and a full-width one never does.
      *     ``caption`` is a line of Markdown below the card, or None.
+     *
+     *     ``household`` is the household the card shows, or None for a card of the
+     *     published report itself. ``chart`` is the chart it draws of the
+     *     household's run, or, on a published household report's page, of the
+     *     page's own run; None for a card that draws none.
      */
     OutputBlock: {
       /**
@@ -5038,6 +5125,8 @@ export interface components {
       caption?: string | null;
       /** Side Text */
       side_text?: string | null;
+      household?: components['schemas']['CardHousehold'] | null;
+      chart?: components['schemas']['CardChart'] | null;
     };
     /**
      * OutputBlockItem
@@ -5046,7 +5135,10 @@ export interface components {
      *     ``width`` is the width of the page's text, or half of it with the
      *     Markdown ``side_text`` beside the card; ``side_text`` is null for a
      *     full-width card. ``caption`` is a line of Markdown below the card, or
-     *     null.
+     *     null. ``household`` is the household the card shows, or null for a card
+     *     of the published report itself. ``chart`` is the chart it draws, of the
+     *     household's run or, on a published household report, of the page's own
+     *     run; it is null for a card that draws none.
      */
     OutputBlockItem: {
       /**
@@ -5065,6 +5157,8 @@ export interface components {
       caption: string | null;
       /** Side Text */
       side_text: string | null;
+      household: components['schemas']['CardHouseholdItem'] | null;
+      chart: components['schemas']['CardChartItem'] | null;
     };
     /**
      * PackageVersionsItem
@@ -5527,7 +5621,7 @@ export interface components {
     };
     /**
      * PublicationVersionRequest
-     * @description The run the published report moves to, as its new version.
+     * @description The run the published report moves to, as its new version, and its content.
      */
     PublicationVersionRequest: {
       /**
@@ -5536,6 +5630,8 @@ export interface components {
        * @description Exact resource UUID
        */
       run_id: string;
+      /** Content */
+      content?: (components['schemas']['MarkdownBlock'] | components['schemas']['OutputBlock'])[];
     };
     /**
      * PublishedImageItem
@@ -6620,6 +6716,38 @@ export interface components {
       updated_at: string;
       /** Households */
       households: components['schemas']['SharedReportHouseholdItem'][];
+    };
+    /**
+     * SideCalculations
+     * @description A household run's extra calculation of each side.
+     *
+     *     ``reform`` is None for a household report without a reform.
+     */
+    SideCalculations: {
+      /**
+       * Baseline
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      baseline: string;
+      /** Reform */
+      reform?: string | null;
+    };
+    /**
+     * SideCalculationsItem
+     * @description The calculation of each side of a household's run, by ID.
+     *
+     *     ``GET /v2/household-run-calculations/{calculation_id}`` reads one.
+     *     ``reform`` is null for a household report without a reform.
+     */
+    SideCalculationsItem: {
+      /**
+       * Baseline
+       * Format: uuid
+       */
+      baseline: string;
+      /** Reform */
+      reform: string | null;
     };
     /**
      * SimulationCreateRequest
@@ -11359,7 +11487,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report does not exist or belongs to another user, or the run is not one of its report's runs. */
+      /** @description The saved report does not exist or belongs to another user; the run is not one of its report's runs; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -11368,7 +11496,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report is published already, names only a v1 report output or has no name; the run has not succeeded; or another published report has the slug, or had it before. */
+      /** @description The saved report is published already, names only a v1 report output or has no name; the run has not succeeded; another published report has the slug, or had it before; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -11537,7 +11665,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report does not exist, belongs to another user, or is not published. */
+      /** @description The saved report does not exist, belongs to another user or is not published; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -11546,7 +11674,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description Another published report has the slug, or had it before. */
+      /** @description Another published report has the slug, or had it before; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -11638,7 +11766,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report does not exist, belongs to another user or is not published, or the run is not one of its report's runs. */
+      /** @description The saved report does not exist, belongs to another user or is not published; the run is not one of its report's runs; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -11647,7 +11775,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The run has not succeeded, or the page has shown it already. */
+      /** @description The run has not succeeded, or the page has shown it already; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page. */
       409: {
         headers: {
           [name: string]: unknown;

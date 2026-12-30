@@ -4,6 +4,13 @@ Changes to `@policyengine/api-client`, newest first. Versions before 0.1.2 are n
 
 <!-- towncrier release notes start -->
 
+## [0.4.0] - 2026-12-29
+
+### Added
+
+- `getDynamicParameters` gives each folder's description in `node_descriptions`.
+
+
 ## [0.3.1] - 2026-12-23
 
 ### Changed

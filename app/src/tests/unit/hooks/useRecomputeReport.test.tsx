@@ -476,6 +476,49 @@ describe('useRecomputeReport', () => {
       expect(runArguments(1).savedReportChanges).toEqual({ baselineReformId: null });
     });
 
+    test('given a report of one policy, whose reform its record keeps as the comparison, then a change files it under that reform', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          baselineReformId: null,
+          report: { ...REPORT_TO_CHANGE, reformStoredAsComparison: true },
+        })
+      );
+
+      // Then
+      expect(runArguments().savedReportChanges).toEqual({
+        reformId: REPORT_REFORM_ID,
+        baselineReformId: null,
+      });
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+    });
+
+    test('given a report of one policy whose saved reform was deleted meanwhile then a change names no reform', async () => {
+      // Given
+      mockReformStore.findMine.mockResolvedValue([MATCHING_REFORM]);
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          baselineReformId: null,
+          report: { ...REPORT_TO_CHANGE, reformStoredAsComparison: true },
+        })
+      );
+
+      // Then: API v2 refuses an update that names a reform its owner doesn't have
+      expect(runArguments().savedReportChanges).toEqual({
+        reformId: null,
+        baselineReformId: null,
+      });
+    });
+
     test("given the association's change is refused then the saved reform stays as it was", async () => {
       // Given
       refuseTheMove(503, 'The database is unavailable.');
@@ -732,6 +775,25 @@ describe('useRecomputeReport', () => {
       expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
         parameters: CHANGED_PARAMETERS,
       });
+    });
+
+    test('then a draft of the same report left in Build knows the household it now runs on', async () => {
+      // Given
+      mockHouseholdRun.run.mockResolvedValue(REPORT_TO_CHANGE.link);
+      const draft = householdDraft();
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          householdDraft: draft,
+          report: REPORT_TO_CHANGE,
+        })
+      );
+
+      // Then
+      expect(getDraftReform()?.report?.household).toEqual(draft.population?.household);
     });
 
     test('then a new report is a household report of its own', async () => {

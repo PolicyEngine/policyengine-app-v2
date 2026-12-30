@@ -2,8 +2,9 @@ import type { HouseholdColours } from '@/components/flagship/report/survey-house
 
 /**
  * Where a chart draws each household's circle: one value per household in
- * each list, in the households' order, in pixels from the chart's top left
- * corner.
+ * each list, in the households' order, from the chart's top left corner. In
+ * pixels, or in a map's own units for a chart on a map, as are the places and
+ * distances below. A household that the chart leaves out has a radius of 0.
  */
 export interface HouseholdCircles {
   x: Float32Array;
@@ -13,17 +14,38 @@ export interface HouseholdCircles {
 
 const FULL_CIRCLE = 2 * Math.PI;
 
+/** The part of a chart that is on the page, for one that zooms and moves. */
+export interface CirclesInView {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 /**
- * Draws every household's circle: one path for each colour, since a canvas
- * fills one path of thousands of circles far faster than as many paths.
+ * Draws every household's circle, or those at least partly in `view`: one
+ * path for each colour, since a canvas fills one path of thousands of circles
+ * far faster than as many paths.
  */
 export function drawHouseholdCircles(
   context: CanvasRenderingContext2D,
   { x, y, radius }: HouseholdCircles,
-  { classes, classOf }: HouseholdColours
+  { classes, classOf }: HouseholdColours,
+  view?: CirclesInView
 ): void {
+  const isInView = (household: number) =>
+    radius[household] > 0 &&
+    (!view ||
+      (x[household] + radius[household] > view.left &&
+        x[household] - radius[household] < view.right &&
+        y[household] + radius[household] > view.top &&
+        y[household] - radius[household] < view.bottom));
   const householdsOf: number[][] = classes.map(() => []);
-  classOf.forEach((classIndex, household) => householdsOf[classIndex].push(household));
+  classOf.forEach((classIndex, household) => {
+    if (isInView(household)) {
+      householdsOf[classIndex].push(household);
+    }
+  });
   const classIndices = [...classes.keys()];
   const drawingOrder = [
     ...classIndices.filter((classIndex) => classes[classIndex].isBackground),
@@ -44,14 +66,14 @@ export function drawHouseholdCircles(
   }
 }
 
-/** Finds the household whose circle is nearest a point, at most `greatestDistance` pixels from its edge. */
+/** Finds the household whose circle is nearest a point, at most `greatestDistance` from its edge. */
 export type NearestHouseholdSearch = (
   pointX: number,
   pointY: number,
   greatestDistance: number
 ) => number | null;
 
-/** The side of a cell of the search's grid, in pixels. */
+/** The side of a cell of the search's grid. */
 const CELL_SIZE = 8;
 
 /**
@@ -112,7 +134,7 @@ export function createNearestHouseholdSearch({
           const household = householdsByCell[place];
           const distance =
             Math.hypot(x[household] - pointX, y[household] - pointY) - radius[household];
-          if (distance <= leastDistance) {
+          if (radius[household] > 0 && distance <= leastDistance) {
             leastDistance = distance;
             nearest = household;
           }

@@ -1,6 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
-import { findReportCopy, reportCopyPolicies, saveReportCopy } from '@/libs/flagship/reportCopy';
+import {
+  findReportCopy,
+  listedReformId,
+  reportCopyPolicies,
+  saveReportCopy,
+} from '@/libs/flagship/reportCopy';
 import {
   BASELINE_PARAMETERS,
   COPY_ASSOCIATION_IDS,
@@ -520,5 +525,73 @@ describe('reportCopyPolicies', () => {
       parameters: null,
       label: PAGE_TITLE,
     });
+  });
+});
+
+describe('listedReformId', () => {
+  const policy = {
+    policyId: COPY_V2_REPORT.REFORM_POLICY_ID,
+    parameters: REFORM_PARAMETERS,
+    label: SHARED_REPORT_TITLE,
+  };
+  const { ARCHIVED_READER_REFORM, READER_REFORM } = COPY_ASSOCIATION_IDS;
+  const archivedReform = () => readerReform({ id: ARCHIVED_READER_REFORM, archived: true });
+
+  test('given a saved reform that isn’t archived then it stays the one, and no other is read', async () => {
+    // Given
+    const reforms = fakeReformStore([readerReform()]);
+
+    // When
+    const reformId = await listedReformId('us', READER_REFORM, policy, reforms.store);
+
+    // Then
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.findMine).not.toHaveBeenCalled();
+    expect(reforms.create).not.toHaveBeenCalled();
+  });
+
+  test('given an archived one, and another saved reform with the same policy, then it is the other', async () => {
+    // Given
+    const reforms = fakeReformStore([archivedReform(), readerReform()]);
+    vi.mocked(reforms.store.isArchived).mockResolvedValue(true);
+
+    // When
+    const reformId = await listedReformId('us', ARCHIVED_READER_REFORM, policy, reforms.store);
+
+    // Then
+    expect(reforms.store.isArchived).toHaveBeenCalledWith(ARCHIVED_READER_REFORM);
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.create).not.toHaveBeenCalled();
+  });
+
+  test('given an archived one and no other then a new saved reform names the policy, under the given name', async () => {
+    // Given
+    const reforms = fakeReformStore([archivedReform()]);
+    vi.mocked(reforms.store.isArchived).mockResolvedValue(true);
+
+    // When
+    const reformId = await listedReformId('us', ARCHIVED_READER_REFORM, policy, reforms.store);
+
+    // Then
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        label: SHARED_REPORT_TITLE,
+        v2PolicyId: COPY_V2_REPORT.REFORM_POLICY_ID,
+        provenance: { source: 'manual', ref: 'household-report' },
+      })
+    );
+  });
+
+  test('given the report names no saved reform, as once it was deleted, then a new one names the policy', async () => {
+    // Given
+    const reforms = fakeReformStore();
+
+    // When
+    const reformId = await listedReformId('us', null, policy, reforms.store);
+
+    // Then
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.create).toHaveBeenCalledTimes(1);
   });
 });

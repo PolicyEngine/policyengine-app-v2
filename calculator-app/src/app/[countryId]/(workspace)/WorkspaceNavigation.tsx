@@ -12,6 +12,7 @@ import BuildPage from "@/pages/flagship/Build.page";
 import ExplorePage from "@/pages/flagship/Explore.page";
 import ReformsPage from "@/pages/flagship/Reforms.page";
 import SavedHouseholdsPage from "@/pages/flagship/SavedHouseholds.page";
+import TrackedBillsPage from "@/pages/flagship/TrackedBills.page";
 import StandardLayout from "@/components/StandardLayout";
 import WorkspaceError from "./error";
 import {
@@ -35,6 +36,7 @@ const screens = {
   reforms: ReformsPage,
   explore: ExplorePage,
   households: SavedHouseholdsPage,
+  bills: TrackedBillsPage,
 };
 
 /** Switch client-only workspace screens without waiting for a server route payload.

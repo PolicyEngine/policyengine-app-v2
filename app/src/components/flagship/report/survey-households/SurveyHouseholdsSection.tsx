@@ -10,6 +10,8 @@ import OptionSelect, {
 import { ReportSectionHeading } from '@/components/flagship/report/ReportTabs';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
+import HouseholdChangeChart from '@/components/flagship/report/survey-households/HouseholdChangeChart';
+import HouseholdDistrictChart from '@/components/flagship/report/survey-households/HouseholdDistrictChart';
 import HouseholdIncomeChart from '@/components/flagship/report/survey-households/HouseholdIncomeChart';
 import {
   HIGHLIGHTED_STATE_OPTIONS,
@@ -21,7 +23,7 @@ import {
   type HouseholdSizeChoice,
 } from '@/components/flagship/report/survey-households/householdValues';
 import { ErrorState } from '@/components/flagship/states';
-import { Button, SearchableSelect, Stack, Text } from '@/components/ui';
+import { Button, SearchableSelect, Stack, Text, Title } from '@/components/ui';
 import { useReportRerun } from '@/contexts/ReportRerunContext';
 import {
   useV2BudgetWindowReportId,
@@ -35,6 +37,9 @@ import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 
 const CIRCLE_EXPLANATION = 'Each circle is one household in the survey.';
 
+const DISTRICT_CHART_EXPLANATION =
+  'These are the national survey’s households, about 130 in each district. The Districts tab uses a larger survey, so its figures differ.';
+
 /** What API v2's refusals mean to a reader, by code. */
 const REFUSAL_NOTES: Record<string, string> = {
   simulation_output_gone: 'This run’s households are no longer stored.',
@@ -42,6 +47,33 @@ const REFUSAL_NOTES: Record<string, string> = {
 };
 /** Said beside the button that does it. */
 const RUN_AGAIN_NOTE = 'Run the report again to see them.';
+
+/** As wide as the panel, whose own padding would leave a phone's chart too narrow. */
+const PANEL_WIDE_STYLE = { marginInline: `-${spacing.lg}` };
+
+/** A heading with the icon that says more about what is under it. */
+function ExplainedHeading({ children, explanation }: { children: ReactNode; explanation: string }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
+      {children}
+      <InfoIconButton explanation={explanation} />
+    </div>
+  );
+}
+
+/** The heading of a chart after the first. */
+function ChartHeading({ title, explanation }: { title: string; explanation?: string }) {
+  const heading = (
+    <Title order={3} style={{ margin: 0, fontSize: typography.fontSize.lg }}>
+      {title}
+    </Title>
+  );
+  return explanation ? (
+    <ExplainedHeading explanation={explanation}>{heading}</ExplainedHeading>
+  ) : (
+    heading
+  );
+}
 
 /** One of the choices above the chart: its name, beside its menu. */
 function LabelledChoice({
@@ -159,8 +191,10 @@ function useShownRun(report: V2EconomyReportItem | undefined): SurveyHouseholdsR
 
 /**
  * A US nationwide report's Breakdowns tab: every household of the survey
- * that the shown run calculated, drawn by net income. The households load
- * when the tab first opens, and stay for the visit.
+ * that the shown run calculated, drawn by net income, by congressional
+ * district, and by change in each income decile, with one set of choices for
+ * all three. The households load when the tab first opens, and stay for the
+ * visit.
  */
 export default function SurveyHouseholdsSection({
   open,
@@ -195,10 +229,9 @@ export default function SurveyHouseholdsSection({
 
   return (
     <Stack style={{ gap: spacing.md }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
+      <ExplainedHeading explanation={CIRCLE_EXPLANATION}>
         <ReportSectionHeading id="breakdowns" title="Households" />
-        <InfoIconButton explanation={CIRCLE_EXPLANATION} />
-      </div>
+      </ExplainedHeading>
       {pending}
       {!pending && run && isPending && <RunLoading label="Loading households" />}
       {refusalNote && (
@@ -249,13 +282,35 @@ export default function SurveyHouseholdsSection({
                 <HighlightedStateChoice value={highlightedState} onChange={setHighlightedState} />
               )}
             </div>
-            {/* As wide as the panel, whose own padding would leave a phone's chart too narrow. */}
-            <div style={{ marginInline: `-${spacing.lg}` }}>
+            <div style={PANEL_WIDE_STYLE}>
               <HouseholdIncomeChart
                 // Another run's households start a new chart: none of its circles are the last one's.
                 key={`${households.run_id}:${households.year}`}
                 households={households}
                 position={position}
+                size={size}
+                colour={colour}
+                highlightedState={highlightedState}
+              />
+            </div>
+            <ChartHeading
+              title="By congressional district"
+              explanation={DISTRICT_CHART_EXPLANATION}
+            />
+            <div style={PANEL_WIDE_STYLE}>
+              <HouseholdDistrictChart
+                key={`${households.run_id}:${households.year}`}
+                households={households}
+                size={size}
+                colour={colour}
+                highlightedState={highlightedState}
+              />
+            </div>
+            <ChartHeading title="By income decile" />
+            <div style={PANEL_WIDE_STYLE}>
+              <HouseholdChangeChart
+                key={`${households.run_id}:${households.year}`}
+                households={households}
                 size={size}
                 colour={colour}
                 highlightedState={highlightedState}

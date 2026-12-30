@@ -12,7 +12,6 @@ import {
   PHONE_CHART,
   recordCanvases,
   stubChartSize,
-  stubPointerEvents,
   WIDE_CHART,
 } from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
 import {
@@ -21,6 +20,7 @@ import {
   NATIONAL_HOUSEHOLD_COUNT,
   nationalSurveyHouseholds,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
+import { stubPointerEvents } from '@/tests/fixtures/components/visualization/pointerEventMocks';
 
 const HOUSEHOLDS = fewSurveyHouseholds();
 
@@ -134,7 +134,7 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
 
     // Then
     const card = screen.getByRole('tooltip', { name: 'Household' });
-    expect(card).toHaveTextContent('Texas, district 7');
+    expect(card).toHaveTextContent('Texas 7');
     expect(card).toHaveTextContent('−$5,000 (−11.1%)');
 
     // When
@@ -178,9 +178,7 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
     fireEvent.click(drawing(), nearby);
 
     // Then
-    expect(screen.getByRole('tooltip', { name: 'Household' })).toHaveTextContent(
-      'Alaska, at large'
-    );
+    expect(screen.getByRole('tooltip', { name: 'Household' })).toHaveTextContent('Alaska At-Large');
 
     // When
     fireEvent.click(drawing(), { clientX: centre.clientX, clientY: 5 });
