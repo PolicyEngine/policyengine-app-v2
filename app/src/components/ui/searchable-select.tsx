@@ -156,8 +156,8 @@ function SearchableSelect({
   }, [search]);
   const setListOpen = (next: boolean) => {
     setOpen(next);
-    // Each opening starts with an empty search, as a new cmdk list would.
-    if (!next) {
+    // Clearing on close would remount every option during the exit animation.
+    if (next) {
       setSearch('');
     }
   };
@@ -199,9 +199,12 @@ function SearchableSelect({
           <CommandList ref={listRef}>
             <CommandEmpty>{emptyMessage}</CommandEmpty>
             <CommandGroup>
-              {shownOptions.map((option) => (
+              {/* Register only the first match for cmdk's initial highlight and empty state.
+                  forceMount skips the selected-row lookup when each other match unmounts. */}
+              {shownOptions.map((option, index) => (
                 <CommandItem
                   key={option.value}
+                  forceMount={index > 0}
                   value={option.value}
                   onSelect={() => {
                     onValueChange(option.value);
