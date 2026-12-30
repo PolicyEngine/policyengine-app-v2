@@ -1,5 +1,15 @@
 [
   {
+    "title": "Who would pay a UK tax on AI?",
+    "description": "New PolicyEngine research traces a UK token tax to households. When only households' own purchases are taxed, the top income decile bears 16.2% to 34.0% of the burden, depending on which households are assumed to buy AI.",
+    "date": "2027-01-08 09:00:00",
+    "tags": ["uk", "policy", "tax", "featured"],
+    "authors": ["vahid-ahmadi", "max-ghenis"],
+    "filename": "uk-token-tax-incidence.md",
+    "image": "uk-token-tax-incidence/cover-treasury.webp",
+    "imageCredit": "PolicyEngine"
+  },
+  {
     "title": "Who would pay the £150 national media licence?",
     "description": "The government plans to replace the £180 TV licence with a £150 national media licence paid by every household. We estimate that 22.4 million households would pay £30 less and 5.9 million would pay for the first time.",
     "date": "2026-12-22 09:00:00",
