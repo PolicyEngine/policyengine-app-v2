@@ -38,10 +38,16 @@ export default function HeroCTA({ countryId }: { countryId: string }) {
       <motion.a
         href={getMainAppHref(countryId)}
         whileHover={{ scale: 1.03 }}
+        onMouseEnter={(event) => {
+          event.currentTarget.style.backgroundColor = colors.primary[700];
+        }}
+        onMouseLeave={(event) => {
+          event.currentTarget.style.backgroundColor = colors.primary[600];
+        }}
         whileTap={{ scale: 0.98 }}
         style={{
           display: "inline-block",
-          background: colors.primary[500],
+          backgroundColor: colors.primary[600],
           color: colors.white,
           padding: `${spacing.lg} ${spacing["3xl"]}`,
           borderRadius: 40,

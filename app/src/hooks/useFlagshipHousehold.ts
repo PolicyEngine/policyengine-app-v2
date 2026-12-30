@@ -140,6 +140,7 @@ type OnHouseholdCreated = (
 ) => void;
 
 interface HouseholdRunQueryArgs {
+  tabVariables?: string[];
   year: string;
   baselinePolicyId: string;
   reformPolicyId: string;
@@ -186,6 +187,7 @@ function useV1HouseholdRunQuery({
  * Keyed by what is sent, as on API v1.
  */
 function useV2HouseholdRunQuery({
+  tabVariables,
   year,
   baselinePolicyId,
   reformPolicyId,
@@ -199,11 +201,10 @@ function useV2HouseholdRunQuery({
   const metadata = useSelector((state: RootState) => state.metadata);
   const { currentLawId } = metadata;
   const countryId = requested?.payload.country_id ?? null;
-  // The Household tab's views render once the model's variables are in the
-  // store (V3VariablesGate), so the list is whole when a household is asked for.
+  // Callers outside the Household tab can omit the variable list.
   const variables = useMemo(
-    () => (countryId ? householdTabVariables(countryId, year, metadata) : []),
-    [countryId, year, metadata]
+    () => tabVariables ?? (countryId ? householdTabVariables(countryId, year, metadata) : []),
+    [tabVariables, countryId, year, metadata]
   );
   // The latest callback, outside the query's key.
   const created = useRef(onCreated);
@@ -314,6 +315,7 @@ const samePayload = (first: V1HouseholdCreateEnvelope, second: V1HouseholdCreate
  * screen is compared in that form.
  */
 export function useRequestedHouseholdRun({
+  tabVariables,
   year,
   baselinePolicyId,
   reformPolicyId,
@@ -321,6 +323,8 @@ export function useRequestedHouseholdRun({
   dynamicId,
   placeReport,
 }: {
+  /** Null while the policies that determine the variable list are loading. */
+  tabVariables?: string[] | null;
   year: string;
   baselinePolicyId: string;
   reformPolicyId: string;
@@ -342,17 +346,21 @@ export function useRequestedHouseholdRun({
   const [requested, setRequested] = useState<RequestedHousehold | null>(null);
   const ownKey = useId();
   const placements = useRef(0);
+  // Read a saved run immediately, requesting no extra variables until
+  // the policies settle. Keep a new request queued until then.
+  const waiting = tabVariables === null && !requested?.existing;
   const run = useHouseholdRunQuery({
+    tabVariables: tabVariables === null ? [] : tabVariables,
     year,
     baselinePolicyId,
     reformPolicyId,
-    requested,
+    requested: waiting ? null : requested,
     onCreated,
     dynamicId,
     placeReport,
     saveKey: placeReport ? ownKey : null,
   });
-  const running = !!requested && run.isFetching;
+  const running = !!requested && (waiting || run.isFetching);
   const failed = !!requested && !running && run.isError;
 
   /**
@@ -428,6 +436,7 @@ export function useRequestedHouseholdRun({
 }
 
 interface HouseholdPoliciesArgs {
+  forBreakdown?: boolean;
   countryId: string;
   policyIds: string[];
   enabled: boolean;
@@ -595,10 +604,21 @@ function useV2HouseholdPolicies({
  * app's store and country providers, as every page has.
  */
 export function useFlagshipHouseholdPolicies({
-  enabled,
+  enabled: requested,
+  forBreakdown = false,
   ...args
 }: HouseholdPoliciesArgs): HouseholdPolicies {
   const routes = useReportCalculationRoutes();
+  const variables = useSelector((state: RootState) => state.metadata.variables);
+  const needsLists = useMemo(
+    () =>
+      forBreakdown &&
+      Object.values(variables ?? {}).some(
+        ({ adds, subtracts }) => typeof adds === 'string' || typeof subtracts === 'string'
+      ),
+    [forBreakdown, variables]
+  );
+  const enabled = requested && (!forBreakdown || needsLists);
   const onApiV1 = useV1ReportPolicies({ ...args, enabled: enabled && routes === 'v1' });
   const onApiV2 = useV2HouseholdPolicies({ ...args, enabled: enabled && routes === 'v2' });
   return routes === 'v2' ? onApiV2 : onApiV1;

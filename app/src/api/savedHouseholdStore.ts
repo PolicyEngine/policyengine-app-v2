@@ -1,4 +1,8 @@
-import { AccountAssociationRoutes, type ApiStoreContext } from '@/api/v2Associations';
+import {
+  AccountAssociationRoutes,
+  BrowserOnlyIdError,
+  type ApiStoreContext,
+} from '@/api/v2Associations';
 import { fetchV2Household, storeV2Household } from '@/api/v2Households';
 import { clampStoreText } from '@/libs/flagship/storeText';
 import type { Household } from '@/models/Household';
@@ -109,6 +113,29 @@ export class SavedHouseholdUnavailableError extends Error {
   constructor() {
     super('This saved household cannot be opened here: it was saved before households moved.');
     this.name = 'SavedHouseholdUnavailableError';
+  }
+}
+
+/**
+ * A saved household read again, or null when it no longer opens: deleted
+ * since (`get` answers null), saved before households moved to API v2
+ * (SavedHouseholdUnavailableError), or kept only in a browser
+ * (BrowserOnlyIdError). Build's household run, and a new household's page
+ * pressed again, then save the household as a new one. Any other failure,
+ * such as API v2 being unavailable, is thrown, so that trying again does
+ * not leave the reader with two copies of an unchanged household.
+ */
+export async function savedHouseholdIfOpens(
+  store: SavedHouseholdStore,
+  savedHouseholdId: string
+): Promise<SavedHousehold | null> {
+  try {
+    return await store.get(savedHouseholdId);
+  } catch (error) {
+    if (error instanceof SavedHouseholdUnavailableError || error instanceof BrowserOnlyIdError) {
+      return null;
+    }
+    throw error;
   }
 }
 

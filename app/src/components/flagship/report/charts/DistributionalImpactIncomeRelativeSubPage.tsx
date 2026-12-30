@@ -89,6 +89,9 @@ export default function DistributionalImpactIncomeRelativeSubPage({
 
   // Generate chart title
   const getChartTitle = () => {
+    if (!Number.isFinite(output.budget.budgetary_impact) || !output.budget.baseline_net_income) {
+      return 'Relative change in household net income by decile';
+    }
     const relativeChange = -output.budget.budgetary_impact / output.budget.baseline_net_income;
     const term1 = 'the net income of households';
     const term2 = formatPercent(Math.abs(relativeChange), countryId, {

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getSavedHouseholdStore,
@@ -23,6 +23,8 @@ import type { AssociationCountryId } from '@/types/v2User';
  * and to the country, as the store lists one country's saved households.
  */
 export const savedHouseholdKeys = {
+  /** Every session's and country's saved households. */
+  everyScope: ['saved-households'] as const,
   all: (scope: string, countryId: string) => ['saved-households', scope, countryId] as const,
   list: (scope: string, countryId: string) =>
     ['saved-households', scope, countryId, 'list'] as const,
@@ -143,6 +145,19 @@ export function useInvalidateSavedHouseholds() {
   const { scope, countryId } = useSavedHouseholdStore();
   return () =>
     queryClient.invalidateQueries({ queryKey: savedHouseholdKeys.all(scope, countryId ?? '') });
+}
+
+/**
+ * Reads every cached saved household again, whichever session and country
+ * cached it: a report's Household tab saves its owner's households, which
+ * their own pages may already have read.
+ */
+export function useInvalidateEverySavedHousehold() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: savedHouseholdKeys.everyScope }),
+    [queryClient]
+  );
 }
 
 export function useSaveHousehold() {

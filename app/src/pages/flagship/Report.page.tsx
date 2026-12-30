@@ -548,7 +548,7 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
           <Title order={1} style={{ margin: 0 }}>
             {title}
           </Title>
-          <ReportLoadError notFound={notFound} onRetry={retry} />
+          <ReportLoadError error={loadError} notFound={notFound} onRetry={retry} />
         </Stack>
       );
     }

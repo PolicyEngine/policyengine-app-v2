@@ -14,6 +14,7 @@ import {
   loadProvisionsIntoDraft,
   setDraftHousehold,
 } from '@/libs/draftReform';
+import type { ReportToChange } from '@/libs/flagship/reportToChange';
 import { SavedReportMoveError } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
@@ -124,6 +125,16 @@ function renderRecompute() {
 /** What the hook asked runFlagshipReport for, on its nth run. */
 const runArguments = (run = 0) => mockRunFlagshipReport.mock.calls[run][0];
 
+/** What the hook asked the household run for. */
+const householdRunArguments = () => mockHouseholdRun.run.mock.calls[0][0];
+
+/** Build's draft of the report, on the saved family, with the values given. */
+const householdDraft = (provisions = [FLAT_CTC_PROVISION]) => {
+  loadProvisionsIntoDraft('us', provisions, { report: REPORT_TO_CHANGE });
+  setDraftHousehold('us', PICKED_FAMILY);
+  return getDraftReform()!;
+};
+
 /** API v2 refuses the association's change, after it accepted the new report. */
 const refuseTheMove = (status: number, message: string) =>
   mockRunFlagshipReport.mockRejectedValue(
@@ -141,6 +152,7 @@ describe('useRecomputeReport', () => {
       savedReportId ? savedReportId : NEW_REPORT_LINK
     );
     mockHouseholdRun.error = null;
+    mockHouseholdRun.run.mockResolvedValue(REPORT_TO_CHANGE.link);
     mockReformStore.findMine.mockResolvedValue([REPORT_REFORM]);
     mockReformStore.create.mockImplementation(async (reform) => ({
       ...reform,
@@ -733,14 +745,129 @@ describe('useRecomputeReport', () => {
     });
   });
 
-  describe("given a draft's household to calculate", () => {
-    /** The draft Build runs: the report's changes, on the saved family. */
-    const householdDraft = () => {
-      loadProvisionsIntoDraft('us', [FLAT_CTC_PROVISION], { report: REPORT_TO_CHANGE });
-      setDraftHousehold('us', PICKED_FAMILY);
-      return getDraftReform()!;
+  describe('given a household report of current law alone, which the app named "Current law"', () => {
+    /** The person's own report of current law alone, run from a saved household's page. */
+    const CURRENT_LAW_REPORT: ReportToChange = {
+      ...REPORT_TO_CHANGE,
+      name: 'Current law',
+      reformId: null,
+      parameters: [],
     };
+    /** The person's reports, the one to change being stored under this name. */
+    const storeReportNamed = (title: string) =>
+      mockReportStore.findMine.mockResolvedValue([
+        { ...CHANGED_REPORT_RECORD, title },
+        OTHER_REPORT_RECORD,
+      ]);
 
+    test('then "Current law" becomes "Untitled reform" once the report runs a reform, whose saved reform has no name', async () => {
+      // Given
+      storeReportNamed('Current law');
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          householdDraft: householdDraft(),
+          report: CURRENT_LAW_REPORT,
+        })
+      );
+
+      // Then
+      expect(householdRunArguments()).toMatchObject({
+        title: 'Untitled reform',
+        savedReportChanges: { title: 'Untitled reform', reformId: NEW_REFORM_ID },
+      });
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ label: null })
+      );
+    });
+
+    test('then a new report of a reform made from "Current law" is called "Untitled reform", and its saved reform has no name', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({
+          ...VALUE_CHANGE,
+          householdDraft: householdDraft(),
+          title: 'Current law',
+          ranReform: false,
+          sourceNote: '',
+        })
+      );
+
+      // Then
+      expect(householdRunArguments().title).toBe('Untitled reform');
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ label: null })
+      );
+    });
+
+    test('then a name the person has given the report since the draft was opened stays', async () => {
+      // Given
+      storeReportNamed('Utah today');
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          householdDraft: householdDraft(),
+          report: CURRENT_LAW_REPORT,
+        })
+      );
+
+      // Then
+      expect(householdRunArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
+    });
+  });
+
+  describe('given a report of a reform that the person named "Current law"', () => {
+    test('then a change of its years keeps the name', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          householdDraft: householdDraft(),
+          report: { ...REPORT_TO_CHANGE, name: 'Current law' },
+        })
+      );
+
+      // Then
+      expect(householdRunArguments().title).toBe('Current law');
+      expect(householdRunArguments().savedReportChanges).not.toHaveProperty('title');
+    });
+
+    test('then a new report made from it takes the name, as from any other', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({
+          ...VALUE_CHANGE,
+          householdDraft: householdDraft(),
+          title: 'Current law',
+          ranReform: true,
+          sourceNote: '',
+        })
+      );
+
+      // Then
+      expect(householdRunArguments().title).toBe('Current law (adjusted)');
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ label: 'Current law (adjusted)' })
+      );
+    });
+  });
+
+  describe("given a draft's household to calculate", () => {
     test('then a change of the report moves it onto a household report, not a society-wide one', async () => {
       // Given
       mockHouseholdRun.run.mockImplementation(async ({ afterSavedReportMoved }) => {

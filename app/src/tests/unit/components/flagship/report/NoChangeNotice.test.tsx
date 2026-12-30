@@ -1,4 +1,4 @@
-import { render, screen } from '@test-utils';
+import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
@@ -112,5 +112,15 @@ describe('NoChangeNotice', () => {
 
     const notice = screen.getByRole('region', { name: 'No change in this year' });
     expect(notice).toHaveTextContent('A programme you changed is not in effect in 2026');
+  });
+
+  test('given a reform that changes nothing then its region, named No change in this year, holds the information icon and the title', () => {
+    // When
+    render(<NoChangeNotice year="2026" provisions={[provision({})]} />);
+
+    // Then
+    const notice = screen.getByRole('region', { name: 'No change in this year' });
+    expect(notice.querySelector('.tabler-icon-info-circle')).toBeInTheDocument();
+    expect(within(notice).getByText('This reform changes nothing in 2026')).toBeInTheDocument();
   });
 });

@@ -590,9 +590,9 @@ describe('finished economy results', () => {
     { decile: { average: [], relative: {} } },
     { intra_decile: { all: {} } },
     { budget: { ...mockReportOutput.budget, budgetary_impact: null } },
-  ])('given an incomplete chart section %j then the report fails', (section) => {
+  ])('given an incomplete chart section %j then the overview still opens', (section) => {
     const result = { ...mockReportOutput, ...section } as unknown as V2EconomyReportItem['result'];
-    expect(economyReportState(v2EconomyReport({ result })).status).toBe('error');
+    expect(economyReportState(v2EconomyReport({ result })).status).toBe('complete');
   });
 
   test('given a duplicate constituency code then the report returns the normalization error', () => {

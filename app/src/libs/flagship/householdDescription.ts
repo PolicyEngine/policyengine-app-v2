@@ -29,9 +29,9 @@ export function householdState(
 }
 
 /**
- * Where the household lives, as a reader names it: a US state's name, a
- * UK region's label from the model ("SCOTLAND" is "Scotland"). Null until
- * one is chosen.
+ * Where the household lives, as a reader names it, with the model's label
+ * for it: a US state's or territory's name ("GU" is "Guam"), a UK region's
+ * label ("SCOTLAND" is "Scotland"). Null until one is chosen.
  */
 export function householdPlace(
   household: Household,
@@ -41,7 +41,14 @@ export function householdPlace(
 ): string | null {
   if (countryId === 'us') {
     const state = householdValue(household, 'state_name', year);
-    return typeof state === 'string' && state ? (STATE_NAMES[state] ?? state) : null;
+    if (typeof state !== 'string' || !state) {
+      return null;
+    }
+    return (
+      variables?.state_name?.possibleValues?.find((option) => option.value === state)?.label ??
+      STATE_NAMES[state] ??
+      state
+    );
   }
   if (countryId === 'uk') {
     const region = householdValue(household, 'region', year);

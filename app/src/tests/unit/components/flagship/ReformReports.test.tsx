@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -63,7 +64,8 @@ function renderReports(
   reports: FlagshipReportRecord[],
   onRerun?: (report: FlagshipReportRecord) => void,
   reformName?: (reformId: string) => string | undefined,
-  countryId: 'us' | 'uk' = 'us'
+  countryId: 'us' | 'uk' = 'us',
+  listProps: Pick<ComponentProps<typeof ReformReports>, 'heading' | 'showReportNames'> = {}
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -73,10 +75,17 @@ function renderReports(
         reports={reports}
         onRerun={onRerun}
         reformName={reformName}
+        {...listProps}
       />
     </QueryClientProvider>
   );
 }
+
+/** Each listed report's row, top to bottom. */
+const reportRows = () =>
+  screen
+    .getAllByRole('button', { name: /view results|open/i })
+    .map((button) => button.closest<HTMLElement>('[data-report-row]')!);
 
 describe('ReformReports', () => {
   beforeEach(() => {
@@ -162,6 +171,42 @@ describe('ReformReports', () => {
     const list = screen.getByRole('region', { name: 'Reports that include this reform' });
     expect(within(list).getByText('Reports that include this reform')).toBeInTheDocument();
     expect(within(list).queryByText(/^Reports$/)).not.toBeInTheDocument();
+  });
+
+  test('given a heading then the list is headed with it', () => {
+    // When
+    renderReports([record({ apiReportId: '55' })], undefined, undefined, 'us', {
+      heading: 'Reports that include this household',
+    });
+
+    // Then
+    const list = screen.getByRole('region', { name: 'Reports that include this household' });
+    expect(within(list).getByText('Reports that include this household')).toBeInTheDocument();
+    expect(screen.queryByText('Reports that include this reform')).not.toBeInTheDocument();
+  });
+
+  test("given report names to show then each row starts with its report's name", () => {
+    // When: a report under a reform, and one saved with no name
+    renderReports(
+      [
+        record({
+          id: 'rec-1',
+          apiReportId: '55',
+          title: 'Expand the CTC',
+          createdAt: '2026-10-01T00:00:00Z',
+        }),
+        record({ id: 'rec-2', apiReportId: '56', title: null, createdAt: '2026-10-02T00:00:00Z' }),
+      ],
+      undefined,
+      undefined,
+      'us',
+      { showReportNames: true }
+    );
+
+    // Then: newest first, each name before what the report is
+    const [unnamed, underReform] = reportRows();
+    expect(within(unnamed).getByText('Untitled report · 2026 report')).toBeInTheDocument();
+    expect(within(underReform).getByText('Expand the CTC · 2026 report')).toBeInTheDocument();
   });
 
   test('given the same reform run against current law and a saved reform then the two read apart', () => {

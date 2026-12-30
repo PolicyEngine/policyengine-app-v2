@@ -92,6 +92,8 @@ function HouseholdSimulationCode({
         earningVariation,
       })}
       policyengineVersion={simulation.policyengineVersion}
+      policyengineBundle={simulation.policyengineBundle}
+      modelVersion={simulation.modelVersion}
     />
   );
 }

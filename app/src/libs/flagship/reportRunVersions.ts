@@ -1,4 +1,5 @@
 import type { V2ListedRun, V2PackageVersions } from '@/api/v2ReportRuns';
+import { recordedBundle, releaseText } from '@/utils/executionBundle';
 
 /**
  * Which versions of the model a report's runs used, and what its page
@@ -79,7 +80,8 @@ export function runVersionsText(run: RunVersions, countryId: string): string | n
   if (!namesVersions(run)) {
     return null;
   }
-  return `PolicyEngine.py ${run.policyengine_version}, policyengine-${countryId} ${run.country_package_version}`;
+  const packages = `PolicyEngine.py ${run.policyengine_version}, policyengine-${countryId} ${run.country_package_version}`;
+  return [packages, releaseText(recordedBundle(run))].filter(Boolean).join(', ');
 }
 
 /** The locale a country writes dates in. */
@@ -115,6 +117,15 @@ export function shortDateText(timestamp: string, countryId: string): string {
     .join('');
 }
 
+/**
+ * The model's version as a report page names it: the .py version
+ * ("policyengine.py v. 6.25.3"). The country package's version is left
+ * out; the Run history tab names it.
+ */
+export function modelVersionText(policyengineVersion: string): string {
+  return `policyengine.py v. ${policyengineVersion}`;
+}
+
 /** The run a report page shows, as its details read it. */
 export interface RunDetails extends RunVersions {
   status: RunStatus;
@@ -133,7 +144,7 @@ export interface RunDetails extends RunVersions {
 export function runDetailsParts(run: RunDetails, countryId: string): string[] {
   const parts: string[] = [];
   if (run.policyengine_version) {
-    parts.push(`policyengine.py v. ${run.policyengine_version}`);
+    parts.push(modelVersionText(run.policyengine_version));
   }
   const calculatedAt = run.completed_at ?? run.created_at;
   if (run.status === 'succeeded' && !Number.isNaN(new Date(calculatedAt).getTime())) {

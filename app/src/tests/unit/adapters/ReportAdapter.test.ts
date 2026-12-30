@@ -266,3 +266,16 @@ describe('ReportAdapter', () => {
     });
   });
 });
+
+test('recorded bundle survives a cached report read and takes precedence inside output', () => {
+  const bundle = { data_version: '1', manifest_id: 'a', future_revision: 'xyz' };
+  const metadata = { ...mockReportMetadata, policyengine_bundle: bundle };
+  const cached = JSON.parse(JSON.stringify(ReportAdapter.fromMetadata(metadata)));
+  expect(cached.policyengineBundle).toEqual(bundle);
+  const nested = { ...bundle, manifest_id: 'b' };
+  const output = JSON.stringify({ policyengine_bundle: nested });
+  expect(ReportAdapter.fromMetadata({ ...metadata, output }).policyengineBundle).toEqual(nested);
+  expect(
+    ReportAdapter.fromMetadata({ ...mockReportMetadata, output: null }).policyengineBundle
+  ).toBeUndefined();
+});

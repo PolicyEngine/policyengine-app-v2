@@ -99,6 +99,20 @@ describe('ArticleMarkdown', () => {
     expect(screen.getByRole('link', { name: '1' })).toHaveAttribute('href', '#user-content-fn-1');
   });
 
+  test('given a footnote called twice then no id is used twice and each link has a target', () => {
+    const { container } = render(
+      <ArticleMarkdown markdown={'A claim.[^a] Another.[^a]\n\n[^a]: The source of both.'} />
+    );
+
+    const ids = elementIds(container);
+    expect(new Set(ids).size).toBe(ids.length);
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(4);
+    for (const link of links) {
+      expect(ids).toContain(link.getAttribute('href')!.slice(1));
+    }
+  });
+
   test('given the footnotes of two texts then one list holds their notes, without the texts, with the ids research posts have', () => {
     const { container } = render(
       <ArticleFootnotes
@@ -263,5 +277,31 @@ describe('ArticleInlineMarkdown', () => {
 
     expect(screen.getByText('Open the tool')).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+});
+
+test('given repeated headings then direct links preserve numbered destinations across rerenders', () => {
+  const markdown = [
+    '## Economic analysis',
+    '### Economic analysis',
+    '## Economic analysis 2',
+    '## **Economic** [analysis](/details)',
+    '#### See [more *details*](/more)',
+  ].join('\n');
+  const { container, rerender } = render(<ArticleMarkdown markdown={markdown} />);
+  const ids = [
+    'economic-analysis',
+    'economic-analysis-3',
+    'economic-analysis-2',
+    'economic-analysis-4',
+    'see-more-details',
+  ];
+  expect(elementIds(container)).toEqual(ids);
+
+  rerender(<ArticleMarkdown markdown={markdown} />);
+  expect(elementIds(container)).toEqual(ids);
+  screen.getAllByLabelText('Direct link to heading').forEach((link, index) => {
+    expect(link).toHaveAttribute('href', `#${ids[index]}`);
+    expect(document.getElementById(ids[index])).toBe(link.parentElement);
   });
 });

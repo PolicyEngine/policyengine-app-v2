@@ -92,22 +92,24 @@ export default function WinnersLosersIncomeDecileSubPage({
 
   // Extract data
   const wealth = breakdown === 'wealth';
-  // A result without wealth deciles reads as no change rather than failing.
   const intraDecile = wealth ? output.intra_wealth_decile : output.intra_decile;
   const deciles = (intraDecile?.deciles ?? {}) as Partial<Record<string, number[]>>;
   const all = (intraDecile?.all ?? {}) as Partial<Record<string, number>>;
-  const decileNumbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  // A stacked bar needs every share. Keep the overall bar even without decile detail.
+  const decileNumbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((decile) =>
+    CATEGORIES.every((cat) => Number.isFinite(deciles[cat]?.[decile - 1]))
+  );
 
   // Transform data for Recharts
   const decileData = decileNumbers.map((decile) => ({
     name: decile.toString(),
-    ...Object.fromEntries(CATEGORIES.map((cat) => [cat, deciles[cat]?.[decile - 1] ?? 0])),
+    ...Object.fromEntries(CATEGORIES.map((cat) => [cat, deciles[cat]?.[decile - 1]])),
   }));
 
   const allData = [
     {
       name: 'All',
-      ...Object.fromEntries(CATEGORIES.map((cat) => [cat, all[cat] ?? 0])),
+      ...Object.fromEntries(CATEGORIES.map((cat) => [cat, all[cat]])),
     },
   ];
 
@@ -118,9 +120,12 @@ export default function WinnersLosersIncomeDecileSubPage({
 
   // Generate chart title
   const getChartTitle = () => {
-    const share = (cat: string) => all[cat] ?? 0;
+    const share = (cat: string) => all[cat] ?? NaN;
     const totalAhead = share('Gain more than 5%') + share('Gain less than 5%');
     const totalBehind = share('Lose more than 5%') + share('Lose less than 5%');
+    if (!Number.isFinite(totalAhead) || !Number.isFinite(totalBehind)) {
+      return 'Winners and losers';
+    }
     const percent = (n: number) => formatPercent(n, countryId, { maximumFractionDigits: 0 });
     const totalAheadTerm = percent(totalAhead);
     const totalBehindTerm = percent(totalBehind);

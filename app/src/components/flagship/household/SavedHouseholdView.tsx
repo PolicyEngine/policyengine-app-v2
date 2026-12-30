@@ -1,19 +1,27 @@
 import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { SavedHouseholdUnavailableError, type SavedHousehold } from '@/api/savedHouseholdStore';
 import { isAccountId } from '@/api/v2Associations';
 import BackToListLink from '@/components/flagship/BackToListLink';
 import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
 import HouseholdInputsTable from '@/components/flagship/household/HouseholdInputsTable';
+import HouseholdRunBox from '@/components/flagship/household/HouseholdRunBox';
 import {
   SAVED_HOUSEHOLDS_UNAVAILABLE,
   savedHouseholdDescription,
   savedHouseholdName,
 } from '@/components/flagship/household/savedHouseholdDisplay';
+import { savedReformName } from '@/components/flagship/reform/BaselinePicker';
+import ReformReports from '@/components/flagship/ReformReports';
 import { SavedItemHeading, savedOn } from '@/components/flagship/SavedReformView';
+import { ErrorState } from '@/components/flagship/states';
 import { Spinner, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { useArchiveReport } from '@/hooks/useArchiveReport';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useReformStore, useV3SavedWork } from '@/hooks/useFlagshipStores';
+import { useReportsIncludingHousehold } from '@/hooks/useReportsIncludingHousehold';
 import {
   useDeleteSavedHousehold,
   useSavedHousehold,
@@ -31,7 +39,10 @@ const quietText = {
  * A saved household's own page (`/{country}/households/{id}`, the ID of
  * its user-household association), laid out as a saved reform's page is:
  * the way back to the list, its name with who it describes and when it
- * was saved, its inputs, and "Delete this household" last, at the left.
+ * was saved, its inputs, its run box ("Create a report for this
+ * household"), which, unlike a reform's, shows whatever its list of reports
+ * holds, the reports that include it, and "Delete this household" last, at
+ * the left.
  * Deleted, the list's address takes the page's place. At an address no
  * saved household has, or one that cannot open here, it says so.
  */
@@ -106,7 +117,10 @@ export default function SavedHouseholdView({
   );
 }
 
-/** The household's heading, its inputs and "Delete this household". */
+/**
+ * The household's heading, its inputs, its run box, the reports that
+ * include it, and "Delete this household".
+ */
 function SavedHouseholdContent({
   saved,
   deleting,
@@ -123,10 +137,53 @@ function SavedHouseholdContent({
   const variables = useSelector((state: RootState) => state.metadata?.variables);
   const name = savedHouseholdName(saved);
   const summary = `${savedHouseholdDescription(saved, variables)} · saved ${savedOn(saved.createdAt, countryId)}`;
+  const reportsQuery = useReportsIncludingHousehold(saved.id);
+  const archive = useArchiveReport();
+  // An archived report is in no list, as on a saved reform's page.
+  const reports = (reportsQuery.data ?? []).filter((report) => !report.archived);
+  // The answer read last stays on the page while a later read fails.
+  const answered = reportsQuery.data !== undefined;
+  // This session's saved reforms, under the key Your library reads them by:
+  // a row names the saved reform its report was compared with.
+  const reformStore = useReformStore();
+  const { scope } = useV3SavedWork();
+  const { data: savedReforms } = useQuery({
+    queryKey: ['reforms', scope, countryId],
+    queryFn: () => reformStore.findMine(countryId),
+  });
+  const reformName = (reformId: string) => {
+    const reform = savedReforms?.find((savedReform) => savedReform.id === reformId);
+    return reform ? savedReformName(reform) : undefined;
+  };
+  let notice: ReactNode;
+  if (reportsQuery.isPending) {
+    notice = <Spinner size="sm" aria-label="Loading the reports" />;
+  } else if (!answered) {
+    notice = (
+      <ErrorState
+        compact
+        title="Could not load the reports"
+        onRetry={() => reportsQuery.refetch()}
+      />
+    );
+  }
   return (
     <>
       <SavedItemHeading name={name} summary={summary} />
       <HouseholdInputsTable household={saved.household} variables={variables} />
+      {/* Unlike a saved reform's page, it offers a run whatever its list
+          holds: a household is run under many reforms, and none of its
+          reports' rows runs it under another one. */}
+      <HouseholdRunBox savedHousehold={saved} />
+      <ReformReports
+        countryId={countryId}
+        reports={reports}
+        heading="Reports that include this household"
+        showReportNames
+        reformName={reformName}
+        archive={archive}
+        notice={notice}
+      />
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
         <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
           <DeleteConfirmationDialog

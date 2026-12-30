@@ -123,7 +123,7 @@ function renderSection() {
       </ReportCalculationRoutesContext.Provider>
     </QueryClientProvider>
   );
-  act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
+  act(() => screen.getByRole('button', { name: 'Set up household' }).click());
 }
 
 describe('HouseholdImpactSection with v3 on the v2 routes', () => {
@@ -196,5 +196,50 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       countryId: 'us',
       household: { id: STORED_V2_HOUSEHOLD_ID, name: expect.any(String) },
     });
+  });
+
+  test('given unreadable policies then Calculate sends one household report with the usual variables', async () => {
+    const hooks = await import('@/hooks/useFlagshipHousehold');
+    const read = vi.spyOn(hooks, 'useFlagshipHouseholdPolicies').mockReturnValue({
+      policies: [],
+      isLoading: false,
+      error: new Error('Policy unavailable'),
+    });
+    try {
+      renderSection();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Calculate' }));
+      await screen.findByRole('region', { name: 'Household impact' });
+      expect(mockSubmitReport).toHaveBeenCalledOnce();
+      expect(mockSubmitReport.mock.calls[0][0].variables).toEqual(
+        householdTabVariables('us', HOUSEHOLD_YEAR, store.getState().metadata)
+      );
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  test('given pending policies then Calculate waits and sends the household only once', async () => {
+    const hooks = await import('@/hooks/useFlagshipHousehold');
+    const { useState } = await import('react');
+    let finish!: () => void;
+    function useRead() {
+      const [isLoading, setLoading] = useState(true);
+      finish = () => setLoading(false);
+      return { policies: [], isLoading, error: null };
+    }
+    const read = vi.spyOn(hooks, 'useFlagshipHouseholdPolicies').mockImplementation(useRead);
+    try {
+      renderSection();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Calculate' }));
+      expect(mockStoreHousehold).not.toHaveBeenCalled();
+      expect(mockSubmitReport).not.toHaveBeenCalled();
+      act(() => finish());
+      await screen.findByRole('region', { name: 'Household impact' });
+      expect(mockStoreHousehold).toHaveBeenCalledOnce();
+      expect(mockSubmitReport).toHaveBeenCalledOnce();
+    } finally {
+      read.mockRestore();
+    }
   });
 });
