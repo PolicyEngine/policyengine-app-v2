@@ -15,10 +15,6 @@ export function signedMoney(value: number, countryId: CountryId): string {
   return rounded > 0 ? `+${money(rounded, countryId)}` : money(rounded, countryId);
 }
 
-/** Gains read in the brand teal, losses in red. */
+/** A gain reads in the brand teal; a loss is black, as the page's other numbers are. */
 export const effectColor = (effect: number) =>
-  Math.round(effect) > 0
-    ? colors.primary[700]
-    : Math.round(effect) < 0
-      ? colors.error
-      : colors.text.primary;
+  Math.round(effect) > 0 ? colors.primary[700] : colors.text.primary;

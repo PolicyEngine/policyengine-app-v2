@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { IconArrowLeft } from '@tabler/icons-react';
 import {
   readsV2Report,
@@ -23,8 +23,10 @@ import { spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, useSharedReport } from '@/hooks/useFlagshipStores';
 import { useMe } from '@/hooks/useMe';
+import { useLinkedHouseholds, useReportHouseholdCards } from '@/hooks/useReportHouseholdCards';
 import { useUserType } from '@/hooks/useUserType';
 import { useV2Report, useV2ReportAtRun } from '@/hooks/useV2Reports';
+import { householdsOnPage } from '@/libs/flagship/publicationContent';
 
 interface PublishReportPageProps {
   /** The address's ID: the saved report's user-report association. */
@@ -116,7 +118,7 @@ function useReportOfAnyKind(
 ): ReportRead {
   const read = useV2Report(countryId, reportId && runId ? reportId : undefined, { runId });
   const isHousehold = read.kind === 'household';
-  const household = useV2ReportAtRun(countryId, isHousehold ? reportId : null, runId);
+  const household = useV2ReportAtRun(countryId, isHousehold ? reportId : null, runId).data;
   return {
     report: read.report ?? household,
     // A household report reads as not found there, so its kind comes first.
@@ -175,6 +177,36 @@ function OwnReportPublisher({
     setOpenedReport(shown.report);
   }
 
+  const linkedHouseholds = useLinkedHouseholds({
+    countryId,
+    userReportId: publishable ? userReportId : null,
+    report: openedReport,
+    reportRunId: currentRunId,
+  });
+  const publishedHouseholds = useMemo(
+    () => householdsOnPage(publication?.content ?? []),
+    [publication]
+  );
+  const openingCards = useReportHouseholdCards({
+    countryId,
+    linked: linkedHouseholds.households,
+    report: openedReport,
+    shown: publishedHouseholds,
+  });
+  /** The runs that the report and its households have now, read together. */
+  const readCurrentRuns = async () => {
+    const [{ data: currentRecord }, households] = await Promise.all([
+      recordQuery.refetch({ throwOnError: true }),
+      linkedHouseholds.readAgain(),
+    ]);
+    return { reportRunId: currentRecord?.reportRunId ?? null, households };
+  };
+  // Once they are read, the form stays open too while one is read again.
+  const [householdsRead, setHouseholdsRead] = useState(false);
+  if (!householdsRead && linkedHouseholds.ready && openingCards.ready) {
+    setHouseholdsRead(true);
+  }
+
   if (record === null) {
     return <ToReport countryId={countryId} userReportId={userReportId} />;
   }
@@ -188,7 +220,21 @@ function OwnReportPublisher({
       </WithoutForm>
     );
   }
-  if (record && publication !== undefined && sharedQuery.data && publishable && openedReport) {
+  if (!householdsRead && linkedHouseholds.failed) {
+    return (
+      <WithoutForm countryId={countryId} userReportId={userReportId}>
+        <ErrorState title="Could not load the report" onRetry={() => linkedHouseholds.refetch()} />
+      </WithoutForm>
+    );
+  }
+  if (
+    record &&
+    publication !== undefined &&
+    sharedQuery.data &&
+    publishable &&
+    openedReport &&
+    householdsRead
+  ) {
     return (
       <PublicationEditor
         countryId={countryId}
@@ -196,6 +242,8 @@ function OwnReportPublisher({
         shared={sharedQuery.data}
         publication={publication}
         openedReport={openedReport}
+        linkedHouseholds={linkedHouseholds.households}
+        readCurrentRuns={readCurrentRuns}
         shown={shown}
         currentRunRefusal={currentRunRefusal(publishable, current)}
         authors={authors}
