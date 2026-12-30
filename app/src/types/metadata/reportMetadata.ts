@@ -1,3 +1,4 @@
+import type { PolicyEngineBundle } from '@/api/societyWideCalculation';
 import { countryIds } from '@/libs/countries';
 
 export interface ReportMetadata {
@@ -7,6 +8,7 @@ export interface ReportMetadata {
   simulation_2_id: string | null;
   year: string; // Report calculation year (e.g., '2025')
   api_version: string;
+  policyengine_bundle?: PolicyEngineBundle | null;
   status: 'pending' | 'running' | 'complete' | 'error';
   output: string | null; // JSON-stringified object or null
   requested_at?: string | null; // Base report execution timestamp from API v1 report run

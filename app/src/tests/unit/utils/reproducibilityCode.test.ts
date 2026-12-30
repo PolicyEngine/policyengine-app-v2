@@ -1086,3 +1086,16 @@ describe('getEconomyReproductionUnavailableReason', () => {
     ).toBe(ECONOMY_REPRODUCTION_REASONS.US_UNREADABLE_VERSION);
   });
 });
+
+test('recorded bundle distinguishes releases without inventing a dataset selector', () => {
+  const code = (data_version: string) =>
+    getEconomyReproducibilityCode({
+      ...economyReproduction(),
+      policyengineBundle: { data_version, manifest_revision: 'abc' },
+    });
+  expect(code('1')).not.toEqual(code('2'));
+  expect(code('1').join('\n')).toContain('abc');
+  expect(code('1').filter((line) => !line.startsWith('#'))).toEqual(
+    code('2').filter((line) => !line.startsWith('#'))
+  );
+});

@@ -1,4 +1,5 @@
 import type { V2ListedRun, V2PackageVersions } from '@/api/v2ReportRuns';
+import { recordedBundle, releaseText } from '@/utils/executionBundle';
 
 /**
  * Which versions of the model a report's runs used, and what its page
@@ -79,7 +80,8 @@ export function runVersionsText(run: RunVersions, countryId: string): string | n
   if (!namesVersions(run)) {
     return null;
   }
-  return `PolicyEngine.py ${run.policyengine_version}, policyengine-${countryId} ${run.country_package_version}`;
+  const packages = `PolicyEngine.py ${run.policyengine_version}, policyengine-${countryId} ${run.country_package_version}`;
+  return [packages, releaseText(recordedBundle(run))].filter(Boolean).join(', ');
 }
 
 /** The locale a country writes dates in. */

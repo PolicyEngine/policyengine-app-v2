@@ -116,3 +116,27 @@ describe('householdReproductions', () => {
     ]);
   });
 });
+
+test('recorded bundle follows each household side into its Python block', () => {
+  const stored = storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data);
+  const item = householdReportItem();
+  const baseline = { ...item.result!.baseline, policyengine_bundle: { data_version: '1' } };
+  const report = {
+    ...item,
+    result: { ...item.result!, baseline },
+    policyengine_bundle: { data_version: '2' },
+  };
+  const blocks = householdReproductions({
+    countryId: 'us',
+    run: householdRunFromV2Report(report, stored),
+    household: householdFromV2Item(stored),
+    sides: {
+      status: 'ready',
+      baseline: { policy: {}, dynamic: {} },
+      reform: { policy: {}, dynamic: {} },
+    },
+    hasReform: true,
+    personOrder: STORED_PERSON_ORDER,
+  });
+  expect(blocks.map((block) => block.policyengineBundle?.data_version)).toEqual(['1', '2']);
+});
