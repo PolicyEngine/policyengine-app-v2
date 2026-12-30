@@ -332,6 +332,21 @@ describe('useRunHouseholdReport', () => {
     expect(getDraftReform()?.population.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
   });
 
+  test('given a saved reform with nothing to run then it refuses, rather than file current law under it', async () => {
+    // Given
+    setDraftHousehold('us', PICKED_FAMILY);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const { result } = renderRun();
+
+    // When
+    await act(() => result.current.run({ ...runRequest(runDraft()), provisions: [] }));
+
+    // Then
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(mockSaveReport).not.toHaveBeenCalled();
+    expect(result.current.error).toBe('Could not start the report. Try again.');
+  });
+
   test('given no accounts then the household is only stored, and the report is kept in this browser', async () => {
     // Given
     mockSession.accounts = false;
@@ -421,6 +436,30 @@ describe('useRunHouseholdReport', () => {
     expect(getDraftReform()).toEqual(draftBefore);
     clearDraftAfterRun(SAVED_USER_REPORT_ID);
     expect(getDraftReform()).toEqual(draftBefore);
+  });
+
+  test("given a saved household's run under a saved reform with nothing to run then it refuses, rather than file current law under it", async () => {
+    // Given
+    const push = vi.fn();
+    const { result } = renderRun(push);
+
+    // When
+    await act(() =>
+      result.current.run({
+        savedHousehold: SAVED_FAMILY,
+        year: Number(SAVED_HOUSEHOLD_YEAR),
+        title: SAVED_USER_REPORT.title!,
+        provisions: [],
+        reformId: RUN_REFORM_ID,
+      })
+    );
+
+    // Then
+    expect(mockPrepare).not.toHaveBeenCalled();
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(mockSaveReport).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(result.current.error).toBe('Could not start the report. Try again.');
   });
 
   test('given a dynamic then both sides of the household report run with it', async () => {
