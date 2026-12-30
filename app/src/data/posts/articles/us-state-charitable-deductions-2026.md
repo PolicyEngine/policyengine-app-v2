@@ -67,7 +67,7 @@ Nine of the 20 states where the homeowner saves nothing, including Texas and Flo
 
 In most other states, the homeowner saves the amount they can deduct times the state's tax rate on their last dollars of income. They can deduct nearly the same amount in each, so the tax rate explains most of the difference. Most of these states follow the federal rule and don't count gifts up to 0.5% of income, $500 here, so the homeowner deducts $4,500 of the $5,000. For example, Virginia taxes the homeowner's last dollars at 5.75%, and they save $259. California taxes those dollars at 8% and 9.3% and lets the homeowner deduct all $5,000, so they save the most there. The map gives the amount and rate for each state, and [this table](https://github.com/PolicyEngine/state-charitable-deductions-2026/blob/main/results/filers-table-2026.md) lists them all.
 
-These figures average the savings over the whole $5,000. The next dollar can save more or less than the average. It would save the homeowner 5.75 cents in Virginia, compared with an average of 5.2, and 8 cents in California, compared with 8.5. GiveCalc charts the savings on each additional dollar.
+These figures average the savings over the whole $5,000. The next dollar can save more or less than the average. On state tax, it would save the homeowner 5.75 cents in Virginia, compared with an average of 5.2, and 8 cents in California, compared with 8.5. GiveCalc charts the savings on each additional dollar, counting federal and local taxes too.
 
 ## Why the renter often saves nothing
 
