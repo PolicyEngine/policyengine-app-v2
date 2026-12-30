@@ -797,6 +797,7 @@ export interface EconomyReproductionSide {
 /** What an API v2 economy report's code is built from: the report and the run the page shows. */
 export interface EconomyReproduction {
   currentLawOnly?: boolean;
+  includeDataFrame?: boolean;
   countryId: string;
   /** The report's `region_code`; none or the country's own code is the whole country. */
   regionCode: string | null;
@@ -1007,7 +1008,7 @@ export function getEconomyReproducibilityCode(
   if (getEconomyReproductionUnavailableReason(reproduction)) {
     return [];
   }
-  const { countryId, regionCode, years, stateRevenue } = reproduction;
+  const { countryId, regionCode, years, stateRevenue, includeDataFrame } = reproduction;
   const baseline = reproduction.baseline!;
   const reform = reproduction.reform!;
   const isUK = countryId === 'uk';
@@ -1119,6 +1120,7 @@ export function getEconomyReproducibilityCode(
     '    return aggregate.result',
     '',
     '',
+    ...(includeDataFrame ? ['import pandas as pd', '', 'rows = []'] : []),
     ...(window ? ['total_budgetary_impact = 0'] : []),
     ...(window && reportsStateRevenue ? ['total_state_revenue_change = 0'] : []),
     ...yearLoop,
@@ -1127,22 +1129,41 @@ export function getEconomyReproducibilityCode(
     '    reformed.ensure()',
     ...getChangeSumCode('tax_revenue_change', taxVariables),
     ...getChangeSumCode('benefit_spending_change', benefitVariables),
-    ...(window
+    ...(window || includeDataFrame
       ? [
           '    budgetary_impact = tax_revenue_change - benefit_spending_change',
-          '    total_budgetary_impact += budgetary_impact',
+          ...(window ? ['    total_budgetary_impact += budgetary_impact'] : []),
           '    print(year, "budgetary impact:", round(budgetary_impact))',
         ]
       : [
           '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
         ]),
     ...stateRevenueCode,
+    ...(includeDataFrame
+      ? [
+          '    rows.append({',
+          '        "year": year,',
+          '        "tax_revenue_change": tax_revenue_change,',
+          '        "benefit_spending_change": benefit_spending_change,',
+          '        "budgetary_impact": budgetary_impact,',
+          ...(reportsStateRevenue ? ['        "state_revenue_change": state_revenue_change,'] : []),
+          '    })',
+        ]
+      : []),
     ...(window
       ? [
           'print("Total budgetary impact:", round(total_budgetary_impact))',
           ...(reportsStateRevenue
             ? ['print("Total state revenue change:", round(total_state_revenue_change))']
             : []),
+        ]
+      : []),
+    ...(includeDataFrame
+      ? [
+          '',
+          'df = pd.DataFrame(rows)',
+          '# Chart annual impacts with df.plot.bar(x="year", y="budgetary_impact")',
+          'df',
         ]
       : []),
   ];

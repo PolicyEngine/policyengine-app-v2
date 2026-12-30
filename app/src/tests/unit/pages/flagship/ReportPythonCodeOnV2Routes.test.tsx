@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@test-utils';
+import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -375,5 +375,36 @@ describe('Economy report simulation choices', () => {
     });
     renderPage(V2_ECONOMY_REPORT_ID, `?run=${V2_REPORT_RUN_ID}`);
     expect(await screen.findByRole('tab', { name: 'Economic impacts' })).toBeInTheDocument();
+  });
+
+  test.each(['national', 'window', 'state'])('toggles a DataFrame for %s', async (scope) => {
+    if (scope === 'window') {
+      stubPublicApiFetch(
+        budgetWindowPageRoutes(() => ({
+          ...v2FinishedBudgetWindowReport(),
+          dataset_name: ECONOMY_DATASETS.US,
+        }))
+      );
+      renderPage(V2_BUDGET_WINDOW_REPORT_ID, atRunInPythonTab(V2_BUDGET_WINDOW_RUN_ID));
+    } else {
+      stubEconomyReport({
+        report: { region_code: scope === 'state' ? 'state/ut' : 'us' },
+        policy: UTAH_RATE_POLICY,
+      });
+      renderPage(V2_ECONOMY_REPORT_ID, atRunInPythonTab(V2_REPORT_RUN_ID));
+    }
+
+    const section = await pythonCodeSection();
+    const original = await codeOf(section);
+    expect(original).not.toContain('pandas');
+    const toggle = screen.getByRole('switch', { name: 'Include a pandas DataFrame' });
+    const user = userEvent.setup();
+    await user.click(toggle);
+    const code = await codeOf(section);
+    expect(code).toContain('df = pd.DataFrame(rows)');
+    expect(code).toContain(scope === 'window' ? '[2026, 2027, 2028]' : '[2026]');
+    expect(code.includes('"state_revenue_change":')).toBe(scope === 'state');
+    await user.click(toggle);
+    expect(await codeOf(section)).toEqual(original);
   });
 });

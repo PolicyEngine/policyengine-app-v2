@@ -1098,3 +1098,19 @@ test('current law uses one scoped simulation for total household net income', ()
   expect(code).toContain('household_net_income');
   expect(code).not.toContain('ChangeAggregate');
 });
+
+test.each([
+  economyReproduction(),
+  ukEconomyReproduction({ years: [2026, 2027] }),
+  economyReproduction({ regionCode: 'state/ut', stateRevenue: true }),
+])('collects annual unrounded changes for $regionCode', (report) => {
+  const code = getEconomyReproducibilityCode({ ...report, includeDataFrame: true }).join('\n');
+  expect(code).toContain('import pandas as pd');
+  expect(code).toContain(`for year in [${report.years.join(', ')}]:`);
+  expect(code).toContain('    rows.append({');
+  for (const key of ['year', 'tax_revenue_change', 'benefit_spending_change', 'budgetary_impact']) {
+    expect(code).toContain(`"${key}": ${key},`);
+  }
+  expect(code.includes('"state_revenue_change": state_revenue_change,')).toBe(report.stateRevenue);
+  expect(code).toContain('\ndf = pd.DataFrame(rows)');
+});

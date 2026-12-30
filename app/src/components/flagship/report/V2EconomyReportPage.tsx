@@ -33,7 +33,7 @@ import RunProgress, {
 } from '@/components/flagship/report/RunProgress';
 import { leadsWithStateRevenue } from '@/components/flagship/ReportContents';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { Group, Stack } from '@/components/ui';
+import { Group, Stack, Switch, Text } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -505,6 +505,7 @@ export default function V2EconomyReportPage({
       : undefined;
   const windowYears = budgetWindowYears(budgetWindow, year);
   const [view, setView] = useState<string | null>(null);
+  const [includeDataFrame, setIncludeDataFrame] = useState(false);
   // The link of a chart opens the year that the chart shows.
   const linkedYear = String(
     parseSharedChart(new URLSearchParams(search).get(REPORT_CHART_PARAM))?.year
@@ -961,6 +962,7 @@ export default function V2EconomyReportPage({
   const sidesLoaded = sideValues.status === 'ready' && !provisionsLoading;
   const reproduction: EconomyReproduction = {
     currentLawOnly,
+    includeDataFrame,
     countryId,
     regionCode: report?.region_code ?? null,
     datasetName: report?.dataset_name ?? null,
@@ -972,6 +974,7 @@ export default function V2EconomyReportPage({
     reform: sidesLoaded ? sideValues.reform : null,
     stateRevenue: leadsWithStateRevenue(region, provisions),
   };
+  const unavailableReason = getEconomyReproductionUnavailableReason(reproduction);
   const pythonCode = (
     <Stack style={{ gap: spacing.md }}>
       {sideValues.status === 'error' && (
@@ -982,11 +985,21 @@ export default function V2EconomyReportPage({
           onRetry={sideValues.retry}
         />
       )}
+      {!currentLawOnly && !unavailableReason && (
+        <Group className="tw:gap-sm tw:items-center">
+          <Text className="tw:text-sm">Include a pandas DataFrame</Text>
+          <Switch
+            aria-label="Include a pandas DataFrame"
+            checked={includeDataFrame}
+            onCheckedChange={setIncludeDataFrame}
+          />
+        </Group>
+      )}
       <PythonCodeBlock
         countryId={countryId}
         title={currentLawOnly ? 'Current law simulation' : 'Baseline and reform simulations'}
         lines={getEconomyReproducibilityCode(reproduction)}
-        unavailableReason={getEconomyReproductionUnavailableReason(reproduction)}
+        unavailableReason={unavailableReason}
         policyengineVersion={reproduction.policyengineVersion}
       />
     </Stack>
