@@ -2,6 +2,7 @@ import { render, screen, userEvent } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import { ErrorState } from '@/components/flagship/states';
 import { Button } from '@/components/ui';
+import { OffersRetryContext } from '@/contexts/OffersRetryContext';
 
 describe('ErrorState', () => {
   test('given a failure then it is announced as an alert, with its title as a heading', () => {
@@ -16,6 +17,17 @@ describe('ErrorState', () => {
 
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back to Build' })).toBeInTheDocument();
+  });
+
+  test('given a picture, where nothing can be pressed, then no try again button shows', () => {
+    render(
+      <OffersRetryContext.Provider value={false}>
+        <ErrorState title="Could not load the bill feed" onRetry={vi.fn()} />
+      </OffersRetryContext.Provider>
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the bill feed');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   test('given try again is clicked then the retry runs', async () => {
