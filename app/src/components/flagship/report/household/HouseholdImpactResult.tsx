@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useState, type CSSProperties } from 'react';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES,
   HOUSEHOLD_BREAKDOWN_VIEWS,
@@ -17,9 +17,11 @@ import { Text } from '@/components/ui';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
-import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
-import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagship/householdRun';
+import type { FlagshipHouseholdImpact } from '@/libs/flagship/householdRun';
 import { trackHouseholdOutputViewed, type HouseholdOutputTab } from '@/utils/analytics';
+
+/** An amount in the list "What changes": never broken after its sign. */
+const LIST_AMOUNT: CSSProperties = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 
 const VIEW_OPTIONS: ReadonlyArray<{ value: 'summary' | HouseholdBreakdownView; label: string }> = [
   { value: 'summary', label: 'Summary' },
@@ -34,16 +36,15 @@ const VIEW_ANALYTICS_NAMES: Record<'summary' | HouseholdBreakdownView, Household
 
 /**
  * A household's result: the change in its net income first, then the
- * taxes and benefits that make it up, then the credits and benefits
- * within them that the reform changes. Given the household run, a
- * switcher under the headline also offers the v2 household report's
+ * largest changes that drive it, then the table of every tax, credit and
+ * benefit the reform changes, each once. Given the household run, a
+ * switcher above the table also offers the v2 household report's
  * breakdowns of it.
  */
 export default function HouseholdImpactResult({
   impact,
   summary,
   breakdowns,
-  programmes,
   variationStartedAt,
   onVariationOpen,
   countryId,
@@ -62,51 +63,22 @@ export default function HouseholdImpactResult({
   countryId: CountryId;
   /** A model variable's description, for the tip beside each line. */
   describe?: DescribeVariable;
-  /**
-   * The programmes the reform changes, from net income's tree, largest
-   * first: "What changes" names them. Without them, it names the lines of
-   * the summary tables.
-   */
-  programmes?: HouseholdProgrammeChange[];
 }) {
   const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
   const { look } = useContext(ReportLookContext);
   const inPicture = look === 'picture';
   // Nobody can open another output in a link's picture.
   const offeredBreakdowns = inPicture ? undefined : breakdowns;
-  const { netIncome, components, programs } = impact;
+  const { netIncome } = impact;
   const change = Math.round(netIncome.change);
 
   // The changes that drive the result, largest first: what a reader looks for
-  // next. Each programme that changes, signed by what it does to net income
-  // (a tax that rises reads negative); else the summary's lines.
-  const changed: { id: string; line: HouseholdLineChange; amount: number; effect: number }[] =
-    programmes && programmes.length > 0
-      ? programmes
-          .filter((programme) => Math.round(programme.effect) !== 0)
-          .map((programme) => ({
-            id: programme.variable,
-            line: {
-              id: programme.variable,
-              label: programme.label,
-              variable: programme.variable,
-              baseline: 0,
-              reform: programme.change,
-              change: programme.change,
-              effect: programme.effect,
-            },
-            amount: programme.effect,
-            effect: programme.effect,
-          }))
-      : [...programs, ...components]
-          .filter((line) => Math.round(line.change) !== 0)
-          .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
-          .filter(
-            (line, index, all) => all.findIndex((other) => other.label === line.label) === index
-          )
-          .map((line) => ({ id: line.id, line, amount: line.change, effect: line.effect }));
-  const shownCount = programmes && programmes.length > 0 ? 4 : 3;
-  const drivers = changed.slice(0, shownCount);
+  // next. They are the table's own rows, so each has the same name and amount
+  // in both, signed by what it does to net income (a tax that rises reads negative).
+  const changed = impact.changes
+    .filter((line) => Math.round(line.effect) !== 0)
+    .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
+  const drivers = changed.slice(0, inPicture ? 3 : 4);
   const moreCount = changed.length - drivers.length;
 
   return (
@@ -147,9 +119,9 @@ export default function HouseholdImpactResult({
           >
             What changes
           </span>
-          {drivers.map(({ id: key, line, amount, effect }) => (
+          {drivers.map((line) => (
             <div
-              key={key}
+              key={line.id}
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -162,12 +134,12 @@ export default function HouseholdImpactResult({
               </span>
               <span
                 style={{
-                  fontVariantNumeric: 'tabular-nums',
+                  ...LIST_AMOUNT,
                   fontWeight: typography.fontWeight.medium,
-                  color: effectColor(effect),
+                  color: effectColor(line.effect),
                 }}
               >
-                {signedMoney(amount, countryId)}
+                {signedMoney(line.effect, countryId)}
               </span>
             </div>
           ))}
@@ -192,7 +164,7 @@ export default function HouseholdImpactResult({
                 and {moreCount} more
               </span>
             ))}
-          {programmes && changed.length > 1 && (
+          {!inPicture && changed.length > 1 && (
             <div
               style={{
                 display: 'flex',
@@ -205,7 +177,7 @@ export default function HouseholdImpactResult({
               }}
             >
               <span style={{ color: colors.text.primary }}>Net income</span>
-              <span style={{ fontVariantNumeric: 'tabular-nums', color: effectColor(change) }}>
+              <span style={{ ...LIST_AMOUNT, color: effectColor(change) }}>
                 {signedMoney(change, countryId)}
               </span>
             </div>

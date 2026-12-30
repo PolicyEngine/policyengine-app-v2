@@ -332,6 +332,21 @@ describe('useRunHouseholdReport', () => {
     expect(getDraftReform()?.population.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
   });
 
+  test('given a saved reform with nothing to run then it refuses, rather than file current law under it', async () => {
+    // Given
+    setDraftHousehold('us', PICKED_FAMILY);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const { result } = renderRun();
+
+    // When
+    await act(() => result.current.run({ ...runRequest(runDraft()), provisions: [] }));
+
+    // Then
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(mockSaveReport).not.toHaveBeenCalled();
+    expect(result.current.error).toBe('Could not start the report. Try again.');
+  });
+
   test('given no accounts then the household is only stored, and the report is kept in this browser', async () => {
     // Given
     mockSession.accounts = false;
@@ -357,6 +372,94 @@ describe('useRunHouseholdReport', () => {
     expect(mockSaveReport).toHaveBeenCalledWith(mockBrowserReportStore, expect.anything());
     expect(push).toHaveBeenCalledWith(SAVED_USER_REPORT_PATH);
     expect(getDraftReform()?.population.savedHouseholdId).toBeUndefined();
+  });
+
+  test('given a saved household then the report runs on its stored household, saves no household and leaves the draft alone', async () => {
+    // Given: Build holds a draft of another household
+    setDraftHousehold('us', {
+      household: NEW_DRAFT_HOUSEHOLD.toJSON(),
+      name: DRAFT_HOUSEHOLD_NAME,
+    });
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const draftBefore = runDraft();
+    const push = vi.fn();
+    const { result, queryClient } = renderRun(push);
+
+    // When: the saved family's page runs it
+    await act(() =>
+      result.current.run({
+        savedHousehold: SAVED_FAMILY,
+        year: Number(SAVED_HOUSEHOLD_YEAR),
+        title: SAVED_USER_REPORT.title!,
+        provisions: HOUSEHOLD_RUN_PROVISIONS,
+        reformId: RUN_REFORM_ID,
+      })
+    );
+
+    // Then: its stored household, in its year, and nothing of it saved or stored again
+    expect(mockPrepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: SAVED_FAMILY.countryId,
+        year: Number(SAVED_HOUSEHOLD_YEAR),
+        provisions: HOUSEHOLD_RUN_PROVISIONS,
+      }),
+      expect.anything()
+    );
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: SAVED_FAMILY.countryId,
+        householdId: SAVED_FAMILY.householdId,
+        reformPolicyId: PREPARED_REFORM_POLICY_ID,
+      }),
+      SESSION_CLIENT
+    );
+    expect(mockHouseholdStore.get).not.toHaveBeenCalled();
+    expect(mockHouseholdStore.save).not.toHaveBeenCalled();
+    expect(mockStoreHousehold).not.toHaveBeenCalled();
+    expect(
+      queryClient.getQueryState(savedHouseholdKeys.list(HOUSEHOLD_RUN_SCOPE, 'us'))?.isInvalidated
+    ).toBe(false);
+    // A new report, under the saved reform, opened at its user-report association
+    expect(mockSaveReport).toHaveBeenCalledWith(
+      mockReportStore,
+      expect.objectContaining({
+        countryId: SAVED_FAMILY.countryId,
+        year: SAVED_HOUSEHOLD_YEAR,
+        report: { reportId: SUBMITTED_REPORT_ID, runId: SUBMITTED_RUN_ID },
+        name: SAVED_USER_REPORT.title,
+        reformId: RUN_REFORM_ID,
+        savedReportId: undefined,
+      })
+    );
+    expect(push).toHaveBeenCalledWith(SAVED_USER_REPORT_PATH);
+    // Build's draft is as it was, and the report's page does not clear it.
+    expect(getDraftReform()).toEqual(draftBefore);
+    clearDraftAfterRun(SAVED_USER_REPORT_ID);
+    expect(getDraftReform()).toEqual(draftBefore);
+  });
+
+  test("given a saved household's run under a saved reform with nothing to run then it refuses, rather than file current law under it", async () => {
+    // Given
+    const push = vi.fn();
+    const { result } = renderRun(push);
+
+    // When
+    await act(() =>
+      result.current.run({
+        savedHousehold: SAVED_FAMILY,
+        year: Number(SAVED_HOUSEHOLD_YEAR),
+        title: SAVED_USER_REPORT.title!,
+        provisions: [],
+        reformId: RUN_REFORM_ID,
+      })
+    );
+
+    // Then
+    expect(mockPrepare).not.toHaveBeenCalled();
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(mockSaveReport).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(result.current.error).toBe('Could not start the report. Try again.');
   });
 
   test('given a dynamic then both sides of the household report run with it', async () => {

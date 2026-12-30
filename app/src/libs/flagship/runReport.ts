@@ -894,8 +894,8 @@ async function v2CustomBaseline(
 
 /** What a run on the v2 routes names in its report, before it submits it. */
 export interface V2RunRecords {
-  /** The reform's API v2 policy: the saved reform's own, or one the run made. */
-  reformPolicyId: string;
+  /** The reform's API v2 policy: the saved reform's own, or one the run made; null for current law. */
+  reformPolicyId: string | null;
   /** The compared reform's API v2 policy; null when the run compares with current law. */
   baselinePolicyId: string | null;
   /** The API v2 dynamic both sides run with; null with none. */
@@ -912,8 +912,9 @@ export interface V2RunRecords {
  * policy (the saved reform's own when the caller has it), the compared
  * reform's (likewise), and the dynamic both sides run with (the saved
  * dynamic's when the caller has one, else one made from `dynamics`, none
- * when they match current law). API v2 answers an identical policy or
- * dynamic rather than make another.
+ * when they match current law). A household run with no provisions and no
+ * policy of a saved reform makes no policy: it is of current law alone. API
+ * v2 answers an identical policy or dynamic rather than make another.
  */
 export async function prepareV2RunRecords(
   {
@@ -963,7 +964,9 @@ export async function prepareV2RunRecords(
   const [reformPolicyId, baselinePolicyId, dynamicId] = await Promise.all([
     reformV2PolicyId && isAccountId(reformV2PolicyId)
       ? reformV2PolicyId
-      : makePolicy(provisionParameters(provisions)),
+      : provisions.length > 0
+        ? makePolicy(provisionParameters(provisions))
+        : null,
     comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
     savedDynamicId || makeV2RunDynamic(countryId, year, dynamics ?? [], catalog, context),
   ]);
@@ -1029,6 +1032,11 @@ async function runV2FlagshipReport(
     },
     context
   );
+  // Only a household report can be of current law alone; runFlagshipReport
+  // refuses the run that would have no policy here.
+  if (reformPolicyId === null) {
+    throw new Error('Cannot run a society-wide report with no reform');
+  }
   const compared = {
     countryId,
     regionCode: catalogRegionCode(region, countryId, context.regions),
