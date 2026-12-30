@@ -184,11 +184,13 @@ const PREMIUM_TAX_CREDIT: LineDefinition = {
     if (counted === null) {
       return healthAmounts(available, read);
     }
-    return counted === 0 && readOtherPolicy(COUNTED_PREMIUM_TAX_CREDIT)
-      ? REMOVED
-      : { amount: available, counted, inPart: 0 };
+    // A counted credit of zero alone doesn't tell: a household may not use the credit it could have.
+    const isRemoved =
+      counted === 0 &&
+      (Boolean(readOtherPolicy(COUNTED_PREMIUM_TAX_CREDIT)) || federalIncomeTaxIsAbolished(read));
+    return isRemoved ? REMOVED : { amount: available, counted, inPart: 0 };
   },
-  reads: [COUNTED_PREMIUM_TAX_CREDIT, HEALTH_BENEFITS],
+  reads: [COUNTED_PREMIUM_TAX_CREDIT, HEALTH_BENEFITS, ...CALCULATED_FEDERAL_INCOME_TAX],
 };
 
 /**
@@ -261,7 +263,14 @@ const COUNCIL_TAX_REDUCTION: Source = {
   entity: 'households',
   variable: 'council_tax_reduction',
 };
+/** A tax on homes of high value, without a row of its own, that a policy abolishes together with council tax. */
+const COUNCIL_TAX_SURCHARGE: Source = {
+  entity: 'households',
+  variable: 'high_value_council_tax_surcharge',
+};
 const HOUSEHOLD_TAX: Source = { entity: 'households', variable: 'household_tax' };
+
+const COUNCIL_TAX_READS = [HOUSEHOLD_TAX, COUNCIL_TAX_SURCHARGE];
 
 /** The UK benefits with a row of their own. */
 const UK_BENEFITS: LineDefinition[] = [
@@ -284,7 +293,7 @@ const UK_BENEFITS: LineDefinition[] = [
   {
     ...programLine('council_tax_reduction', 'Council Tax Reduction', 'households'),
     amountsUnder: councilTaxAmounts,
-    reads: [HOUSEHOLD_TAX],
+    reads: COUNCIL_TAX_READS,
   },
   programLine('winter_fuel_allowance', 'Winter Fuel Payment', 'households'),
 ];
@@ -308,27 +317,27 @@ const UK_TAXES: PartDefinition[] = [
     sign: -1,
     sources: [COUNCIL_TAX],
     amountsUnder: councilTaxAmounts,
-    reads: [HOUSEHOLD_TAX],
+    reads: COUNCIL_TAX_READS,
   },
 ];
 
 /**
- * Whether a policy's total leaves out one of its lines, which the model
- * still calculates: the total without its lines is then lower than the
- * other policy's by exactly that line.
+ * Whether a policy's total leaves out amounts that the model still
+ * calculates: the total without its lines is then lower than the other
+ * policy's by exactly those amounts.
  */
-function isLeftOut(
-  source: Source,
+function areLeftOut(
+  leftOut: Source[],
   total: Source,
   lines: LineDefinition[],
   read: ReadTotal,
   readOtherPolicy: ReadTotal
 ): boolean {
-  const amount = read(source) ?? 0;
+  const amount = leftOut.reduce((sum, source) => sum + (read(source) ?? 0), 0);
   const withoutLines = (readPolicy: ReadTotal) =>
     lines
       .flatMap((line) => line.sources)
-      .reduce((rest, line) => rest - (readPolicy(line) ?? 0), readPolicy(total) ?? 0);
+      .reduce((rest, source) => rest - (readPolicy(source) ?? 0), readPolicy(total) ?? 0);
   return (
     amount >= NEGLIGIBLE &&
     Math.abs(withoutLines(readOtherPolicy) - withoutLines(read) - amount) < NEGLIGIBLE
@@ -337,9 +346,9 @@ function isLeftOut(
 
 /**
  * Council Tax or its reduction, none of it under a policy that abolishes
- * council tax: the taxes then leave out the tax, and the benefits the
- * reduction. Either tells, so that a new tax or a new benefit in the same
- * reform, which hides one of them, doesn't hide the other.
+ * council tax: the taxes then leave out the tax and its surcharge, and the
+ * benefits the reduction. Either tells, so that a new tax or a new benefit
+ * in the same reform, which hides one of them, doesn't hide the other.
  */
 function councilTaxAmounts(
   amount: number,
@@ -347,8 +356,13 @@ function councilTaxAmounts(
   readOtherPolicy: ReadTotal
 ): PolicyAmounts {
   const isAbolished =
-    isLeftOut(COUNCIL_TAX, HOUSEHOLD_TAX, UK_TAXES, read, readOtherPolicy) ||
-    isLeftOut(COUNCIL_TAX_REDUCTION, BENEFITS, UK_BENEFITS, read, readOtherPolicy);
+    areLeftOut(
+      [COUNCIL_TAX, COUNCIL_TAX_SURCHARGE],
+      HOUSEHOLD_TAX,
+      UK_TAXES,
+      read,
+      readOtherPolicy
+    ) || areLeftOut([COUNCIL_TAX_REDUCTION], BENEFITS, UK_BENEFITS, read, readOtherPolicy);
   return isAbolished ? REMOVED : allCounted(amount);
 }
 
@@ -422,7 +436,7 @@ export interface FlagshipHouseholdImpact {
 
 type LineAmounts = Record<'baseline' | 'reform', PolicyAmounts>;
 
-function amountsUnder(
+function readAmounts(
   line: LineDefinition,
   read: ReadTotal,
   readOtherPolicy: ReadTotal
@@ -442,8 +456,8 @@ function readLine(
   );
   return carried
     ? {
-        baseline: amountsUnder(line, baseline, reform),
-        reform: amountsUnder(line, reform, baseline),
+        baseline: readAmounts(line, baseline, reform),
+        reform: readAmounts(line, reform, baseline),
       }
     : null;
 }
