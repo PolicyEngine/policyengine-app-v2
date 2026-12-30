@@ -23,6 +23,7 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   icons: {
     icon: "/favicon.svg",
+    apple: "/assets/logos/policyengine/teal-square.png",
   },
   openGraph: {
     title: "PolicyEngine",
