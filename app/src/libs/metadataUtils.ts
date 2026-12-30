@@ -77,7 +77,8 @@ export const getRegions = createSelector(
  * Start, school meals, the Affordable Connectivity Program and Lifeline
  * came back empty, so the result had no net income, and the report page
  * said "This household report could not be opened. The result has no net
- * income for 2026."
+ * income for 2026." PolicyEngine/policyengine-app-v2#1907 lists it again
+ * once it runs.
  */
 const PLACES_WITHOUT_HOUSEHOLD_REPORTS: ReadonlySet<string> = new Set(['pr']);
 

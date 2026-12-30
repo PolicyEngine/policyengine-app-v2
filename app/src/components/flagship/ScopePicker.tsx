@@ -56,7 +56,9 @@ export function scopeFilter(value: string, search: string, keywords?: string[]):
   if (label.startsWith(query)) {
     return 0.9;
   }
-  return label.split(/\s+/).some((word) => word.startsWith(query)) ? 0.8 : 0;
+  // A word starts after a space, a slash or a bracket, so "europe" finds
+  // "Armed Forces Africa/Canada/Europe/Middle East".
+  return label.split(/[\s/()]+/).some((word) => word.startsWith(query)) ? 0.8 : 0;
 }
 
 /**
@@ -135,15 +137,23 @@ export default function ScopePicker({
         <button
           type="button"
           aria-label={`${label}: ${currentLabel}`}
-          className="tw:border-border-light tw:hover:border-border-medium"
+          className="tw:min-w-0 tw:border-border-light tw:hover:border-border-medium"
           style={{ ...triggerStyle, cursor: 'pointer' }}
         >
-          <IconMapPin size={13} aria-hidden />
-          <span style={{ color: colors.text.primary, whiteSpace: 'nowrap' }}>{currentLabel}</span>
+          <IconMapPin size={13} aria-hidden style={{ flexShrink: 0 }} />
+          {/* On a phone a long name, such as "Armed Forces Africa/Canada/
+              Europe/Middle East", wraps within its half of the row. */}
+          <span
+            className="tw:whitespace-nowrap tw:max-sm:whitespace-normal tw:max-sm:text-left tw:max-sm:leading-tight"
+            style={{ color: colors.text.primary, minWidth: 0 }}
+          >
+            {currentLabel}
+          </span>
           <IconChevronDown
             size={12}
             aria-hidden
             style={{
+              flexShrink: 0,
               transform: open ? 'rotate(180deg)' : undefined,
               transition: 'transform 160ms ease',
             }}
