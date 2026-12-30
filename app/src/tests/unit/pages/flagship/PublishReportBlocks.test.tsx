@@ -22,17 +22,21 @@ import {
   publicationItem,
 } from '@/tests/fixtures/pages/flagship/publishReportMocks';
 import {
+  addChart,
   blockItem,
   blockNames,
   button,
+  chooseChart,
   dragData,
   dragHandle,
   dragOnto,
   dropMarks,
   gapOf,
   inBlock,
-  leftOutHandle,
+  library,
+  OPEN_LIBRARY,
   openForm,
+  openLibrary,
   press,
   preview,
   previewedCard,
@@ -131,7 +135,7 @@ describe("PublishReportPage's editing blocks", () => {
       expect(blockNames()).toEqual(['Policy changes', 'All years', 'Budget window']);
     });
 
-    test('given a household report then it has its cards, read once, and says its details will be public', async () => {
+    test('given a household report then it has its cards, read once', async () => {
       const { fetchStub } = await openForm({
         ownReport: ownReportItem({
           report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
@@ -142,13 +146,11 @@ describe("PublishReportPage's editing blocks", () => {
 
       expect(blockNames()).toEqual([
         'Household impact',
+        'What changes',
         'Net income',
         'Household inputs',
         'Policy changes',
       ]);
-      expect(
-        screen.getByText("The household's ages, incomes and other details will be public.")
-      ).toBeInTheDocument();
       expect(await previewedCard('household_result')).toHaveAttribute(
         'data-run',
         V2_HOUSEHOLD_REPORT_IDS.RUN
@@ -329,6 +331,90 @@ describe("PublishReportPage's editing blocks", () => {
     });
   });
 
+  describe('the library of charts and tables', () => {
+    test('given it opens then it lists every kind, shows the first that the page lacks, and adds none twice', async () => {
+      await openForm();
+      await press('Remove Poverty impact');
+
+      const opened = await openLibrary();
+
+      const kindsOf = (group: string) =>
+        within(opened.getByRole('group', { name: group }))
+          .getAllByRole('button')
+          .map((kind) => kind.textContent);
+      expect(kindsOf('Society-wide')).toEqual(
+        ECONOMY_BLOCK_NAMES.filter((name) => name !== 'Policy changes')
+      );
+      expect(kindsOf('Policy')).toEqual(['Policy changes']);
+      expect(opened.queryByRole('group', { name: 'Household' })).not.toBeInTheDocument();
+      expect(opened.getByRole('button', { name: 'Poverty impact', pressed: true })).toHaveFocus();
+      expect(opened.getByRole('figure', { name: 'poverty_impact' })).toBeInTheDocument();
+      expect(opened.getByRole('button', { name: 'Add to the page' })).toBeEnabled();
+
+      await chooseChart('Budgetary impact');
+      expect(opened.getByRole('figure', { name: 'budgetary_impact' })).toBeInTheDocument();
+      expect(opened.queryByRole('figure', { name: 'poverty_impact' })).not.toBeInTheDocument();
+      expect(opened.getByRole('button', { name: 'On the page' })).toBeDisabled();
+    });
+
+    test.each([
+      ['a gap', 'Add chart or table below Budgetary impact'],
+      ["a block's controls, on a touch screen", 'Add chart below Budgetary impact'],
+    ])(
+      'given it is opened from %s then the chart goes there, and "Cancel" gives the focus back',
+      async (_place, opener) => {
+        await openForm();
+        await press('Remove Policy changes');
+
+        await openLibrary(opener);
+        await press('Cancel');
+        await waitFor(() => expect(button(opener)).toHaveFocus());
+        expect(blockNames()).not.toContain('Policy changes');
+
+        await addChart('Policy changes', { opener });
+        expect(blockNames().slice(1, 4)).toEqual([
+          'Budgetary impact',
+          'Policy changes',
+          'Income change by decile',
+        ]);
+        await waitFor(() => expect(button('Move Policy changes up')).toHaveFocus());
+      }
+    );
+
+    test("given the pointer over a kind's icon then its chart shows beside it, and the kind chosen stays", async () => {
+      await openForm();
+      await press('Remove Poverty impact');
+      const opened = await openLibrary();
+      const icon = opened
+        .getByRole('button', { name: 'Winners and losers' })
+        .querySelector('.tabler-icon-eye')!.parentElement!;
+
+      await userEvent.hover(icon);
+
+      expect(
+        await screen.findByRole('tooltip', { name: 'Preview: Winners and losers' })
+      ).toBeInTheDocument();
+      expect(document.querySelectorAll('[aria-label="winners_and_losers"]')).toHaveLength(
+        // One on the page, and one beside the icon.
+        2
+      );
+      expect(library().getByRole('figure', { name: 'poverty_impact' })).toBeInTheDocument();
+      expect(
+        library().getByRole('button', { name: 'Winners and losers', pressed: false })
+      ).toBeInTheDocument();
+    });
+
+    test('given markdown being written then nothing opens it', async () => {
+      await openForm();
+      await press('Add new markdown section at the top');
+
+      expect(button(OPEN_LIBRARY)).toBeDisabled();
+      expect(
+        screen.queryByRole('button', { name: 'Add chart or table below Budgetary impact' })
+      ).not.toBeInTheDocument();
+    });
+  });
+
   describe('cards', () => {
     test('given a card removed then it can be added back, at the end', async () => {
       const { sent } = await openForm();
@@ -336,10 +422,9 @@ describe("PublishReportPage's editing blocks", () => {
       await press('Remove Policy changes');
       expect(blockNames()).not.toContain('Policy changes');
       expect(previewedCards()).not.toContain('reform_changes');
-      await press('Add Policy changes');
+      await addChart('Policy changes');
 
       expect(blockNames().at(-1)).toBe('Policy changes');
-      expect(screen.queryByRole('button', { name: 'Add Policy changes' })).not.toBeInTheDocument();
       expect(
         (await publishedContent(sent)).map((block) => (block as { output: string }).output)
       ).toEqual([...ECONOMY_CARD_KEYS.slice(1), 'reform_changes']);
@@ -397,10 +482,10 @@ describe("PublishReportPage's editing blocks", () => {
       // With no block after it, the block before it has the focus.
       expect(button('Move Poverty impact up')).toHaveFocus();
 
-      await press('Add Headline numbers');
+      await addChart('Headline numbers');
       // The card added back, at the end, has the focus.
       expect(blockNames().at(-1)).toBe('Headline numbers');
-      expect(button('Move Headline numbers up')).toHaveFocus();
+      await waitFor(() => expect(button('Move Headline numbers up')).toHaveFocus());
     });
 
     test('given a tap on a block or on the gap below it then the focus goes there, so that its controls show without a pointer that hovers', async () => {
@@ -428,19 +513,23 @@ describe("PublishReportPage's editing blocks", () => {
       expect(button('Add text below Poverty impact')).toHaveFocus();
     });
 
-    test('given "Add" pressed twice before the preview draws the card again then the card is added once', async () => {
+    test('given "Add to the page" pressed twice before the preview draws the card then the card is added once', async () => {
       await openForm();
       await press('Remove Policy changes');
+      const openedLibrary = await openLibrary();
+      await chooseChart('Policy changes');
 
-      const addPolicyChanges = button('Add Policy changes');
+      const add = openedLibrary.getByRole('button', { name: 'Add to the page' });
       act(() => {
-        addPolicyChanges.click();
-        addPolicyChanges.click();
+        add.click();
+        add.click();
       });
 
-      expect(blockNames().filter((name) => name === 'Policy changes')).toHaveLength(1);
+      await waitFor(() =>
+        expect(blockNames().filter((name) => name === 'Policy changes')).toHaveLength(1)
+      );
       // The card added has the focus, on its first control that is on.
-      expect(button('Move Policy changes up')).toHaveFocus();
+      await waitFor(() => expect(button('Move Policy changes up')).toHaveFocus());
     });
 
     test('given "Move down" pressed twice before the preview draws the first move then the block moves twice and keeps the focus', async () => {
@@ -533,22 +622,21 @@ describe("PublishReportPage's editing blocks", () => {
       ]);
     });
 
-    test('given a block dragged over its own gaps, over the charts left out, or out of the page, then no mark shows where it would land', async () => {
+    test('given a block dragged over its own gaps, over what takes no drop, or out of the page, then no mark shows where it would land', async () => {
       await openForm();
-      await press('Remove Policy changes');
       const dataTransfer = dragData();
       const below = gapOf('Add new markdown section below Budgetary impact');
-      const leftOut = screen.getByRole('group', { name: 'Charts and tables left out' });
+      const takesNoDrop = button(OPEN_LIBRARY);
 
       fireEvent.dragStart(dragHandle('Poverty impact'), { dataTransfer });
       fireEvent.dragEnter(below, { dataTransfer });
       fireEvent.dragOver(below, { dataTransfer });
       expect(dropMarks()).toHaveLength(1);
       // Safari names no element left for, at each element's edge: the mark stays.
-      fireEvent.dragEnter(leftOut, { dataTransfer });
+      fireEvent.dragEnter(takesNoDrop, { dataTransfer });
       fireEvent.dragLeave(below, { dataTransfer, relatedTarget: null });
       expect(dropMarks()).toHaveLength(1);
-      fireEvent.dragOver(leftOut, { dataTransfer });
+      fireEvent.dragOver(takesNoDrop, { dataTransfer });
       expect(dropMarks()).toHaveLength(0);
       fireEvent.dragOver(gapOf('Add new markdown section below Poverty impact'), {
         dataTransfer,
@@ -556,7 +644,7 @@ describe("PublishReportPage's editing blocks", () => {
       expect(dropMarks()).toHaveLength(0);
       fireEvent.dragOver(below, { dataTransfer });
       expect(dropMarks()).toHaveLength(1);
-      fireEvent.dragLeave(leftOut, { dataTransfer, relatedTarget: null });
+      fireEvent.dragLeave(takesNoDrop, { dataTransfer, relatedTarget: null });
       expect(dropMarks()).toHaveLength(0);
       fireEvent.dragEnd(dragHandle('Poverty impact'), { dataTransfer });
     });
@@ -576,24 +664,6 @@ describe("PublishReportPage's editing blocks", () => {
 
       expect(dropMarks()).toHaveLength(0);
       fireEvent.dragEnd(dragHandle('Poverty impact'), { dataTransfer });
-    });
-
-    test('given a chart left out dragged onto a gap then it is added there', async () => {
-      await openForm();
-      await press('Remove Policy changes');
-
-      dragOnto(
-        leftOutHandle('Add Policy changes'),
-        gapOf('Add new markdown section below Budgetary impact')
-      );
-
-      expect(blockNames().slice(0, 4)).toEqual([
-        'Headline numbers',
-        'Budgetary impact',
-        'Policy changes',
-        'Income change by decile',
-      ]);
-      expect(screen.queryByRole('button', { name: 'Add Policy changes' })).not.toBeInTheDocument();
     });
 
     test('given a caption added in its dialog then it is drawn and sent, and once cleared none is', async () => {
