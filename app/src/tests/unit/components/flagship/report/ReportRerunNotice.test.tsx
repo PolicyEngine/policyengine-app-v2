@@ -1,14 +1,18 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
-import { currentVersions } from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
+import {
+  CURRENT_COUNTRY_PACKAGE_VERSION,
+  CURRENT_POLICYENGINE_VERSION,
+  currentVersions,
+} from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
 
 const EXPECTED_MS = 60_000;
-const OUT_OF_DATE_TITLE = 'A new model version is available';
+const OUT_OF_DATE_TITLE = `A newer model version, policyengine.py v. ${CURRENT_POLICYENGINE_VERSION}, is available`;
 const REFRESH_BUTTON = 'Refresh results';
 
 describe('ReportRerunNotice', () => {
-  test('given an out-of-date run then the information box offers to refresh the results', async () => {
+  test('given an out-of-date run then the information box names the newer .py version and offers to refresh the results', async () => {
     // Given
     const user = userEvent.setup();
     const rerun = vi.fn();
@@ -31,7 +35,7 @@ describe('ReportRerunNotice', () => {
     expect(notice.querySelector('.tabler-icon-info-circle')).toBeInTheDocument();
     expect(notice.querySelector('.tabler-icon-alert-triangle')).not.toBeInTheDocument();
     expect(notice).not.toHaveTextContent('A new version of the model has been released');
-    expect(notice).not.toHaveTextContent('PolicyEngine.py 4.20.0');
+    expect(notice).not.toHaveTextContent(CURRENT_COUNTRY_PACKAGE_VERSION);
     expect(rerun).toHaveBeenCalledWith({ force: false });
   });
 

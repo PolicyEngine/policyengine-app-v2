@@ -826,7 +826,7 @@ describe('SavedHouseholdReportPage', () => {
   });
 
   describe('re-running', () => {
-    const OUT_OF_DATE = 'A new model version is available';
+    const OUT_OF_DATE = `A newer model version, policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION}, is available`;
     const RERUN_BUTTON = 'Refresh results';
     const RECALCULATE_BUTTON = 'Re-run on the same version';
     const CURRENT_VERSIONS_TEXT = `PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}`;

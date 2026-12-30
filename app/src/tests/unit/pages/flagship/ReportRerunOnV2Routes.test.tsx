@@ -106,7 +106,7 @@ const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 /** The `?tab=` value of the Run history tab. */
 const RUN_HISTORY_TAB = 'runs';
 const NEW_WINDOW_RUN_ID = 'f2a3b4c5-d6e7-4f8a-9b0c-1d2e3f4a5b6c';
-const OUT_OF_DATE = 'A new model version is available';
+const OUT_OF_DATE = `A newer model version, policyengine.py v. ${NEW_VERSIONS.policyengine_version}, is available`;
 const RERUN_BUTTON = 'Refresh results';
 const FAILED_RUN_ID = 'c5d6e7f8-a9b0-4c1d-8e2f-4a5b6c7d8e9f';
 /** How long a followed run's reads take to see a change: they repeat every 3 seconds. */
