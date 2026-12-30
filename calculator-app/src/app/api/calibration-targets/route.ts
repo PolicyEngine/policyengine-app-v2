@@ -7,13 +7,14 @@ import {
   targetsForGeography,
   targetsForVariables,
   US_LOCAL_AREA_CALIBRATION_RELEASE,
+  US_NATIONAL_CALIBRATION_RELEASE,
 } from "@/libs/flagship/calibrationTargets";
 
 // Calibration targets for a set of model variables in one geography, from
 // the calibration dashboard's per-target diagnostics for the current
 // Microcosm release. The dashboard filters by its own label keys, not by
-// PolicyEngine variable names, so this route pulls the full target set
-// once (a dozen 500-row pages), caches it, and indexes it by
+// PolicyEngine variable names, so this route caches each requested
+// release and level in 500-row pages and filters by
 // `policyengine_variables` — the join key the validation layer uses (or
 // the target's role, when that is a model variable and the dashboard
 // lists none). With `all`, it answers every target of one geography
@@ -26,11 +27,8 @@ import {
 // passes names, and may pass several (`geographies`): a nation report
 // reads the nation's targets and those of the UK and Great Britain.
 //
-// A US state report runs on the ACS local-area release, so a state's
-// targets come from that release's diagnostics (asked with `release`),
-// and the US's from the dashboard's default, the national release a
-// national report runs on. CALIBRATION_US_LOCAL_RELEASE overrides the
-// local-area release.
+// Read only country targets for national reports and state targets for
+// state reports, avoiding the local release's county pages.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -54,7 +52,8 @@ interface TargetSet {
   rows: CalibrationTargetRow[];
 }
 
-// Keyed by country and release: "us", "us release=…", "uk".
+type Selection = { release: string; level: "country" | "state" } | null;
+
 const cache = new Map<
   string,
   { promise: Promise<TargetSet>; fetchedAt: number }
@@ -62,41 +61,41 @@ const cache = new Map<
 
 function pageUrl(
   country: CalibrationCountry,
-  release: string | null,
+  selection: Selection,
   page: number,
 ): string {
   let url = `${BASE_URL}/target-diagnostics?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`;
-  if (release) {
-    url += `&release=${encodeURIComponent(release)}`;
+  if (selection) {
+    url += `&release=${encodeURIComponent(selection.release)}&level=${selection.level}`;
   }
   // The dashboard serves the US without a country parameter.
   return country === "us" ? url : `${url}&country=${country}`;
 }
 
 /** The release a geography's targets come from; null is the dashboard's default. */
-function releaseFor(
-  country: CalibrationCountry,
-  geography: string,
-): string | null {
-  return country === "us" && geography !== nationalGeography(country)
-    ? US_LOCAL_RELEASE
-    : null;
+function releaseFor(country: CalibrationCountry, geography: string): Selection {
+  if (country === "uk") {
+    return null;
+  }
+  return geography === nationalGeography(country)
+    ? { release: US_NATIONAL_CALIBRATION_RELEASE, level: "country" }
+    : { release: US_LOCAL_RELEASE, level: "state" };
 }
 
 function getTargets(
   country: CalibrationCountry,
-  release: string | null,
+  selection: Selection,
 ): Promise<TargetSet> {
-  const key = release ? `${country} release=${release}` : country;
+  const key = JSON.stringify([country, selection]);
   const cached = cache.get(key);
   if (cached && Date.now() - cached.fetchedAt <= CACHE_TTL_MS) {
     return cached.promise;
   }
   const promise = (async () => {
     const rows: CalibrationTargetRow[] = [];
-    let releaseId: string | null = null;
+    let releaseId = selection?.release ?? null;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const response = await fetch(pageUrl(country, release, page));
+      const response = await fetch(pageUrl(country, selection, page));
       if (!response.ok) {
         throw new Error(`calibration fetch failed: ${response.status}`);
       }

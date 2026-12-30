@@ -14,7 +14,12 @@
  * mechanism is usually the interacted quantity that bounds the data-side
  * bias of the estimate, so ordering is by depth, nearest first.
  */
-import type { CalibrationCountry, CalibrationTargetRow } from '@/libs/flagship/calibrationTargets';
+import {
+  US_LOCAL_AREA_CALIBRATION_RELEASE,
+  US_NATIONAL_CALIBRATION_RELEASE,
+  type CalibrationCountry,
+  type CalibrationTargetRow,
+} from '@/libs/flagship/calibrationTargets';
 import { relevantComparisons, type ReformScope } from '@/libs/flagship/comparisonRelevance';
 import {
   DEFAULT_MAX_DEPTH,
@@ -77,15 +82,13 @@ export const CALIBRATION_DASHBOARD_URL =
 
 /**
  * The dashboard's targets page filtered by country, source and level
- * (US: national or state; UK: country or region). These are the only
+ * (US: country or state; UK: country or region). These are the only
  * target filters its page reads from the URL
  * (calibration-diagnostics frontend/app/microcosm/targets/page.tsx reads
  * scope, source, level, release, start and country); its geography
  * filter always starts empty, so a state or nation is not passed. It
  * does not address a single target in the URL either, so this is the
- * closest deep link. The US view is the default, so only the UK passes
- * a country. A `release` opens that release instead of the dashboard's
- * default (the page passes it to its view as the selected release).
+ * closest deep link. US links select the report's build.
  */
 export function dashboardTargetsUrl(filters: {
   source?: string | null;
@@ -94,11 +97,14 @@ export function dashboardTargetsUrl(filters: {
   release?: string | null;
 }): string {
   const params = new URLSearchParams();
-  if (filters.country && filters.country !== 'us') {
-    params.set('country', filters.country);
-  }
-  if (filters.release) {
-    params.set('release', filters.release);
+  const country = filters.country ?? 'us';
+  params.set('country', country);
+  if (country === 'us') {
+    const pinned =
+      filters.level === 'state'
+        ? US_LOCAL_AREA_CALIBRATION_RELEASE
+        : US_NATIONAL_CALIBRATION_RELEASE;
+    params.set('release', filters.release ?? pinned);
   }
   if (filters.source) {
     params.set('source', filters.source);
@@ -106,8 +112,7 @@ export function dashboardTargetsUrl(filters: {
   if (filters.level) {
     params.set('level', filters.level);
   }
-  const query = params.toString();
-  return query ? `${CALIBRATION_DASHBOARD_URL}?${query}` : CALIBRATION_DASHBOARD_URL;
+  return `${CALIBRATION_DASHBOARD_URL}?${params}`;
 }
 
 /**
@@ -248,20 +253,13 @@ export function isNationalGeography(geography: string): boolean {
   return geography === 'US' || geography === 'United Kingdom';
 }
 
-/**
- * The release a dashboard link from a geography's targets opens. A US
- * state's targets come from the ACS local-area release, not the
- * dashboard's default, so its links name the release the route read
- * (`releaseId`); every other geography keeps the default.
- */
+/** Prefer the release returned for a US report, including a local override. */
 export function dashboardRelease(
   geography: string | null | undefined,
   countryId: CalibrationCountry,
   releaseId: string | null | undefined
 ): string | null {
-  return countryId === 'us' && geography && !isNationalGeography(geography)
-    ? (releaseId ?? null)
-    : null;
+  return countryId === 'us' && geography ? (releaseId ?? null) : null;
 }
 
 /** |error| weighted by |target|; falls back to the plain mean when targets are missing. */

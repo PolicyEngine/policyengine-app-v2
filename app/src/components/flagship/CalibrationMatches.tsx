@@ -497,14 +497,7 @@ export function CalibrationMatchSection({
   const variablesStatus = useV3Variables();
   const countryId: CalibrationCountry = matches?.countryId ?? 'us';
   const uk = countryId === 'uk';
-  // UK nations and the UK itself are the dashboard's "country" level.
-  const level = matches
-    ? uk
-      ? 'country'
-      : matches.geography === 'US'
-        ? 'national'
-        : 'state'
-    : null;
+  const level = matches ? (uk || matches.geography === 'US' ? 'country' : 'state') : null;
   const card = (content: React.ReactNode) => (
     <ValidationCard
       id="data-calibration"

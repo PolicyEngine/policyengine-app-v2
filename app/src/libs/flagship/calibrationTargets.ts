@@ -19,15 +19,11 @@ export function nationalGeography(country: CalibrationCountry): string {
   return country === 'uk' ? 'United Kingdom' : 'US';
 }
 
-/**
- * The calibration release a US state's targets come from: the ACS
- * local-area release the API runs state reports on, which the
- * PolicyEngine.py bundle names in `data_releases.us.region_datasets.state`
- * (.py 6.20.0 to 6.20.4). Change it with that bundle. A national report
- * keeps the dashboard's default, the national release it runs on.
- */
+// Keep both pins in sync with the PolicyEngine.py version used by API v1.
+export const US_NATIONAL_CALIBRATION_RELEASE =
+  'microcosm-us-2024-national/populace-us-2024-3b3de63-5f8ee819d241-20261216T170247Z';
 export const US_LOCAL_AREA_CALIBRATION_RELEASE =
-  'microcosm-us-2024-local/populace-us-2024-buildo-acs-local-766b7c7-20261017T030317Z';
+  'microcosm-us-2024-local/populace-us-2024-buildo-acs-local-5e8944bfa-20261205T213746Z';
 
 /** Each state's and DC's FIPS code, postal code and name. */
 export const US_STATES: ReadonlyArray<readonly [string, string, string]> = [
@@ -124,8 +120,8 @@ export interface CalibrationTargetRow {
   sourceMeasureId?: string | null;
   /** The target's slice of the source table, e.g. "18k to 19k · no qualifying children · All". */
   breakdown?: string | null;
-  /** US: national or state. UK: country (the UK, GB, a nation) or region (an English region). */
-  level: 'national' | 'state' | 'country' | 'region';
+  /** US: country or state. UK: country (the UK, GB, a nation) or region (an English region). */
+  level: 'state' | 'country' | 'region';
   /** US: "US" for national targets, else the state code. UK: the area's name, e.g. "Wales". */
   geography: string;
   period: number | string | null;
@@ -156,10 +152,10 @@ export function normalizeCalibrationTarget(
   }
   // The app reads the US and its states; the local-area release also has
   // congressional district targets, which no report reads yet.
-  if (typeof raw.level === 'string' && raw.level !== 'national' && raw.level !== 'state') {
+  const level = raw.level === 'national' ? 'country' : raw.level;
+  if (typeof level === 'string' && level !== 'country' && level !== 'state') {
     return null;
   }
-  const level = raw.level === 'national' ? 'national' : 'state';
   const listed: string[] = Array.isArray(raw.policyengine_variables)
     ? raw.policyengine_variables.filter((v: unknown): v is string => typeof v === 'string')
     : [];
@@ -174,8 +170,8 @@ export function normalizeCalibrationTarget(
     // What the target counts and which slice of its table, for a readable name.
     sourceMeasureId: typeof raw.source_measure_id === 'string' ? raw.source_measure_id : null,
     breakdown: typeof raw.breakdown === 'string' ? raw.breakdown : null,
-    level,
-    geography: level === 'national' ? 'US' : usStateCode(raw),
+    level: level === 'country' ? 'country' : 'state',
+    geography: level === 'country' ? 'US' : usStateCode(raw),
     period: raw.period ?? null,
     target: typeof raw.target === 'number' ? raw.target : null,
     estimate: typeof raw.final_estimate === 'number' ? raw.final_estimate : null,
