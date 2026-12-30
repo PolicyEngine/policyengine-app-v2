@@ -175,7 +175,8 @@ const badgeStyle: React.CSSProperties = {
 
 /**
  * The filters under the bar: as tall as the run bar's year, population and
- * comparison controls, in their text size, on every screen.
+ * comparison controls, in their text size, on every screen. Their height is
+ * CONTROL_HEIGHT, so a phone can let a row grow.
  */
 const controlShell: React.CSSProperties = {
   display: 'flex',
@@ -190,8 +191,14 @@ const controlShell: React.CSSProperties = {
   fontSize: typography.fontSize.sm,
   fontFamily: typography.fontFamily.primary,
   color: colors.text.secondary,
-  height: 44,
 };
+
+/**
+ * 44px. On a phone that is the least height: a place name too long for two
+ * lines in half the row, such as "Armed Forces Africa/Canada/Europe/Middle
+ * East", makes its row taller rather than running past the border.
+ */
+const CONTROL_HEIGHT = 'tw:h-11 tw:max-sm:h-auto tw:max-sm:min-h-11';
 
 const sectionLabel: React.CSSProperties = {
   padding: `${spacing.sm} ${spacing.lg} ${spacing.xs}`,
@@ -680,10 +687,10 @@ export default function ParameterSearchBox({
 
       {/* Filters sit under the bar: they refine a search, so they read
           after it rather than competing with it for first glance. On a
-          phone they are rows of two, each half the row, and the page's
-          own actions take a whole row under them. */}
+          phone they are rows of two, each half the row and as tall as the
+          other, and the page's own actions take a whole row under them. */}
       <div
-        className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2"
+        className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:items-stretch"
         style={{ gap: spacing.sm, marginTop: spacing.sm }}
       >
         {showsScopePicker && (
@@ -695,6 +702,7 @@ export default function ParameterSearchBox({
             }}
             states={stateOptions}
             triggerStyle={controlShell}
+            triggerClassName={CONTROL_HEIGHT}
           />
         )}
         {/* The whole height a tap on the label. On a phone its text wraps
@@ -706,6 +714,7 @@ export default function ParameterSearchBox({
           <div
             className={cn(
               'tw:gap-xs tw:border-border-light tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs',
+              CONTROL_HEIGHT,
               !showsScopePicker && 'tw:max-sm:col-span-2'
             )}
             style={{ ...controlShell, padding: undefined, gap: undefined, minWidth: 0 }}
