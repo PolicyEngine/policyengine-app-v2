@@ -132,7 +132,7 @@ export default function PythonCodeBlock({
                 </Text>
               ) : null}
               <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
-                {release}
+                {release && `${release}.`}
                 {/* A household calculation uses no dataset, so there is no release to miss. */}
                 {datasetName && !policyengineBundle?.data_version && ' Data release not recorded.'}
                 {datasetName &&
