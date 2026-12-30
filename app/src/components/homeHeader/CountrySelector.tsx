@@ -4,7 +4,7 @@ import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { countryIds } from '@/libs/countries';
+import { COUNTRY_PREFERENCE_KEY, CountryId, countryIds } from '@/libs/countries';
 import { getCountryDisplayName } from '@/models/geography';
 
 const countries = countryIds.map((id) => ({ id, label: getCountryDisplayName(id) }));
@@ -57,8 +57,13 @@ export default function CountrySelector({
   const [visible, setVisible] = useState(false);
 
   const handleCountryChange = useCallback(
-    (newCountryId: string) => {
+    (newCountryId: CountryId) => {
       setOpen(false);
+      try {
+        localStorage.setItem(COUNTRY_PREFERENCE_KEY, newCountryId);
+      } catch {
+        // Switching countries still works when the browser blocks storage.
+      }
       if (newCountryId === countryId) {
         return;
       }
