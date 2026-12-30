@@ -745,6 +745,7 @@ export function DraftRunBar({
       : reportCalculation.createReport({
           ...request,
           title: report.name,
+          ranReform: report.parameters.length > 0,
           sourceNote: SOURCE_NOTES[runDraft.source] ?? 'Draft reform',
         }));
   };

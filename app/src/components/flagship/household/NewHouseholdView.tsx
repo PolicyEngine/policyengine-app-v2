@@ -14,7 +14,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdRun } from '@/hooks/useHouseholdRun';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useSaveHousehold } from '@/hooks/useSavedHouseholds';
+import { useRenameSavedHousehold, useSaveHousehold } from '@/hooks/useSavedHouseholds';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import { cn } from '@/lib/utils';
 import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
@@ -74,6 +74,7 @@ export default function NewHouseholdView({
   );
   const variables = useV3Variables();
   const saveHousehold = useSaveHousehold();
+  const renameHousehold = useRenameSavedHousehold();
 
   const [name, setName] = useState('');
   const [open, setOpen] = useState(true);
@@ -96,7 +97,8 @@ export default function NewHouseholdView({
     [household, countryId, year, checkMetadata]
   );
   const householdReady = variables.status === 'ready' && householdCheck.isValid;
-  const busy = saveHousehold.isPending || reportPressed || householdRun.isRunning;
+  const saving = saveHousehold.isPending || renameHousehold.isPending;
+  const busy = saving || reportPressed || householdRun.isRunning;
 
   /** Saves the household as it stands, or answers null when the save failed. */
   const save = async (): Promise<SavedHousehold | null> => {
@@ -106,8 +108,16 @@ export default function NewHouseholdView({
       const sent = householdAsSent(household, reduxStore.getState().metadata, String(year));
       const label = name.trim();
       const last = lastSave.current;
-      if (last && last.label === label && haveSameStoredContent(sent, last.saved.household)) {
-        return last.saved;
+      // Unchanged since a start that failed: the household is used again,
+      // renamed if only its name changed, as Build's run reuses its own.
+      if (last && haveSameStoredContent(sent, last.saved.household)) {
+        if (last.label === label) {
+          return last.saved;
+        }
+        await renameHousehold.mutateAsync({ savedHouseholdId: last.saved.id, label });
+        const renamed = { ...last.saved, label };
+        lastSave.current = { label, saved: renamed };
+        return renamed;
       }
       const saved = await saveHousehold.mutateAsync({ household: sent, label });
       lastSave.current = { label, saved };
@@ -203,7 +213,7 @@ export default function NewHouseholdView({
               onClick={() => void saveAndClose()}
               disabled={busy || !householdReady}
             >
-              {saveHousehold.isPending && !reportPressed ? 'Saving…' : 'Save household'}
+              {saving && !reportPressed ? 'Saving…' : 'Save household'}
             </Button>
             <ReportRunButtons
               layout="bar"
