@@ -149,9 +149,10 @@ function ReadSource({ href }: { href: string }) {
  * the range verdict and what the pipeline noted about the comparison.
  * A fiscal note stored without a single estimate still names and links
  * its source: under the accepted range it sets, or in a row of its own.
- * The review's comparison rows, when the bill has them, list every
- * estimate, the fiscal note among them, so the older fields' fiscal-note
- * and range rows give way to them.
+ * The review's comparison rows leave out a finding with no amount, so a
+ * fiscal note without one keeps its own row beside them; only a row that
+ * is the note takes its place. The range stays while the chip under the
+ * table gives a verdict on it.
  */
 export function BillExternalEstimates({
   billId,
@@ -165,9 +166,11 @@ export function BillExternalEstimates({
   const claims = claimsFromBillValidation(billId, validation);
   const symbol = currencySymbol(useCurrentCountry());
   const peEstimate = validation.peEstimate;
-  const hasComparisons = (validation.comparisons?.length ?? 0) > 0;
+  const comparisons = validation.comparisons ?? [];
+  // Beside the review's comparison rows, each row's gap takes the range's
+  // place, unless the chip under the table gives a verdict on the range.
   const range =
-    !hasComparisons &&
+    (comparisons.length === 0 || validation.withinRange !== undefined) &&
     typeof validation.targetRangeLow === 'number' &&
     typeof validation.targetRangeHigh === 'number'
       ? [validation.targetRangeLow, validation.targetRangeHigh].sort((a, b) => a - b)
@@ -175,8 +178,14 @@ export function BillExternalEstimates({
   const noteSource = validation.fiscalNoteSource?.trim();
   // An empty stored link is no link.
   const noteUrl = validation.fiscalNoteUrl?.trim() || undefined;
+  // A comparison row is the fiscal note when it says so or links the same page.
+  const noteInComparisons = comparisons.some(
+    (comparison) =>
+      comparison.kind === 'fiscal_note' ||
+      (noteUrl !== undefined && comparison.url?.trim() === noteUrl)
+  );
   const noteWithoutEstimate =
-    !hasComparisons &&
+    !noteInComparisons &&
     typeof validation.fiscalNoteEstimate !== 'number' &&
     Boolean(noteUrl || noteSource);
   return (
