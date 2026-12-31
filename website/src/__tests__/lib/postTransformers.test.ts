@@ -147,6 +147,8 @@ describe("getResearchItems", () => {
       .sort();
 
     expect(listedApps).toEqual(expectedApps);
+    // Offline for now, so not listed
+    expect(listedApps).not.toContain("us/bill-tracker");
   });
 
   test("given the research items then sorting them again changes nothing", () => {

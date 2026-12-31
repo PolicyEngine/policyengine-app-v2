@@ -24,7 +24,7 @@ interface AppEntry {
 export const FEATURED_RESEARCH_SLUGS: Readonly<
   Record<string, readonly string[]>
 > = {
-  us: ["bill-tracker", "obbba-households"],
+  us: ["obbba-households", "snap-payment-error-simulator"],
 };
 
 /** The research a country's homepage features, in order. */

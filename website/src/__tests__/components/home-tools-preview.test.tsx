@@ -63,7 +63,7 @@ describe("HomeToolsPreview", () => {
     expect(within(first).getByText("PolicyEngine app")).toBeInTheDocument();
   });
 
-  test("given the US then leaves the OBBBA explorer and the bill tracker to featured research", () => {
+  test("given the US then leaves out the OBBBA explorer and the bill tracker, which are research", () => {
     render(<HomeToolsPreview countryId="us" />);
 
     const hrefs = screen

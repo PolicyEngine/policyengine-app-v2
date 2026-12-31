@@ -28,16 +28,16 @@ vi.mock("@/data/apps.json", () => ({
       description: "Mocked unflagged copy.",
     },
     {
-      slug: "bill-tracker",
+      slug: "obbba-households",
       countryId: "us",
-      title: "Mocked tracker title",
-      description: "Mocked tracker copy.",
-      image: "mocked-tracker.webp",
+      title: "Mocked explorer title",
+      description: "Mocked explorer copy.",
+      image: "mocked-explorer.webp",
     },
     // Slugs repeat across countries (both have a "marriage" app), so a UK
     // entry may share a featured US slug without being featured itself.
     {
-      slug: "bill-tracker",
+      slug: "obbba-households",
       countryId: "uk",
       title: "Mocked UK twin",
       description: "Mocked UK twin copy.",
@@ -70,16 +70,16 @@ describe("homepage sections over mocked apps.json", () => {
     const cards = screen.getAllByRole("link");
 
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toHaveAttribute("href", "/us/bill-tracker");
+    expect(cards[0]).toHaveAttribute("href", "/us/obbba-households");
     expect(
-      within(cards[0]).getByText("Mocked tracker title"),
+      within(cards[0]).getByText("Mocked explorer title"),
     ).toBeInTheDocument();
     expect(
-      within(cards[0]).getByText("Mocked tracker copy."),
+      within(cards[0]).getByText("Mocked explorer copy."),
     ).toBeInTheDocument();
     expect(container.querySelector("img")).toHaveAttribute(
       "src",
-      "/assets/posts/mocked-tracker.webp",
+      "/assets/posts/mocked-explorer.webp",
     );
   });
 

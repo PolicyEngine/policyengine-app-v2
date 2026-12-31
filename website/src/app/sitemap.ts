@@ -26,6 +26,10 @@ interface AppEntry {
 // date: their apps.json date is the day they launched.
 const DAILY_PAGES = new Set(["/us/bill-tracker"]);
 
+// Pages whose app is offline for now. Their routes stay; the sitemap leaves
+// them out until the app is back.
+const OFFLINE_PAGES = new Set(["/us/bill-tracker"]);
+
 /**
  * The interactives this site serves from app zones (appZoneRoutes.ts): each
  * zone's page, and each apps.json app at a path a zone serves for every
@@ -50,7 +54,9 @@ function getAppZonePages(): { path: string; date?: string }[] {
     ...[...sources].filter((source) => !source.includes(":")),
     ...[...dates.keys()].filter(served),
   ]);
-  return [...paths].map((path) => ({ path, date: dates.get(path) }));
+  return [...paths]
+    .filter((path) => !OFFLINE_PAGES.has(path))
+    .map((path) => ({ path, date: dates.get(path) }));
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

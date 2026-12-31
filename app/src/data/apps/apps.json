@@ -520,7 +520,7 @@
     "source": "https://policyengine--state-legislative-tracker.modal.run/",
     "tags": ["us", "featured", "policy", "interactives"],
     "countryId": "us",
-    "displayWithResearch": true,
+    "displayWithResearch": false,
     "image": "state-legislative-tracker.webp",
     "date": "2026-02-11 12:00:00",
     "authors": ["pavel-makarchuk"]
