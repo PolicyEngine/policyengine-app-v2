@@ -31,8 +31,9 @@ export const SUPPORTED_SEARCH_FILE_FORMAT = 2;
 /**
  * The search file for a catalog version, in the format this app reads.
  * Naming the version and the format lets the browser keep the response for
- * a day (the website's route, `catalogCacheHeaders`; it arrives
- * gzip-encoded): a new version or a new format has a new address.
+ * a day (app.policyengine.org's `/api/policyengine` route,
+ * `catalogCacheHeaders`; it arrives gzip-encoded): a new version or a new
+ * format has a new address.
  */
 export async function fetchParameterSearchFile(
   countryId: string,

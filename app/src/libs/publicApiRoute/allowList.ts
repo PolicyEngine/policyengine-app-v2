@@ -82,11 +82,13 @@ export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = 
  *
  * API v2 can still change what a version-named answer holds at the same
  * address (a new field, or a correction to a published version). Vercel's
- * CDN may keep its copy for an hour, and serve it once more while it reads
- * a new one, and a browser that read it keeps its copy for a day. So app v3
- * code that reads a field an API v2 change adds to such an answer either
- * handles the field being absent or merges at least 25 hours after that
- * API v2 change deploys.
+ * CDN keeps its copy fresh for an hour, then may serve it once more, up to
+ * a day later, while it reads a new one (stale-while-revalidate). A
+ * browser counts its day from when the CDN stored the copy, since the CDN
+ * sends its Age header, so no browser keeps an old copy more than 25 hours
+ * after the change. So app v3 code that reads a field an API v2 change
+ * adds to such an answer either handles the field being absent or merges
+ * at least 25 hours after that API v2 change deploys.
  */
 export const VERSION_NAMED_CATALOG_CACHE = {
   browser: 'public, max-age=86400',
