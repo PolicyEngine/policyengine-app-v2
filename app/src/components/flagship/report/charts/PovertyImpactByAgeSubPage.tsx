@@ -37,6 +37,7 @@ import { colors } from '@/designTokens/colors';
 import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useViewportSize } from '@/hooks/useViewportSize';
+import { povertyImpactFilename, povertyMeasureWords } from '@/libs/flagship/povertyMeasures';
 import { tooltipText } from '@/libs/flagship/tooltipText';
 import type { RootState } from '@/store';
 import { getClampedChartHeight, getYAxisLayout, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
@@ -67,6 +68,7 @@ export default function PovertyImpactByAgeSubPage({
   const mobile = useMobileChartLayout();
   const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
+  const measure = povertyMeasureWords(countryId, 'poverty');
   const metadata = useSelector((state: RootState) => state.metadata);
   const { height: viewportHeight } = useViewportSize();
   const chartHeight = chartHeightProp ?? getClampedChartHeight(viewportHeight, mobile);
@@ -91,7 +93,7 @@ export default function PovertyImpactByAgeSubPage({
   // Generate hover message
   const hoverMessage = (x: string) => {
     const group = groupOf(x);
-    const obj = `the percentage of ${group.people} in poverty`;
+    const obj = `the percentage of ${group.people} in ${measure.name}`;
     const { baseline, reform } = povertyImpact[group.key];
     return rateChangeMessage(obj, baseline, reform, countryId, formatPer);
   };
@@ -101,7 +103,7 @@ export default function PovertyImpactByAgeSubPage({
     const region = regionName(metadata);
     const { baseline, reform } = povertyImpact.all;
     return rateChangeTitle(
-      'the poverty rate',
+      `the ${measure.name} rate`,
       baseline,
       reform,
       countryId,
@@ -130,20 +132,10 @@ export default function PovertyImpactByAgeSubPage({
   const tickDigits = Math.max(1, tickDecimals(yTicks.map((v) => v * 100)));
   const yTickFormatter = (v: number) => `${(v * 100).toFixed(tickDigits)}%`;
   const axisTitle = fitAxisTitle(
-    compact
-      ? ['Poverty change (%)', 'Change (%)']
-      : ['Relative change in poverty rate', 'Poverty change (%)', 'Change (%)'],
+    compact ? measure.compactAxisTitles : measure.axisTitles,
     plotHeight
   );
   const yAxis = getYAxisLayout(yTicks, !!axisTitle, yTickFormatter);
-
-  // Description text
-  const povertyMeasure =
-    countryId === 'uk'
-      ? 'absolute poverty before housing costs'
-      : 'the Supplemental Poverty Measure';
-  const unitTerm = countryId === 'uk' ? 'resource units' : 'households';
-  const description = `PolicyEngine reports the impact to ${povertyMeasure}. The poverty rate is the population share in ${unitTerm} with net income (after taxes and transfers) below their poverty threshold.`;
 
   const barChart = (
     <BarChart data={chartData} margin={{ ...CHART_MARGIN, left: yAxis.marginLeft }}>
@@ -190,7 +182,7 @@ export default function PovertyImpactByAgeSubPage({
 
   const descriptionText = (
     <Text size="sm" c="dimmed">
-      {description}
+      {measure.description}
     </Text>
   );
 
@@ -210,11 +202,12 @@ export default function PovertyImpactByAgeSubPage({
     );
   }
 
+  const filename = povertyImpactFilename(countryId, 'poverty', 'by-age');
   return (
     <ChartContainer
       title={getChartTitle()}
-      downloadFilename="poverty-impact-by-age.svg"
-      csvFilename="poverty-impact-by-age.csv"
+      downloadFilename={`${filename}.svg`}
+      csvFilename={`${filename}.csv`}
       csvData={getPovertyByAgeCsvRows(output, 'poverty', POVERTY_AGE_CSV_LABELS)}
     >
       <Stack gap="sm">

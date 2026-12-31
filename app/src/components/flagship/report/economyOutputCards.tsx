@@ -55,6 +55,7 @@ import {
   type BudgetWindowSpan,
 } from '@/libs/flagship/budgetWindowYears';
 import { OUTPUT_CARD_TITLES, type OutputCardKey } from '@/libs/flagship/outputCards';
+import { povertyImpactFilename, povertyMeasureWords } from '@/libs/flagship/povertyMeasures';
 import { reportBaselineLabel } from '@/libs/flagship/reportBaseline';
 import { SHOW_BUDGET_BY_PROGRAMME } from '@/libs/flagship/reportCards';
 import type { RootState } from '@/store';
@@ -245,10 +246,13 @@ export function WinnersAndLosersByWealthDecileChart(properties: EconomyChartProp
 type PovertyDepth = 'regular' | 'deep';
 type PovertyBreakdown = 'by-age' | 'by-gender' | 'by-race';
 
-const POVERTY_DEPTH_OPTIONS = [
-  { label: 'Regular poverty', value: 'regular' as PovertyDepth },
-  { label: 'Deep poverty', value: 'deep' as PovertyDepth },
-];
+/** The poverty chart's first switch; its values are in shared addresses, so they are the same in every country. */
+function getDepthOptions(countryId: string): Array<{ label: string; value: PovertyDepth }> {
+  return [
+    { label: povertyMeasureWords(countryId, 'poverty').label, value: 'regular' },
+    { label: povertyMeasureWords(countryId, 'deep_poverty').label, value: 'deep' },
+  ];
+}
 
 function getBreakdownOptions(
   depth: PovertyDepth,
@@ -323,7 +327,7 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
     return <DeepPovertyImpactByGenderSubPage output={output} compact={compact} fillHeight />;
   };
 
-  const povertyDownloadFilename = `${povertyDepth === 'deep' ? 'deep-' : ''}poverty-impact-${povertyBreakdown}.svg`;
+  const povertyDownloadFilename = `${povertyImpactFilename(countryId, depth, povertyBreakdown)}.svg`;
   const povertyCsvData = (() => {
     if (!available) {
       return undefined;
@@ -351,7 +355,7 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
             value={povertyDepth}
             onValueChange={handleDepthChange}
             size="xs"
-            options={POVERTY_DEPTH_OPTIONS}
+            options={getDepthOptions(countryId)}
           />
           <SegmentedControl
             animated

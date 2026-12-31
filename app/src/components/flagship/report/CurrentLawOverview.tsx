@@ -1,4 +1,6 @@
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import { povertyMeasureWords } from '@/libs/flagship/povertyMeasures';
+import { capitalizeFirst } from '@/utils/parameterLabels';
 
 function baseline(item: unknown) {
   return item && typeof item === 'object' && 'baseline' in item ? item.baseline : undefined;
@@ -38,10 +40,10 @@ export default function CurrentLawOverview({
         {Object.entries(output.detailed_budget ?? {}).map(([key, item]) =>
           row(key.charAt(0).toUpperCase() + key.slice(1).replaceAll('_', ' '), baseline(item))
         )}
-        {Object.entries(output.poverty ?? {}).map(([measure, groups]) =>
-          Object.entries(groups ?? {}).map(([group, item]) =>
+        {(['poverty', 'deep_poverty'] as const).map((measure) =>
+          Object.entries(output.poverty?.[measure] ?? {}).map(([group, item]) =>
             row(
-              `${measure === 'deep_poverty' ? 'Deep poverty' : 'Poverty'} rate · ${group}`,
+              `${capitalizeFirst(povertyMeasureWords(countryId, measure).name)} rate · ${group}`,
               baseline(item),
               percent
             )
