@@ -61,6 +61,7 @@ import {
   V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 import {
+  ANY_VERSION_NOTICE,
   REMOVED_PARAMETER,
   UPDATING_TITLE,
 } from '@/tests/fixtures/pages/flagship/reportAutomaticRerunMocks';
@@ -825,8 +826,8 @@ describe('SavedHouseholdReportPage', () => {
   });
 
   describe('re-running', () => {
-    const OUT_OF_DATE = 'These results are out of date';
-    const RERUN_BUTTON = 'Re-run on the new version';
+    const OUT_OF_DATE = `A newer model version, policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION}, is available`;
+    const RERUN_BUTTON = 'Refresh results';
     const RECALCULATE_BUTTON = 'Re-run on the same version';
     const CURRENT_VERSIONS_TEXT = `PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}`;
     const OLDER_VERSIONS_LINE = `policyengine.py v. ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version} · Calculated Dec. 3, 2026`;
@@ -951,7 +952,7 @@ describe('SavedHouseholdReportPage', () => {
       expect(mockRerunReport).toHaveBeenCalledTimes(2);
     });
 
-    test("given someone else's shared report calculated on older versions then it is out of date, with no re-run", async () => {
+    test("given someone else's shared report calculated on older versions then it shows no out-of-date notice and no re-run", async () => {
       // Given
       readOutOfDateRuns();
 
@@ -959,7 +960,9 @@ describe('SavedHouseholdReportPage', () => {
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
-      expect(await screen.findByText(OUT_OF_DATE)).toBeInTheDocument();
+      expect(await screen.findByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
     });
 
@@ -1322,7 +1325,7 @@ describe('SavedHouseholdReportPage', () => {
         ).not.toHaveTextContent('Re-run it');
       });
 
-      test("given the model's variables could not be loaded then the owner's out-of-date report runs nothing by itself", async () => {
+      test("given the model's variables could not be loaded then the owner's out-of-date report shows no out-of-date notice and runs nothing by itself", async () => {
         // Given: a re-run lists the model's variables
         mockOwnRecord = savedReportRecord();
         mockVariablesStatus = 'error';
@@ -1331,12 +1334,13 @@ describe('SavedHouseholdReportPage', () => {
         renderSavedReport({ link: SAVED_REPORT_ID });
 
         // Then
-        expect(await screen.findByText(OUT_OF_DATE)).toBeInTheDocument();
+        expect(await screen.findByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
         await settle();
+        expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
         expect(mockRerunReport).not.toHaveBeenCalled();
       });
 
-      test("given the owner's policy not read yet then nothing runs by itself until it is, and then the report runs again", async () => {
+      test("given the owner's policy not read yet then no out-of-date notice shows and nothing runs by itself until it is, and then the report runs again", async () => {
         // Given
         mockOwnRecord = savedReportRecord();
         let answerPolicyRead: (policy: typeof checkedPolicyItem) => void = () => {};
@@ -1346,8 +1350,9 @@ describe('SavedHouseholdReportPage', () => {
           })
         );
         renderSavedReport({ link: SAVED_REPORT_ID });
-        expect(await screen.findByText(OUT_OF_DATE)).toBeInTheDocument();
+        expect(await screen.findByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
         await settle();
+        expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
         expect(mockRerunReport).not.toHaveBeenCalled();
 
         // When
@@ -1375,13 +1380,14 @@ describe('SavedHouseholdReportPage', () => {
         expect(mockRerunReport).not.toHaveBeenCalled();
       });
 
-      test("given someone else's shared report then it shows out of date, and runs nothing by itself", async () => {
+      test("given someone else's shared report then it shows no out-of-date notice, and runs nothing by itself", async () => {
         // When
         renderSavedReport({ link: SAVED_REPORT_ID });
 
         // Then
-        expect(await screen.findByText(OUT_OF_DATE)).toBeInTheDocument();
+        expect(await screen.findByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
         await settle();
+        expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
         expect(mockRerunReport).not.toHaveBeenCalled();
       });
 
@@ -1399,7 +1405,7 @@ describe('SavedHouseholdReportPage', () => {
         expect(mockRerunReport).not.toHaveBeenCalled();
       });
 
-      test("given the owner's policy sets a parameter the model no longer has then the page names it, with no Re-run button, and runs nothing by itself", async () => {
+      test("given the owner's policy sets a parameter the model no longer has then the page names it, with no out-of-date notice, and runs nothing by itself", async () => {
         // Given
         mockOwnRecord = savedReportRecord();
         mockFetchPolicy.mockResolvedValue({
@@ -1412,8 +1418,8 @@ describe('SavedHouseholdReportPage', () => {
 
         // Then
         expect(await screen.findByRole('alert')).toHaveTextContent(REMOVED_PARAMETER);
-        expect(screen.getByText(OUT_OF_DATE)).toBeInTheDocument();
         await settle();
+        expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
         expect(mockRerunReport).not.toHaveBeenCalled();
       });

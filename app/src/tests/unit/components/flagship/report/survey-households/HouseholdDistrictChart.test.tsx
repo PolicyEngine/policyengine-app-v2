@@ -1,15 +1,22 @@
 import { fireEvent, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { V2SurveyHouseholds } from '@/api/v2SurveyHouseholds';
 import {
   districtCells,
   layoutDistricts,
+  type DistrictMap,
 } from '@/components/flagship/report/survey-households/districtLayout';
 import HouseholdDistrictChart from '@/components/flagship/report/survey-households/HouseholdDistrictChart';
 import type { HouseholdColourChoice } from '@/components/flagship/report/survey-households/householdValues';
 import { useGeoJSONLoader } from '@/components/visualization/choropleth/useGeoJSONLoader';
 import {
+  DC_IN_DATASET,
+  depthInCell,
   HEX_MAP_PATH,
   hexMapFile,
+  hexMapStates,
+  STATE_CODES,
+  stateHexMapFile,
 } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   recordCanvases,
@@ -18,6 +25,9 @@ import {
 import {
   FEW_HOUSEHOLDS,
   fewSurveyHouseholds,
+  MONTANA_CODE,
+  MONTANA_FIRST_DISTRICT_HOUSEHOLDS,
+  montanaSurveyHouseholds,
   NATIONAL_HOUSEHOLD_COUNT,
   nationalSurveyHouseholds,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
@@ -60,6 +70,89 @@ function centreOf(index: number, zoom = 1) {
     clientX: middleX + (x[index] * pixelsPerUnit - middleX) * zoom,
     clientY: middleY + (y[index] * pixelsPerUnit - middleY) * zoom,
   };
+}
+
+/** A state report's chart: the state's own cells, by its two-letter code. */
+const stateChart = (state: string, households: V2SurveyHouseholds) => (
+  <HouseholdDistrictChart
+    households={households}
+    size="households"
+    colour="change"
+    highlightedState="TX"
+    state={state}
+  />
+);
+
+/** The tallest a state report's map may be drawn. */
+const GREATEST_STATE_CHART_HEIGHT = 720;
+/**
+ * The height of the band above a state's map that holds its zoom buttons:
+ * the buttons' row sits 8 px down, with 4 px of padding around buttons 24 px
+ * tall, so it ends 40 px down, where the map starts.
+ */
+const ZOOM_BUTTONS_BAND = '40px';
+/** How far a computed size may differ from an exact one, in pixels. */
+const PIXEL_TOLERANCE = 0.01;
+
+/** A state's cells, as the hex map draws them, and its chart as wide as a phone's section in their shape. */
+const MONTANA_MAP = districtCells(stateHexMapFile(MONTANA_CODE));
+const stateChartSize = (map: DistrictMap, width: number) => ({
+  width,
+  height: (width * map.height) / map.width,
+});
+
+/** Where a state's chart draws a household's circle, at its first view. */
+function stateCentreOf(map: DistrictMap, households: V2SurveyHouseholds, index: number) {
+  const { x, y } = layoutDistricts({
+    cells: map.cells,
+    districts: households.congressional_district_geoid,
+    sizes: households.household_weight,
+  });
+  const pixelsPerUnit = PHONE_MAP.width / map.width;
+  return { clientX: x[index] * pixelsPerUnit, clientY: y[index] * pixelsPerUnit };
+}
+
+/**
+ * The box the chart draws its map in, and the frame around it that sets how
+ * wide that box may be.
+ */
+function mapBox() {
+  const box = screen.getByRole('img', {
+    name: /households by congressional district/,
+  }).parentElement!;
+  return { box, frame: box.parentElement! };
+}
+
+/** The tallest the map's box can be: as wide as its frame may be, in the box's own shape. */
+const greatestHeightOf = ({ box, frame }: ReturnType<typeof mapBox>) =>
+  parseFloat(frame.style.maxWidth) / parseFloat(box.style.aspectRatio);
+
+/** The row of zoom buttons. */
+const zoomButtons = () => screen.getByRole('button', { name: 'Zoom in' }).parentElement!;
+
+/**
+ * Whether the browser draws `upper` over `lower`, two absolutely placed
+ * elements in one stacking context: by their `zIndex`, and in the order of
+ * the page where those are the same.
+ */
+function isDrawnOver(upper: HTMLElement, lower: HTMLElement): boolean {
+  const layer = (element: HTMLElement) => Number(element.style.zIndex) || 0;
+  if (layer(upper) !== layer(lower)) {
+    return layer(upper) > layer(lower);
+  }
+  return Boolean(lower.compareDocumentPosition(upper) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+/** Whether every circle the canvas drew is inside one of the cells, all of it. */
+function everyCircleInside(
+  canvas: ReturnType<typeof recordCanvases>,
+  cells: DistrictMap['cells']
+): boolean {
+  return vi
+    .mocked(canvas.context.arc)
+    .mock.calls.every(
+      ([x, y, radius]) => Math.max(...cells.map((cell) => depthInCell(cell, x, y))) >= radius - 0.01
+    );
 }
 
 const drawing = () => screen.getByRole('img', { name: '7 households by congressional district' });
@@ -131,7 +224,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     tap({ clientX: clientX + 10, clientY });
 
     // Then
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
     expect(card()).toHaveTextContent('−$5,000 (−11.1%)');
 
     // When: the empty corner under Hawaii
@@ -178,7 +271,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     tap(centreOf(FEW_HOUSEHOLDS.losesALot, 1.5));
 
     // Then
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
 
     // When
     await user.click(screen.getByRole('button', { name: 'Reset view' }));
@@ -223,7 +316,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     fireEvent.pointerMove(drawing(), { pointerId: 1, pointerType: 'mouse', buttons: 0, ...to });
 
     // Then
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
   });
 
   test('given a mouse dragged from the map then no text of the page is selected', async () => {
@@ -271,7 +364,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     // Then
     expect(canvas.circleCount()).toBe(1);
     fireEvent.pointerMove(drawing(), { ...mouse, buttons: 0, ...middle });
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
   });
 
   test('given a card open when the map zooms then its ring stays around the household’s circle', async () => {
@@ -311,7 +404,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     fireEvent.pointerMove(drawing(), { ...mouse, buttons: 0, clientX: 8, clientY: middle.clientY });
 
     // Then
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
     expect(parseFloat(ring()!.style.left)).toBeLessThan(0);
     expect(ring()!.parentElement!.style.overflow).toBe('hidden');
 
@@ -412,6 +505,177 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     );
     expect(legend.getByText('Alabama')).toBeInTheDocument();
     expect(legend.getByText('All other households')).toBeInTheDocument();
+  });
+
+  test('given a state then only its cells are outlined, across the whole map, and its code is the only one written', async () => {
+    // Given
+    stubChartSize(stateChartSize(MONTANA_MAP, PHONE_MAP.width));
+    const canvas = recordCanvases();
+
+    // When
+    render(stateChart(MONTANA_CODE, montanaSurveyHouseholds()));
+
+    // Then
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(7));
+    const outlines = MONTANA_MAP.cells.flatMap(({ rings }) => rings).length;
+    const drawings = vi.mocked(canvas.context.stroke).mock.calls.length;
+    expect(canvas.context.closePath).toHaveBeenCalledTimes(outlines * drawings);
+    // The map is as wide as the chart: its cells reach from one side to the other.
+    const cornersAcross = vi.mocked(canvas.context.lineTo).mock.calls.map(([x]) => x);
+    expect(Math.min(...cornersAcross)).toBeLessThan(MONTANA_MAP.width * 0.02);
+    expect(Math.max(...cornersAcross)).toBeGreaterThan(MONTANA_MAP.width * 0.98);
+    expect(label(MONTANA_CODE)).toBeInTheDocument();
+    for (const otherState of hexMapStates().filter((state) => state !== MONTANA_CODE)) {
+      expect(screen.queryByText(otherState, { ignore: 'title' })).not.toBeInTheDocument();
+    }
+  });
+
+  test('given a state then every circle is inside its cells, and a tap opens the card of the household there', async () => {
+    // Given
+    stubPointerEvents();
+    stubChartSize(stateChartSize(MONTANA_MAP, PHONE_MAP.width));
+    const canvas = recordCanvases();
+    const households = montanaSurveyHouseholds();
+    render(stateChart(MONTANA_CODE, households));
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
+
+    // Then
+    expect(everyCircleInside(canvas, MONTANA_MAP.cells)).toBe(true);
+
+    // When
+    tap(stateCentreOf(MONTANA_MAP, households, MONTANA_FIRST_DISTRICT_HOUSEHOLDS[0]));
+
+    // Then
+    expect(card()).toHaveTextContent('Montana 1');
+
+    // When
+    tap(stateCentreOf(MONTANA_MAP, households, FEW_HOUSEHOLDS.gainsALittle));
+
+    // Then
+    expect(card()).toHaveTextContent('Montana 2');
+  });
+
+  test('given Washington, DC then the dataset’s number for it is drawn in its one cell', async () => {
+    // Given
+    const dcMap = districtCells(stateHexMapFile(STATE_CODES.dc));
+    stubChartSize(stateChartSize(dcMap, PHONE_MAP.width));
+    const canvas = recordCanvases();
+    const households = fewSurveyHouseholds({
+      congressional_district_geoid: Array.from({ length: 7 }, () => DC_IN_DATASET),
+    });
+
+    // When
+    render(stateChart(STATE_CODES.dc, households));
+
+    // Then
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
+    expect(dcMap.cells).toHaveLength(1);
+    expect(everyCircleInside(canvas, dcMap.cells)).toBe(true);
+    expect(label(STATE_CODES.dc)).toBeInTheDocument();
+  });
+
+  test.each([
+    { state: STATE_CODES.california, shape: 'taller than wide' },
+    { state: MONTANA_CODE, shape: 'wider than tall' },
+  ])(
+    'given a state $shape then its map is at most 720 px tall, in the middle of the section',
+    ({ state }) => {
+      // Given
+      const stateMap = districtCells(stateHexMapFile(state));
+      stubChartSize(stateChartSize(stateMap, WIDE_MAP.width));
+
+      // When
+      render(
+        stateChart(
+          state,
+          fewSurveyHouseholds({
+            congressional_district_geoid: Array.from(
+              { length: 7 },
+              () => stateMap.cells[0].district
+            ),
+          })
+        )
+      );
+
+      // Then
+      const { box, frame } = mapBox();
+      expect(frame).toHaveStyle({ width: '100%', marginLeft: 'auto', marginRight: 'auto' });
+      expect(parseFloat(frame.style.maxWidth)).toBeCloseTo(
+        (GREATEST_STATE_CHART_HEIGHT * stateMap.width) / stateMap.height
+      );
+      expect(parseFloat(box.style.aspectRatio)).toBeCloseTo(stateMap.width / stateMap.height);
+      expect(greatestHeightOf({ box, frame })).toBeCloseTo(GREATEST_STATE_CHART_HEIGHT);
+    }
+  );
+
+  test('given a state whose map’s file is still loading then its map is already at most 720 px tall, in the middle of the section', () => {
+    // Given
+    stubChartSize(WIDE_MAP);
+    vi.mocked(useGeoJSONLoader).mockReturnValue({ geoJSON: null, loading: true, error: null });
+
+    // When
+    render(stateChart(STATE_CODES.california, fewSurveyHouseholds()));
+
+    // Then
+    const { box, frame } = mapBox();
+    expect(greatestHeightOf({ box, frame })).toBeLessThanOrEqual(
+      GREATEST_STATE_CHART_HEIGHT + PIXEL_TOLERANCE
+    );
+    expect(frame).toHaveStyle({ width: '100%', marginLeft: 'auto', marginRight: 'auto' });
+  });
+
+  test('given no state then the chart is as wide as the section, however tall that makes it, with the zoom buttons over its top left corner', () => {
+    // Given
+    stubChartSize(WIDE_MAP);
+
+    // When
+    render(chart());
+
+    // Then
+    const { box, frame } = mapBox();
+    expect(frame.style.maxWidth).toBe('');
+    expect(box.style.maxWidth).toBe('');
+    expect(box).toContainElement(zoomButtons());
+  });
+
+  test('given a state then its zoom buttons sit in a band above its map, outside the map’s box', async () => {
+    // Given
+    const californiaMap = districtCells(stateHexMapFile(STATE_CODES.california));
+    stubChartSize(stateChartSize(californiaMap, PHONE_MAP.width));
+    const canvas = recordCanvases();
+    const households = fewSurveyHouseholds({
+      congressional_district_geoid: Array.from(
+        { length: 7 },
+        () => californiaMap.cells[0].district
+      ),
+    });
+
+    // When
+    render(stateChart(STATE_CODES.california, households));
+
+    // Then
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
+    const { box, frame } = mapBox();
+    expect(box).not.toContainElement(zoomButtons());
+    expect(frame).toContainElement(zoomButtons());
+    expect(frame).toHaveStyle({ position: 'relative', paddingTop: ZOOM_BUTTONS_BAND });
+  });
+
+  test('given a state’s chart on a phone then a household’s card is drawn over the zoom buttons, where it reaches them', async () => {
+    // Given
+    stubPointerEvents();
+    stubChartSize(stateChartSize(MONTANA_MAP, PHONE_MAP.width));
+    const canvas = recordCanvases();
+    const households = montanaSurveyHouseholds();
+    render(stateChart(MONTANA_CODE, households));
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
+
+    // When
+    tap(stateCentreOf(MONTANA_MAP, households, FEW_HOUSEHOLDS.gainsALittle));
+
+    // Then
+    expect(card()).toBeInTheDocument();
+    expect(isDrawnOver(card()!, zoomButtons())).toBe(true);
   });
 
   test('given a map file that fails to load then the chart says so', () => {

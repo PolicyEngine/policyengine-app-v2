@@ -102,17 +102,22 @@ export async function withdrawPublication(
   );
 }
 
-/** Moves the public page to another run of its report, as its newest version. */
+/**
+ * Moves the public page to another run of its report, as its newest version.
+ * With `content`, it changes the page's blocks in the same request, such as to
+ * its households' newer runs; without, the page keeps them.
+ */
 export async function publishNewRun(
   client: PublicApiClient,
   countryId: string,
   userReportId: string,
-  runId: string
+  runId: string,
+  content?: PublicationItem['content']
 ): Promise<PublicationItem> {
   const { item } = await requireResult(
     client.POST(PUBLICATION_VERSIONS_PATH, {
       params: publicationParameters(countryId, userReportId),
-      body: { run_id: runId },
+      body: { run_id: runId, ...(content ? { content } : {}) },
     })
   );
   return item;

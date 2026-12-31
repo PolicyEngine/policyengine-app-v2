@@ -1,5 +1,5 @@
-import { IconInfoCircle } from '@tabler/icons-react';
-import { Stack, Text } from '@/components/ui';
+import InfoNotice from '@/components/flagship/report/InfoNotice';
+import { Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { sameParameterValue } from '@/libs/draftReform';
@@ -82,59 +82,32 @@ export default function NoChangeNotice({
   };
 
   return (
-    <section
-      aria-label="No change in this year"
-      style={{
-        display: 'flex',
-        gap: spacing.md,
-        padding: `${spacing.md} ${spacing.lg}`,
-        border: `1px solid ${colors.primary[200]}`,
-        borderRadius: 12,
-        background: colors.primary[50],
-      }}
-    >
-      <IconInfoCircle
-        size={18}
-        aria-hidden
-        style={{ flexShrink: 0, marginTop: 2, color: colors.primary[600] }}
-      />
-      <Stack style={{ gap: spacing.xs, minWidth: 0 }}>
-        <Text
-          style={{
-            margin: 0,
-            fontSize: typography.fontSize.sm,
-            fontWeight: typography.fontWeight.semibold,
-            color: colors.text.primary,
-          }}
-        >
-          This reform changes nothing in {yearText}
+    <InfoNotice title={`This reform changes nothing in ${yearText}`} label="No change in this year">
+      {allReasons.length === 1 ? (
+        // One reason reads as one sentence, with no list around it.
+        <Text style={textStyle}>
+          Every result matches {baselineLabel || 'current law'}. {allReasons[0]}
         </Text>
-        {allReasons.length === 1 ? (
-          // One reason reads as one sentence, with no list around it.
+      ) : (
+        <>
           <Text style={textStyle}>
-            Every result matches {baselineLabel || 'current law'}. {allReasons[0]}
+            Every result matches {baselineLabel || 'current law'}. Likely reasons:
           </Text>
-        ) : (
-          <>
-            <Text style={textStyle}>
-              Every result matches {baselineLabel || 'current law'}. Likely reasons:
-            </Text>
-            <ul
-              style={{
-                ...textStyle,
-                paddingLeft: spacing.lg,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: spacing.xs,
-              }}
-            >
-              {allReasons.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Stack>
-    </section>
+          <ul
+            style={{
+              ...textStyle,
+              paddingLeft: spacing.lg,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: spacing.xs,
+            }}
+          >
+            {allReasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </InfoNotice>
   );
 }

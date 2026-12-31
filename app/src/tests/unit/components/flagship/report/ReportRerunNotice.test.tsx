@@ -1,13 +1,18 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
-import { currentVersions } from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
+import {
+  CURRENT_COUNTRY_PACKAGE_VERSION,
+  CURRENT_POLICYENGINE_VERSION,
+  currentVersions,
+} from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
 
 const EXPECTED_MS = 60_000;
-const OUT_OF_DATE_TITLE = 'These results are out of date';
+const OUT_OF_DATE_TITLE = `A newer model version, policyengine.py v. ${CURRENT_POLICYENGINE_VERSION}, is available`;
+const REFRESH_BUTTON = 'Refresh results';
 
 describe('ReportRerunNotice', () => {
-  test('given an out-of-date run then it says a new model version was released and offers a re-run', async () => {
+  test('given an out-of-date run then the information box names the newer .py version and offers to refresh the results', async () => {
     // Given
     const user = userEvent.setup();
     const rerun = vi.fn();
@@ -24,13 +29,13 @@ describe('ReportRerunNotice', () => {
 
     // When
     const notice = screen.getByRole('region', { name: OUT_OF_DATE_TITLE });
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
+    await user.click(within(notice).getByRole('button', { name: REFRESH_BUTTON }));
 
     // Then
-    expect(notice).toHaveTextContent(
-      'A new version of the model has been released since this report was calculated.'
-    );
-    expect(notice).toHaveTextContent('PolicyEngine.py 4.20.0, policyengine-us 1.410.0');
+    expect(notice.querySelector('.tabler-icon-info-circle')).toBeInTheDocument();
+    expect(notice.querySelector('.tabler-icon-alert-triangle')).not.toBeInTheDocument();
+    expect(notice).not.toHaveTextContent('A new version of the model has been released');
+    expect(notice).not.toHaveTextContent(CURRENT_COUNTRY_PACKAGE_VERSION);
     expect(rerun).toHaveBeenCalledWith({ force: false });
   });
 
@@ -124,9 +129,9 @@ describe('ReportRerunNotice', () => {
     expect(rerun).toHaveBeenCalledWith({ force: true });
   });
 
-  test('given a reader who may not re-run the report and an out-of-date run then it says so, with no action', () => {
+  test('given a reader who may not re-run the report and an out-of-date run then it draws no notice', () => {
     // When
-    render(
+    const { container } = render(
       <ReportRerunNotice
         countryId="us"
         canRerun={false}
@@ -138,11 +143,7 @@ describe('ReportRerunNotice', () => {
     );
 
     // Then
-    const notice = screen.getByRole('region', { name: OUT_OF_DATE_TITLE });
-    expect(notice).toHaveTextContent(
-      'A new version of the model has been released since this report was calculated.'
-    );
-    expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 
   test('given an admin who may not re-run the report then no recalculation is offered', () => {

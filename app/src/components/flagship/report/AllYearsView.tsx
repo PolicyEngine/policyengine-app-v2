@@ -68,7 +68,7 @@ const ROWS: Row[] = [
   {
     label: 'Inequality (Gini)',
     note: 'relative change',
-    cell: (o) => relativeChange(o.inequality.gini),
+    cell: (o) => relativeChange(o.inequality?.gini),
   },
 ];
 

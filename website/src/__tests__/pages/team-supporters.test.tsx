@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import TeamPage from "../../app/[countryId]/team/page";
 import SupportersPage from "../../app/[countryId]/supporters/page";
+import { projects, supporters } from "../../data/supporters";
 
 describe("Team and Supporters pages", () => {
   test("Team page renders heading", () => {
@@ -40,6 +41,14 @@ describe("Team and Supporters pages", () => {
     render(el);
     expect(screen.getByText(/Nuffield Foundation/)).toBeInTheDocument();
     expect(screen.getByText(/Arnold Ventures/)).toBeInTheDocument();
+  });
+
+  test("Every supporter has a project and every project has a supporter", () => {
+    const supporterIds = supporters.map((supporter) => supporter.id);
+    expect(new Set(supporterIds).size).toBe(supporterIds.length);
+    expect(new Set(projects.map((project) => project.supporterId))).toEqual(
+      new Set(supporterIds),
+    );
   });
 
   test("Supporters page uses UK spelling for UK country", async () => {

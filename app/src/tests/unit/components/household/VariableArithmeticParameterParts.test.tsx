@@ -71,3 +71,48 @@ describe('VariableArithmetic with parts named by a parameter', () => {
     expect(screen.queryByText(/Your SSI/)).not.toBeInTheDocument();
   });
 });
+
+describe('changes to the benefits list', () => {
+  test.each(['excludes', 'includes'])('the reform %s SNAP', (verb) => {
+    const baseline = household('2026');
+    const reform = household('2026');
+    const excluded = verb === 'excludes' ? reform : baseline;
+    excluded.householdData.households!['your household'].household_benefits = { '2026': 200 };
+    const policy = {
+      parameters: [
+        {
+          name: 'gov.household.household_benefits',
+          values: [{ startDate: '2026-01-01', endDate: '2026-12-31', value: ['ssi'] }],
+        },
+      ],
+    };
+    const store = configureStore({
+      reducer: { metadata: metadataReducer },
+      preloadedState: { metadata: V2_METADATA },
+    });
+
+    render(
+      <Provider store={store}>
+        <ReportYearProvider year="2026">
+          <VariableArithmetic
+            variableName="household_benefits"
+            baseline={baseline}
+            reform={reform}
+            partPolicies={verb === 'excludes' ? { reform: policy } : { baseline: policy }}
+            isAdd
+            defaultExpanded
+            unchangedShowsValue
+          />
+        </ReportYearProvider>
+      </Provider>
+    );
+
+    const direction = verb === 'excludes' ? 'decreased' : 'increased';
+    expect(screen.getByText(`Your benefits ${direction} by`).parentElement).toHaveTextContent(
+      '$100'
+    );
+    expect(screen.getByText(`The reform ${verb} SNAP`).parentElement).toHaveTextContent('$100');
+    expect(screen.getByText('Your SSI stayed the same at').parentElement).toHaveTextContent('$200');
+    expect(screen.queryByText(/Your SNAP stayed/)).not.toBeInTheDocument();
+  });
+});

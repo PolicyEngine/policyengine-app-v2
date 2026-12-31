@@ -239,9 +239,9 @@ import { LazyPlot } from "./LazyPlot";
 
 ## Canvas charts
 
-A US nationwide report's charts of survey households (`HouseholdIncomeChart.tsx` and
-`HouseholdDistrictChart.tsx`) draw one circle for each of about 57,000 households on a canvas. For a
-chart like them:
+A US nationwide or state report's charts of survey households (`HouseholdIncomeChart.tsx`,
+`HouseholdDistrictChart.tsx` and `HouseholdChangeChart.tsx`) draw one circle for each household on a
+canvas: tens of thousands for the nation, over 160,000 for California. For a chart like them:
 
 - Draw the marks on the canvas, and everything with text (axis, legend, card) as HTML, with
   `TOOLTIP_STYLE` for the card. Give the canvas `role="img"` and an `aria-label`.
@@ -249,7 +249,12 @@ chart like them:
 - Place the marks in a Web Worker (`useCircleLayout.ts`), so the page keeps answering.
 - Find the mark under the pointer by its position, with a wider reach for a finger than a mouse
   (`useHouseholdCard.ts`).
-- Give a map `useMapZoom` and `MapZoomControls`, as the app's other maps have.
+- Draw a chart that doesn't zoom with `HouseholdCanvas.tsx`, which joins the canvas, the card and its
+  ring, rather than with a copy of that code.
+- Give a map `useMapZoom` and `MapZoomControls`, as the app's other maps have. A state report's chart
+  by district puts the buttons in a band `MAP_ZOOM_CONTROLS_BOTTOM` tall above the map, since a
+  state's cells can reach its top left corner, and before the map in the page, so that the household
+  card is drawn over them.
 - It has no `ChartContainer` and no CSV download.
 
 ## Blog post charts
@@ -274,6 +279,11 @@ its spec.
   without drawing anything inexact. `"step": true` holds a series' value to the next point, for
   marginal rates; `markers` label named x values in a strip above the plot; `xFormat` formats
   the x axis; `"yIncludesZero": false` fits the y axis to levels far from zero.
+- `stateMap` can shade some states gray with a label of their own (`setApart`), such as states
+  whose zero means they have no tax rather than no deduction. A view's `detailKey` adds a short
+  text from each row to the tooltip, such as the rule behind the value, and its `tooltip` lists
+  labelled values to show there in place of the view's own.
+- A `line` chart's view can carry a `note`, shown in a box below the chart, to explain that view.
 - `format` and `xFormat` take `"separator": true` to group thousands (£13,036).
 - A `bar` chart with several series can set `"valueLabels": false` when the labels above the
   bars would overlap; the tooltip still gives each value.

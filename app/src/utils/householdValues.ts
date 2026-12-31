@@ -1,4 +1,5 @@
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
+import type { Policy } from '@/types/ingredients/Policy';
 import { MetadataState } from '@/types/metadata';
 import { getValueFromHouseholdCalculationOutput } from './householdCalculationOutput';
 import { normalizeVariableValueType } from './variableMetadata';
@@ -154,12 +155,52 @@ export function getParameterNamedParts(
   parameterPath: string,
   instant: string,
   parameters: Record<string, any>,
-  partParameterValues?: Record<string, Record<string, unknown>>
+  partParameterValues?: Record<string, Record<string, unknown>>,
+  policy?: Policy
 ): string[] {
+  const override = policy?.parameters
+    ?.find(({ name }) => name === parameterPath)
+    ?.values.find(({ startDate, endDate }) => startDate <= instant && instant <= endDate);
+  if (Array.isArray(override?.value)) {
+    return override.value.filter((part): part is string => typeof part === 'string');
+  }
   const partValues = partParameterValues?.[parameterPath];
   const parameter = partValues ? { values: partValues } : parameters[parameterPath];
   const parts = parameter ? getParameterAtInstant(parameter, instant) : [];
   return Array.isArray(parts) ? parts : [];
+}
+
+export interface PartPolicies {
+  baseline?: Policy;
+  reform?: Policy;
+}
+
+export type Membership = 'includes' | 'excludes';
+
+/** Compare membership separately for each adds or subtracts list. */
+export function compareParts(
+  list: unknown,
+  year: string,
+  metadata: Pick<MetadataState, 'parameters' | 'v2PartParameterValues'>,
+  policies?: PartPolicies
+): { part: string; membership?: Membership }[] {
+  if (typeof list !== 'string') {
+    return Array.isArray(list) ? list.map((part) => ({ part })) : [];
+  }
+  const resolve = (policy?: Policy) =>
+    getParameterNamedParts(
+      list,
+      `${year}-01-01`,
+      metadata.parameters,
+      metadata.v2PartParameterValues,
+      policy
+    );
+  const baseline = new Set(resolve(policies?.baseline));
+  const reform = new Set(resolve(policies?.reform));
+  return [...new Set([...baseline, ...reform])].map((part) => ({
+    part,
+    membership: !baseline.has(part) ? 'includes' : !reform.has(part) ? 'excludes' : undefined,
+  }));
 }
 
 /**

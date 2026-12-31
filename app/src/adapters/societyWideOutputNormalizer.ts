@@ -43,6 +43,17 @@ type AreaImpactsByName =
   | ReportOutputSocietyWideByConstituency
   | ReportOutputSocietyWideByLocalAuthority;
 
+export class DuplicateAreaError extends Error {}
+
+function checkCode(seen: Set<string>, field: string, code?: string) {
+  if (code) {
+    if (seen.has(code)) {
+      throw new DuplicateAreaError(`Duplicate ${field}: ${code}`);
+    }
+    seen.add(code);
+  }
+}
+
 /** The list shape's rows keyed by area name, as the app's types and maps expect. */
 function keyAreaRowsByName(
   rows: UKAreaImpactRow[],
@@ -50,12 +61,17 @@ function keyAreaRowsByName(
   codeField: 'constituency_code' | 'local_authority_code'
 ): AreaImpactsByName {
   const byName: AreaImpactsByName = {};
+  const seenCodes = new Set<string>();
   for (const row of rows) {
     const name = row?.[nameField] ?? row?.[codeField];
     if (!name) {
       continue;
     }
     const code = row?.[codeField];
+    checkCode(seenCodes, codeField, code);
+    if (Object.hasOwn(byName, name)) {
+      throw new DuplicateAreaError(`Duplicate ${nameField}: ${name}`);
+    }
     const area: UKAreaImpact = {
       average_household_income_change: row.average_household_income_change,
       relative_household_income_change: row.relative_household_income_change,
@@ -127,6 +143,19 @@ export function normalizeSocietyWideOutput<T>(output: T): T {
   const record = output as Record<string, unknown>;
   const constituencies = record.constituency_impact;
   const localAuthorities = record.local_authority_impact;
+  // Older keyed results bypass row conversion. Catch repeated codes before map placement.
+  const areas = output as UKAreaImpactsRecord;
+  for (const [field, map] of [
+    ['constituency_code', areas.constituency_impact?.by_constituency],
+    ['local_authority_code', areas.local_authority_impact?.by_local_authority],
+  ] as const) {
+    if (isAreaMap(map)) {
+      const seen = new Set<string>();
+      for (const area of Object.values(map as AreaImpactsByName)) {
+        checkCode(seen, field, area?.code);
+      }
+    }
+  }
   if (!Array.isArray(constituencies) && !Array.isArray(localAuthorities)) {
     return output;
   }

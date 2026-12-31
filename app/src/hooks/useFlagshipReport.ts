@@ -1,5 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { ReportAdapter, SimulationAdapter } from '@/adapters';
+import { DuplicateAreaError } from '@/adapters/societyWideOutputNormalizer';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -62,6 +63,24 @@ export interface FlagshipReportData {
   retry: () => Promise<unknown>;
 }
 
+// Keep the same failure on creation and read. A duplicate is a result error,
+// so the page need not fetch the same record again to find out what happened.
+function readReport(
+  metadata: ReportRecords['report']
+): Report & { areaError?: DuplicateAreaError } {
+  try {
+    return ReportAdapter.fromMetadata(metadata);
+  } catch (error) {
+    if (!(error instanceof DuplicateAreaError)) {
+      throw error;
+    }
+    return {
+      ...ReportAdapter.fromMetadata({ ...metadata, status: 'error', output: null }),
+      areaError: error,
+    };
+  }
+}
+
 /**
  * Puts a report and its simulations, as the Public API answered their
  * creation, where useFlagshipReport reads them, in the shape its reads
@@ -73,7 +92,7 @@ export function cacheCreatedReport(
   queryClient: QueryClient,
   { report, simulations }: ReportRecords
 ): void {
-  const reportRead = ReportAdapter.fromMetadata(report);
+  const reportRead = readReport(report);
   const simulationReads = simulations.map((simulation) =>
     SimulationAdapter.fromMetadata(simulation)
   );
@@ -94,19 +113,20 @@ export function useFlagshipReport(id: string): FlagshipReportData {
   const direct = isApiReportId(id);
 
   const {
-    data: report,
+    data: read,
     isLoading: reportLoading,
     error: reportError,
     refetch: refetchReport,
   } = useQuery({
     queryKey: reportKeys.byId(id),
-    queryFn: async () => ReportAdapter.fromMetadata(await fetchReportById(country, id)),
+    queryFn: async () => readReport(await fetchReportById(country, id)),
     enabled: direct,
     staleTime: 5 * 60 * 1000,
     // A missing report stays missing: say so at once rather than retrying.
     retry: retryUnlessNotFound,
   });
 
+  const report = read?.areaError ? undefined : read;
   const simulationIds = direct ? (report?.simulationIds ?? []) : [];
   const simulationResults = useParallelQueries<Simulation>(simulationIds, {
     queryKey: simulationKeys.byId,
@@ -181,6 +201,7 @@ export function useFlagshipReport(id: string): FlagshipReportData {
   // report shows goes on. Only a query with nothing to show counts.
   const unloadedReportError = report ? null : (reportError as Error | null);
   const error =
+    read?.areaError ??
     unloadedReportError ??
     simulationResults.queries.find((query) => query.error && !query.data)?.error ??
     null;
@@ -190,13 +211,13 @@ export function useFlagshipReport(id: string): FlagshipReportData {
     policies,
     isLoading: reportLoading || simulationResults.isLoading || policyResults.isLoading,
     error,
-    notFound: !!unloadedReportError && isNotFoundError(unloadedReportError),
+    notFound: !read?.areaError && !!unloadedReportError && isNotFoundError(unloadedReportError),
     failedPolicyIds,
     policiesChecked,
     missingParameters,
     retry: () =>
       Promise.all([
-        reportError ? refetchReport() : null,
+        reportError || read?.areaError ? refetchReport() : null,
         ...simulationResults.queries.filter((query) => query.error).map((query) => query.refetch()),
         policyResults.retry(),
       ]),

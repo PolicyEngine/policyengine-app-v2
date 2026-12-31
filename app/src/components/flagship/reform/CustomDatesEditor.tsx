@@ -85,8 +85,12 @@ export default function CustomDatesEditor({
   const countryId = useCurrentCountry();
   // The reform's words, or the model assumptions': the editor around it says which.
   const words = useDraftListWords();
-  const [startDate, setStartDate] = useState(defaultStart);
-  const [endDate, setEndDate] = useState(dayjs(defaultStart).endOf('year').format('YYYY-MM-DD'));
+  // Follow the report year until either picker fixes the whole range.
+  const [range, setRange] = useState<{ startDate: string; endDate: string } | null>(null);
+  const { startDate, endDate } = range ?? {
+    startDate: defaultStart,
+    endDate: dayjs(defaultStart).endOf('year').format('YYYY-MM-DD'),
+  };
   const [typed, setTyped] = useState<Record<string, any>>({});
 
   const lone = members.length === 1;
@@ -123,11 +127,11 @@ export default function CustomDatesEditor({
       : `${formatPolicyDate(startDate, countryId)} – ${formatPolicyDate(endDate, countryId)}`;
 
   const changeStart = (next: string) => {
-    setStartDate(next);
     // A range that would run backwards ends with its start's year instead.
-    if (endDate < next) {
-      setEndDate(dayjs(next).endOf('year').format('YYYY-MM-DD'));
-    }
+    setRange({
+      startDate: next,
+      endDate: endDate < next ? dayjs(next).endOf('year').format('YYYY-MM-DD') : endDate,
+    });
   };
 
   // The dates changes usually take: the start of a year, mid-year, or
@@ -174,7 +178,7 @@ export default function CustomDatesEditor({
     <PolicyDatePicker
       label="To"
       value={endDate}
-      onChange={setEndDate}
+      onChange={(next) => setRange({ startDate, endDate: next })}
       minDate={startDate}
       maxDate={maxDate}
       rangeStart={startDate}

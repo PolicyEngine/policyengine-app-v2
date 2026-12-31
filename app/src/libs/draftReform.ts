@@ -153,7 +153,7 @@ export interface DraftReform {
    * edited or deleted since, or be someone else's. It is what the run
    * compares with while `baselineReformId` is its ID (draftComparisonId).
    */
-  comparison?: RunReportBaseline;
+  comparison?: RunReportBaseline & { edited?: boolean };
   /**
    * The dynamic parameters set for the run (model assumptions such as
    * labour supply elasticities), kept apart from the reform's changes: a
@@ -1070,6 +1070,16 @@ export function setDraftBaseline(
     ...(comparison && !replacesComparison && { comparison }),
     baselineReformId: reformId || undefined,
   });
+}
+
+/** Replace only the comparison, leaving the saved reform and its policy untouched. */
+export function editDraftComparison(label: string, parameters: Reform['parameters']): void {
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  const comparison = { label, parameters, edited: true };
+  writeDraft({ ...draft, comparison, baselineReformId: draftComparisonId(comparison) });
 }
 
 /**

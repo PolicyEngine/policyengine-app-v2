@@ -1,9 +1,11 @@
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
+import type { PartPolicies } from '@/utils/householdValues';
 import VariableArithmetic from './VariableArithmetic';
 
 interface HouseholdBreakdownProps {
+  partPolicies?: PartPolicies;
   baseline: HouseholdCalculationOutput;
   reform: HouseholdCalculationOutput | null;
   borderColor: string;
@@ -16,6 +18,7 @@ interface HouseholdBreakdownProps {
  * Shows the hierarchy of income components that sum to net income
  */
 export default function HouseholdBreakdown({
+  partPolicies,
   baseline,
   reform,
   borderColor,
@@ -36,6 +39,7 @@ export default function HouseholdBreakdown({
     >
       <VariableArithmetic
         variableName="household_net_income"
+        partPolicies={partPolicies}
         baseline={baseline}
         reform={reform}
         isAdd

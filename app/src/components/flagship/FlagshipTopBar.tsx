@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
   IconAdjustments,
+  IconBuildingBank,
   IconDotsVertical,
   IconFilePencil,
   IconGavel,
@@ -19,7 +20,7 @@ import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useDraftReform } from '@/libs/draftReform';
+import { clearDraftReform, useDraftReform } from '@/libs/draftReform';
 import { getToolsMenuEntries } from '@/utils/toolsMenu';
 import AuthMenu from '../auth/AuthMenu';
 import CountrySelector from '../homeHeader/CountrySelector';
@@ -30,6 +31,14 @@ const NAV_ITEMS = [
   { slug: 'reforms', label: 'Reforms', icon: IconGavel },
   { slug: 'households', label: 'Households', icon: IconHome },
 ];
+
+/** Tracked bills: the bill reports a review approved. The tracker files US bills only. */
+const BILLS_ITEM = { slug: 'bills', label: 'Tracked bills', icon: IconBuildingBank };
+
+/** The sections a country's bar shows. */
+export function navItemsFor(countryId: string) {
+  return countryId === 'us' ? [...NAV_ITEMS, BILLS_ITEM] : NAV_ITEMS;
+}
 
 /** The website links as menu rows, with a separator between groups. */
 function MoreLinkItems({
@@ -61,23 +70,27 @@ function MoreLinkItems({
 /** Height of the bar. */
 export const FLAGSHIP_TOP_BAR_HEIGHT = 56;
 
+/** Build's address under a country (`/us/build`), with or without a trailing slash. */
+const BUILD_PAGE_PATH = /^\/[^/]+\/build\/?$/;
+
 /**
  * The flagship shell's navigation: brand, then the sections (Build,
- * Reforms and saved households) and the website links as one group, in one
- * slim bar across the top. Three destinations do not earn a sidebar's
- * width. On a phone the sections and the links fold into one menu, so the
- * bar keeps room for the brand, the draft, the country selector and the
- * account menu. The country selector sits after the sections, and just
- * before a phone's menu button.
+ * Reforms, saved households and, in the US, Tracked bills) and the website
+ * links as one group, in one slim bar across the top. A few destinations do
+ * not earn a sidebar's width. On a phone the sections and the links fold
+ * into one menu, so the bar keeps room for the brand, the draft, the country
+ * selector and the account menu. The country selector sits after the
+ * sections, and just before a phone's menu button.
  */
 export default function FlagshipTopBar() {
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const location = useAppLocation();
+  const navItems = navItemsFor(countryId);
 
   // Warm the section routes so the first click on each is instant.
   useEffect(() => {
-    NAV_ITEMS.forEach(({ slug }) => nav.prefetch?.(`/${countryId}/${slug}`));
+    navItemsFor(countryId).forEach(({ slug }) => nav.prefetch?.(`/${countryId}/${slug}`));
   }, [nav, countryId]);
 
   // Highlight the clicked item immediately — router navigation can take
@@ -87,19 +100,33 @@ export default function FlagshipTopBar() {
   useEffect(() => {
     setPendingSlug(null);
   }, [location.pathname]);
+  // A bill's report belongs to Tracked bills.
   const isActive = (slug: string) =>
-    pendingSlug ? pendingSlug === slug : location.pathname.includes(`/${slug}`);
-  const goTo = (slug: string) => {
+    pendingSlug
+      ? pendingSlug === slug
+      : location.pathname.includes(`/${slug}`) ||
+        (slug === 'bills' && location.pathname.includes('/report/bill/'));
+
+  // The draft Build shows: the one in hand, when it is this country's.
+  const draft = useDraftReform();
+  const countryDraft = draft && draft.countryId === countryId ? draft : null;
+  const buildOpen = BUILD_PAGE_PATH.test(location.pathname);
+
+  // On Build, its own item starts an empty Build, as "Discard" does. Only
+  // a single press does: a double click's second press, landing once
+  // the first has opened Build, keeps the draft it opened. Once another
+  // item is pressed, Build is being left, and its item goes back to it.
+  const goTo = (slug: string, clickCount = 1) => {
+    const leavingBuild = pendingSlug !== null && pendingSlug !== 'build';
+    if (slug === 'build' && buildOpen && !leavingBuild && countryDraft && clickCount <= 1) {
+      clearDraftReform();
+    }
     setPendingSlug(slug);
     nav.push(`/${countryId}/${slug}`);
   };
 
   // Away from Build, an unfinished draft stays one click away.
-  const draft = useDraftReform();
-  const draftCount =
-    draft && draft.countryId === countryId && !location.pathname.includes('/build')
-      ? draft.provisions.length
-      : 0;
+  const draftCount = countryDraft && !buildOpen ? countryDraft.provisions.length : 0;
   const parameterWord = draftCount === 1 ? 'parameter' : 'parameters';
 
   const researchLink = { label: 'Research', href: `${WEBSITE_URL}/${countryId}/research` };
@@ -136,13 +163,14 @@ export default function FlagshipTopBar() {
 
       {/* On a phone the sections are in the menu at the end of the bar. */}
       <nav aria-label="Primary" className="tw:hidden tw:items-center tw:gap-1 tw:sm:flex">
-        {NAV_ITEMS.map(({ slug, label, icon: Icon }) => {
+        {navItems.map(({ slug, label, icon: Icon }) => {
           const active = isActive(slug);
           return (
             <button
               key={slug}
               type="button"
-              onClick={() => goTo(slug)}
+              // A press from the keyboard counts no clicks (0): a single press.
+              onClick={(event) => goTo(slug, event.detail)}
               aria-current={active ? 'page' : undefined}
               className={
                 active
@@ -247,7 +275,7 @@ export default function FlagshipTopBar() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="tw:min-w-[200px]">
-            {NAV_ITEMS.map(({ slug, label, icon: Icon }) => {
+            {navItems.map(({ slug, label, icon: Icon }) => {
               const active = isActive(slug);
               return (
                 <DropdownMenuItem

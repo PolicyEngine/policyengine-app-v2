@@ -40,7 +40,10 @@ export interface DistrictMap {
 const DC_IN_DATASET = 1100;
 const DC_ON_MAP = 1198;
 
-/** A district's number on the map, from the national dataset's number for it. */
+/**
+ * A district's number on the map, from the survey datasets' number for it:
+ * national and state datasets number districts alike.
+ */
 export const districtOnMap = (district: number): number =>
   district === DC_IN_DATASET ? DC_ON_MAP : district;
 
@@ -118,7 +121,7 @@ export function stateLabels(cells: readonly DistrictCell[]): StateLabel[] {
 
 export interface DistrictLayoutInput {
   cells: readonly DistrictCell[];
-  /** Each household's district, by the national dataset's number for it. */
+  /** Each household's district, by the survey datasets' number for it. */
   districts: ArrayLike<number>;
   /** Each household's size, which its circle's area is in proportion to. */
   sizes: ArrayLike<number>;

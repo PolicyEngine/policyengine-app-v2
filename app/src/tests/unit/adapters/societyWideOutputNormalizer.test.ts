@@ -101,4 +101,30 @@ describe('normalizeSocietyWideOutput', () => {
     expect(normalizeSocietyWideOutput(usResult)).toBe(usResult);
     expect(normalizeSocietyWideOutput(householdOutput)).toBe(householdOutput);
   });
+
+  test('given two constituency names with one code then rejects the duplicate code', () => {
+    const [first, second] = LIST_SHAPE_CONSTITUENCY_IMPACT;
+    const rows = [first, { ...second, constituency_code: first.constituency_code }];
+
+    expect(() => normalizeSocietyWideOutput({ constituency_impact: rows })).toThrow(
+      /duplicate constituency_code.*E14001063/i
+    );
+  });
+
+  test('given two codes with one constituency name then rejects the duplicate name', () => {
+    const [first, second] = LIST_SHAPE_CONSTITUENCY_IMPACT;
+    const rows = [first, { ...second, constituency_name: first.constituency_name }];
+
+    expect(() => normalizeSocietyWideOutput({ constituency_impact: rows })).toThrow(
+      /duplicate constituency_name.*Aldershot/i
+    );
+  });
+
+  test('given constituencies without coordinates then keeps their codes and impacts', () => {
+    const rows = LIST_SHAPE_CONSTITUENCY_IMPACT.map(({ x: _x, y: _y, ...row }) => row);
+
+    expect(normalizeSocietyWideOutput({ constituency_impact: rows })).toEqual({
+      constituency_impact: { by_constituency: EXPECTED_BY_CONSTITUENCY },
+    });
+  });
 });

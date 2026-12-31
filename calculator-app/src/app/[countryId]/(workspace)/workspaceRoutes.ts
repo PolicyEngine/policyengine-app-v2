@@ -1,4 +1,4 @@
-type WorkspaceScreen = "build" | "reforms" | "households";
+type WorkspaceScreen = "build" | "reforms" | "households" | "bills";
 
 type WorkspaceRoute =
   | { country: string; screen: WorkspaceScreen }
@@ -6,9 +6,8 @@ type WorkspaceRoute =
 
 /** Only these client-only screens are rendered locally by WorkspaceNavigation. */
 export function workspaceRoute(path: string): WorkspaceRoute | null {
-  const match = /^\/(us|uk)\/(build|reforms|households)\/?(?:[?#].*)?$/.exec(
-    path,
-  );
+  const match =
+    /^\/(us|uk)\/(build|reforms|households|bills)\/?(?:[?#].*)?$/.exec(path);
   if (match) {
     return {
       country: match[1],

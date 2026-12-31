@@ -98,7 +98,7 @@ export function toAppCalculationData(data: HouseholdCalculationData): HouseholdC
 }
 
 /** The household run as the v2 outputs hold it: calculation outputs and simulations. */
-function useBreakdownInputs(source: HouseholdBreakdownSource) {
+export function useBreakdownInputs(source: HouseholdBreakdownSource) {
   const { countryId, householdId, baselinePolicyId, reformPolicyId } = source;
   const samePolicy = baselinePolicyId === reformPolicyId;
   const baseline = useMemo<HouseholdCalculationOutput>(
@@ -285,7 +285,7 @@ export default function HouseholdBreakdowns({
   const { countryId, year } = source;
   const { look } = useContext(ReportLookContext);
   const { baseline, reform, simulations, policyIds } = useBreakdownInputs(source);
-  // Only the variation outputs send the policies; fetched when one opens.
+  // Only the variation outputs send the policies to a variation run.
   const needsPolicies = view === 'earnings-variation' || view === 'marginal-tax-rates';
   // Both outputs read one variation run, which the caller holds with its
   // start time: told when either opens, so the run starts or carries on.
@@ -301,7 +301,8 @@ export default function HouseholdBreakdowns({
   const policyQuery = useFlagshipHouseholdPolicies({
     countryId,
     policyIds,
-    enabled: needsPolicies && routes === 'v1',
+    enabled: view === 'net-income' || routes === 'v1',
+    forBreakdown: view === 'net-income',
   });
   // The variation's progress, from when the caller started it. On API v2
   // a calculation started again (Try again) counts from then, and a
@@ -321,9 +322,35 @@ export default function HouseholdBreakdowns({
   );
 
   let content: ReactNode;
-  if (view === 'net-income') {
+  if (needsPolicies && policyQuery.error) {
+    content = (
+      <ErrorState
+        compact
+        title="The report's policies could not be loaded"
+        description={policyQuery.error.message}
+        onRetry={policyQuery.retry}
+      />
+    );
+  } else if (needsPolicies && policyQuery.isLoading) {
+    content = (
+      <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+        <Spinner size="sm" />
+        <Text style={{ margin: 0, fontSize: typography.fontSize.sm }}>
+          Loading the report&apos;s policies...
+        </Text>
+      </div>
+    );
+  } else if (view === 'net-income') {
     const tree = (
       <HouseholdBreakdown
+        partPolicies={
+          policyQuery.isLoading || policyQuery.error
+            ? undefined
+            : {
+                baseline: policyQuery.policies.find(({ id }) => id === source.baselinePolicyId),
+                reform: policyQuery.policies.find(({ id }) => id === source.reformPolicyId),
+              }
+        }
         baseline={baseline}
         reform={reform}
         borderColor={source.gains ? colors.primary[700] : colors.text.secondary}
@@ -357,24 +384,6 @@ export default function HouseholdBreakdowns({
         renderLoading={renderVariationLoading}
         onRestart={onVariationRestart}
       />
-    );
-  } else if (policyQuery.error) {
-    content = (
-      <ErrorState
-        compact
-        title="The report's policies could not be loaded"
-        description={policyQuery.error.message}
-        onRetry={policyQuery.retry}
-      />
-    );
-  } else if (policyQuery.isLoading) {
-    content = (
-      <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-        <Spinner size="sm" />
-        <Text style={{ margin: 0, fontSize: typography.fontSize.sm }}>
-          Loading the report&apos;s policies...
-        </Text>
-      </div>
     );
   } else {
     content = (

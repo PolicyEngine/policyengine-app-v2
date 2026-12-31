@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { IconCheck, IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
@@ -15,6 +15,7 @@ import {
   Stack,
   Text,
 } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
@@ -26,6 +27,7 @@ import type { Simulation } from '@/types/ingredients/Simulation';
 import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
+import type { EarningsAxis } from '@/utils/householdVariationAxes';
 import { capitalizeFirst } from '@/utils/parameterLabels';
 import { normalizeVariableValueType } from '@/utils/variableMetadata';
 import BaselineAndReformChart from './BaselineAndReformChart';
@@ -68,6 +70,8 @@ interface Props {
    * chart stay as the reader left them.
    */
   inPlaceOfChart?: ReactNode;
+  /** The earnings that a stored calculation varied; the app's own axis without one. */
+  earningsAxis?: EarningsAxis | null;
 }
 
 interface VariableOption {
@@ -80,7 +84,7 @@ interface VariableOption {
  * open and what is searched, because the chart's card draws it twice while
  * the chart is enlarged: in the card, and in the dialog over it.
  */
-function VariablePicker({
+export function VariablePicker({
   options,
   selected,
   onSelect,
@@ -229,6 +233,61 @@ function VariablePicker({
 }
 
 /**
+ * The amounts that a chart across earnings can be of, sorted by their labels:
+ * those that `variation` calculated, or, with `offerUncalculatedVariables`,
+ * every amount that the model calculates, which needs no calculation yet.
+ */
+export function useEarningsVariableOptions({
+  variation,
+  alsoOfferInputs,
+  offerUncalculatedVariables = false,
+}: Pick<Props, 'alsoOfferInputs' | 'offerUncalculatedVariables'> & {
+  /** The household calculated across earnings, once it is. */
+  variation: HouseholdCalculationOutput | null;
+}): VariableOption[] {
+  const reportYear = useReportYear();
+  const metadata = useSelector((state: RootState) => state.metadata);
+  return useMemo(() => {
+    if (!reportYear || (!offerUncalculatedVariables && !variation?.householdData?.people)) {
+      return [];
+    }
+    const offeredInputs = new Set(alsoOfferInputs ?? []);
+    return Object.keys(metadata.variables)
+      .filter((varName) => {
+        const variable = metadata.variables[varName];
+        // Exclude other inputs and marginal_tax_rate (has its own page)
+        if (
+          !variable ||
+          (variable.isInputVariable && !offeredInputs.has(varName)) ||
+          varName === 'marginal_tax_rate'
+        ) {
+          return false;
+        }
+
+        // A variable not yet calculated is offered when its owner calculates
+        // it on demand, if the chart can show it: yes-or-no, Enum and text
+        // values cannot be charted (a type the metadata doesn't give is offered).
+        if (offerUncalculatedVariables) {
+          const valueType = normalizeVariableValueType(variable.valueType);
+          return valueType === 'float' || valueType === 'int' || valueType === '';
+        }
+
+        // Check if the variation has array values for this variable
+        const value = getValueFromHousehold(varName, reportYear, null, variation!, metadata);
+        return Array.isArray(value);
+      })
+      .map((varName) => ({
+        value: varName,
+        label: capitalizeFirst(metadata.variables[varName]?.label || varName),
+      }))
+      .sort(
+        (left, right) =>
+          left.label.localeCompare(right.label) || left.value.localeCompare(right.value)
+      );
+  }, [alsoOfferInputs, metadata, offerUncalculatedVariables, reportYear, variation]);
+}
+
+/**
  * Earnings Variation page
  * Shows how variables change across different employment income levels
  * Variable selector dropdown + chart with baseline/reform comparison
@@ -250,9 +309,11 @@ export default function EarningsVariationSubPage({
   selectedVariable: ownerSelectedVariable,
   onSelectedVariableChange,
   inPlaceOfChart,
+  earningsAxis,
 }: Props) {
   const [ownSelectedVariable, setOwnSelectedVariable] = useState('household_net_income');
   const selectedVariable = ownerSelectedVariable ?? ownSelectedVariable;
+  const { look } = useContext(ReportLookContext);
   const countryId = useCurrentCountry();
   const reportYear = useReportYear();
   const normalizedReportYear = reportYear ?? '';
@@ -324,71 +385,20 @@ export default function EarningsVariationSubPage({
   const resolvedBaselineVariation = providedBaselineVariation ?? baselineVariation ?? null;
   const resolvedReformVariation = providedReformVariation ?? reformVariation ?? null;
 
-  // Build variable options: calculated variables with array values, and
-  // any of the household's own inputs it was asked to offer.
-  const offeredInputs = useMemo(() => new Set(alsoOfferInputs ?? []), [alsoOfferInputs]);
-  const variableOptions = useMemo(() => {
-    if (!reportYear || !resolvedBaselineVariation?.householdData?.people) {
-      return [];
-    }
-
-    return Object.keys(metadata.variables)
-      .filter((varName) => {
-        const variable = metadata.variables[varName];
-        // Exclude other inputs and marginal_tax_rate (has its own page)
-        if (
-          !variable ||
-          (variable.isInputVariable && !offeredInputs.has(varName)) ||
-          varName === 'marginal_tax_rate'
-        ) {
-          return false;
-        }
-
-        // A variable not yet calculated is offered when its owner calculates
-        // it on demand, if the chart can show it: yes-or-no, Enum and text
-        // values cannot be charted (a type the metadata doesn't give is offered).
-        if (offerUncalculatedVariables) {
-          const valueType = normalizeVariableValueType(variable.valueType);
-          return valueType === 'float' || valueType === 'int' || valueType === '';
-        }
-
-        // Check if baseline variation has array values for this variable
-        const value = getValueFromHousehold(
-          varName,
-          normalizedReportYear,
-          null,
-          resolvedBaselineVariation,
-          metadata
-        );
-        return Array.isArray(value);
-      })
-      .map((varName) => ({
-        value: varName,
-        label: capitalizeFirst(metadata.variables[varName]?.label || varName),
-      }));
-  }, [
-    metadata,
-    normalizedReportYear,
+  // Calculated variables with array values, and any of the household's own
+  // inputs it was asked to offer.
+  const variableOptions = useEarningsVariableOptions({
+    variation: resolvedBaselineVariation,
+    alsoOfferInputs,
     offerUncalculatedVariables,
-    offeredInputs,
-    reportYear,
-    resolvedBaselineVariation,
-  ]);
-  const sortedVariableOptions = useMemo(
-    () =>
-      [...variableOptions].sort(
-        (left, right) =>
-          left.label.localeCompare(right.label) || left.value.localeCompare(right.value)
-      ),
-    [variableOptions]
-  );
+  });
   const selectedVariableOption = useMemo(
     () =>
-      sortedVariableOptions.find((option) => option.value === selectedVariable) ?? {
+      variableOptions.find((option) => option.value === selectedVariable) ?? {
         value: selectedVariable,
         label: capitalizeFirst(metadata.variables[selectedVariable]?.label || selectedVariable),
       },
-    [metadata, selectedVariable, sortedVariableOptions]
+    [metadata, selectedVariable, variableOptions]
   );
   // Show loading if either query is still loading
   const isLoading = shouldFetchInternally && (baselineLoading || (reform && reformLoading));
@@ -439,9 +449,10 @@ export default function EarningsVariationSubPage({
     );
   }
 
-  const variablePicker = (
+  // On a published page the variable is its author's choice.
+  const variablePicker = look !== 'article' && (
     <VariablePicker
-      options={sortedVariableOptions}
+      options={variableOptions}
       selected={selectedVariableOption}
       onSelect={(value) => {
         setOwnSelectedVariable(value);
@@ -464,6 +475,7 @@ export default function EarningsVariationSubPage({
           tidyChart={tidyChart}
           variablePicker={variablePicker}
           inPlaceOfChart={inPlaceOfChart}
+          earningsAxis={earningsAxis}
         />
       ) : (
         <BaselineOnlyChart
@@ -475,6 +487,7 @@ export default function EarningsVariationSubPage({
           tidyChart={tidyChart}
           variablePicker={variablePicker}
           inPlaceOfChart={inPlaceOfChart}
+          earningsAxis={earningsAxis}
         />
       )}
       {!hideSpmFootnote && (

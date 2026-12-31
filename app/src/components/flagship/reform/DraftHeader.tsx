@@ -10,6 +10,7 @@ import { savedHouseholdName } from '@/components/flagship/household/savedHouseho
 import SavedHouseholdOptions from '@/components/flagship/household/SavedHouseholdOptions';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import ReportRunButtons from '@/components/flagship/ReportRunButtons';
+import RunBar from '@/components/flagship/RunBar';
 import { ErrorState } from '@/components/flagship/states';
 import {
   Button,
@@ -746,6 +747,7 @@ export function DraftRunBar({
       : reportCalculation.createReport({
           ...request,
           title: report.name,
+          ranReform: report.parameters.length > 0,
           sourceNote: SOURCE_NOTES[runDraft.source] ?? 'Draft reform',
         }));
   };
@@ -761,39 +763,11 @@ export function DraftRunBar({
   );
 
   return (
-    <section
-      aria-label="Reform actions"
-      // Stuck to the scroll area's very bottom, over the page's own padding
-      // (a sticky bar stops at the padding), so nothing shows under it.
-      className="tw:-bottom-lg tw:pb-lg tw:sm:-bottom-2xl tw:sm:pb-2xl"
-      style={{
-        position: 'sticky',
-        // Over the reform scrolling under it, but under the add bar (10),
-        // whose search results and policy tree open down over the page.
-        zIndex: 5,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: spacing.xs,
-        paddingTop: spacing.md,
-        // The page's own grey, so the bar reads as part of the page: only a
-        // hairline above it parts the reform scrolling underneath.
-        borderTop: `1px solid ${colors.border.light}`,
-        background: colors.gray[50],
-      }}
-    >
-      {/* On a phone the controls are two to a row, and the run takes the last row. */}
-      <div
-        className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch"
-        style={{ gap: spacing.sm }}
-      >
-        <div
-          inert={saving}
-          className={cn(
-            'tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full',
-            saving && 'tw:opacity-50'
-          )}
-          style={{ gap: spacing.sm }}
-        >
+    <RunBar
+      label="Reform actions"
+      locked={saving}
+      choices={
+        <>
           <YearsPicker
             year={year}
             windowYears={windowYears}
@@ -832,6 +806,13 @@ export function DraftRunBar({
             }
           />
           <BaselinePicker
+            year={year}
+            startedAt={draft.startedAt}
+            editableComparison={
+              baseline.pending || baseline.failed || baseline.missingParameters.length > 0
+                ? undefined
+                : baseline.reform
+            }
             value={baseline.reform?.id}
             onChange={(reformId) =>
               setDraftBaseline(reformId, {
@@ -845,11 +826,10 @@ export function DraftRunBar({
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
             <AddAssumptionsButton onClick={onAddAssumptions} />
           )}
-        </div>
-        <div
-          className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
-          style={{ gap: spacing.sm }}
-        >
+        </>
+      }
+      actions={
+        <>
           {/* On a phone, boxed like Save beside it; wider, a text button. */}
           <Button
             variant={phone ? 'outline' : 'ghost'}
@@ -921,9 +901,9 @@ export function DraftRunBar({
                 : undefined
             }
           />
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {waitingChoice && (
         <div
           role="alert"
@@ -1043,6 +1023,6 @@ export function DraftRunBar({
               : (reportCalculation.error ?? runError)}
         </p>
       )}
-    </section>
+    </RunBar>
   );
 }

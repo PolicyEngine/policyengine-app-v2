@@ -802,6 +802,17 @@ describe('ParameterValueRows', () => {
       expect(names().at(-1)).toBe('Puerto Rico');
     });
 
+    test("given values for the territories and the Armed Forces then each reads by the model's name", () => {
+      renderStates([...CODES.slice(0, 11), 'VI', 'AA', 'AE', 'AP']);
+
+      expect(names().slice(-4)).toEqual([
+        'Armed Forces Africa/Canada/Europe/Middle East',
+        'Armed Forces Americas (Except Canada)',
+        'Armed Forces Pacific',
+        'Virgin Islands',
+      ]);
+    });
+
     test('given a filter then only matching values show', async () => {
       const user = userEvent.setup();
       renderStates();

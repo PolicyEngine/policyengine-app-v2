@@ -329,3 +329,16 @@ describe('SimulationAdapter', () => {
     });
   });
 });
+
+it('recorded bundle survives top-level and serialized simulation reads', () => {
+  const bundle = { data_version: '2', artifact_id: 'file-a', future_id: 'b' };
+  const metadata = { ...mockSimulationMetadata(), policyengine_bundle: bundle };
+  const cached = JSON.parse(JSON.stringify(SimulationAdapter.fromMetadata(metadata)));
+  expect(cached.policyengineBundle).toEqual(bundle);
+  const output = JSON.stringify({ policyengine_bundle: bundle });
+  const simulation = SimulationAdapter.fromMetadata(mockSimulationMetadata({ output }));
+  expect(simulation.policyengineBundle).toEqual(bundle);
+  expect(
+    SimulationAdapter.fromMetadata(mockSimulationMetadata()).policyengineBundle
+  ).toBeUndefined();
+});

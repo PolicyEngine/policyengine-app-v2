@@ -64,7 +64,14 @@ export function placeOnUKHexLayout(
   level: UKBoundaryLevel,
   points: UKAreaChoroplethDataPoint[]
 ): HexMapDataPoint[] {
+  const seenCodes = new Set<string>();
   return points.flatMap((point) => {
+    if (point.code) {
+      if (seenCodes.has(point.code)) {
+        throw new Error(`Duplicate ${level} code: ${point.code}`);
+      }
+      seenCodes.add(point.code);
+    }
     const position = ukHexPosition(level, point.code);
     return position ? [{ ...point, ...position }] : [];
   });

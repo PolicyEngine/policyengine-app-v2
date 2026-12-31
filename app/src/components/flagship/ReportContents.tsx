@@ -76,8 +76,9 @@ export function reportMetrics(
   { stateRevenue = false }: { stateRevenue?: boolean } = {}
 ): ReportMetric[] {
   const distribution = output.intra_decile.all;
-  const gains = distribution['Gain more than 5%'] + distribution['Gain less than 5%'];
-  const losses = distribution['Lose more than 5%'] + distribution['Lose less than 5%'];
+  const sum = (a: number, b: number) => (Number.isFinite(a) && Number.isFinite(b) ? a + b : NaN);
+  const gains = sum(distribution['Gain more than 5%'], distribution['Gain less than 5%']);
+  const losses = sum(distribution['Lose more than 5%'], distribution['Lose less than 5%']);
   const budget = stateRevenue
     ? output.budget.state_tax_revenue_impact
     : output.budget.budgetary_impact;

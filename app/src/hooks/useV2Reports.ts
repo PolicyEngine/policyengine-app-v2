@@ -13,6 +13,7 @@ import {
   isPublicApiCountryId,
   type PublicApiClient,
 } from '@/api/publicApi/client';
+import { asHouseholdReport } from '@/api/v2HouseholdReports';
 import {
   budgetWindowRequest,
   budgetWindowResponse,
@@ -534,24 +535,35 @@ export function useV2ReportYearEconomies({
 }
 
 /**
- * A saved report's v2 report at the run the record shows (`runId`), as its
- * row in a list of saved reports shows it: read by the report's ID with
- * that run (`run_id`), since the list route names no run, under the key
- * the report's page reads the same run with. Read once, not again while
- * it calculates. Nothing is read without a run.
+ * A v2 report at one of its runs (`runId`), such as the run a saved
+ * report's row in a list shows, or that a card of a published page names:
+ * read by the report's ID with that run (`run_id`), under the key the
+ * report's page reads the same run with. Read once, not again while it
+ * calculates. Nothing is read without a run.
  */
-export function useV2ReportAtRun(
+export function v2ReportAtRunQuery(
   countryId: string,
   reportId: string | null | undefined,
   runId: string | null | undefined
 ) {
-  return useQuery({
+  return {
     queryKey: v2ReportQueryKeys.report(countryId, reportId ?? '', runId ?? null),
     queryFn: () => fetchV2Report(countryId, reportId!, { runId }),
     enabled: !!reportId && !!runId,
     staleTime: 60_000,
     retry: false,
-  }).data;
+  };
+}
+
+/** The same read of a report that is a household report; any other kind is an error. */
+export const v2HouseholdReportAtRunQuery = (...run: Parameters<typeof v2ReportAtRunQuery>) => ({
+  ...v2ReportAtRunQuery(...run),
+  select: asHouseholdReport,
+});
+
+/** Reads a v2 report at one of its runs, as v2ReportAtRunQuery describes. */
+export function useV2ReportAtRun(...run: Parameters<typeof v2ReportAtRunQuery>) {
+  return useQuery(v2ReportAtRunQuery(...run));
 }
 
 /**

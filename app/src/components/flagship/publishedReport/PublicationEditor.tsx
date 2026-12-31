@@ -17,7 +17,9 @@ import {
 } from '@tabler/icons-react';
 import { hashKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { flushSync } from 'react-dom';
+import { useSelector } from 'react-redux';
 import { reportLinkPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import type { OwnedReportHousehold } from '@/api/reportHouseholdStore';
 import {
   publicationKeys,
   publishNewRun,
@@ -32,9 +34,10 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import { ArticleColumn } from '@/components/article/ArticleColumn';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
+import { findNewerResults } from '@/components/flagship/publishedReport/newerResults';
 import PublicationBlocks, {
-  cardTitle,
   type BlocksChange,
+  type LibraryState,
   type MarkdownDraft,
 } from '@/components/flagship/publishedReport/PublicationBlocks';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
@@ -50,9 +53,14 @@ import PublicationQuestion, {
 } from '@/components/flagship/publishedReport/PublicationQuestion';
 import PublicationSection from '@/components/flagship/publishedReport/PublicationSection';
 import type {
-  DrawnBlock,
+  PublishedReportContentProperties,
   PublishedReportShown,
 } from '@/components/flagship/publishedReport/PublishedReportContent';
+import type {
+  LibraryHousehold,
+  LibrarySource,
+} from '@/components/flagship/publishedReport/useLibraryCard';
+import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
 import {
@@ -72,14 +80,20 @@ import { getTopicLabel, locationLabels, topicLabels } from '@/data/posts/tagLabe
 import { colors, spacing, typography } from '@/designTokens';
 import type { SharedReport } from '@/hooks/useFlagshipStores';
 import { useRenameReport } from '@/hooks/useRenameReport';
+import { useReportHouseholdCards } from '@/hooks/useReportHouseholdCards';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
-import { outputCardsFor, type OutputCard } from '@/libs/flagship/outputCards';
+import { outputCardsFor, outputCardTitle, type CardHousehold } from '@/libs/flagship/outputCards';
 import {
   arrangedBlocks,
+  householdsOnPage,
   MAXIMUM_CONTENT_BLOCKS,
   standardBlocks,
   storedContent,
+  withLinkedNames,
+  withNewerRuns,
   type ArrangedBlock,
+  type NewerResults,
+  type OutputBlock,
 } from '@/libs/flagship/publicationContent';
 import {
   publishedReportPath,
@@ -88,6 +102,7 @@ import {
 } from '@/libs/flagship/publishedReportAddress';
 import { validationToWire } from '@/libs/flagship/reportValidation';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
+import type { RootState } from '@/store';
 
 /** API v2's limits on what a public page has beside its blocks. */
 const MAXIMUM_SUMMARY_LENGTH = 300;
@@ -120,6 +135,13 @@ export interface PublicationEditorProps {
   publication: PublicationItem | null;
   /** The report as first read, which its cards and its kind come from: they never change. */
   openedReport: V2ReportItem;
+  /** A society-wide report's households, as its owner linked them; none for a household report. */
+  linkedHouseholds: OwnedReportHousehold[];
+  /** Reads the runs that the report and its households have now. */
+  readCurrentRuns: () => Promise<{
+    reportRunId: string | null;
+    households: OwnedReportHousehold[];
+  }>;
   /**
    * The report at the run the page shows: the newest published version's, or,
    * before publishing, the saved report's current run.
@@ -150,12 +172,27 @@ interface PageText {
 
 type Action = 'publish' | 'save' | 'newerResults' | 'takeDown';
 
-/** An action, with the page's text as it was when the author asked for it. */
-interface Request {
-  action: Action;
+/** What a page holds: its report's title, and the rest as API v2 stores it. */
+interface PageState {
   title: string;
   stored: ReturnType<typeof storedText>;
-  pageState: string;
+}
+
+/** An action, with the page as it was when the author asked for it. */
+interface Request extends PageState {
+  action: Action;
+}
+
+/** What came of an action. */
+interface Sent {
+  /** The page as it then is; null when it isn't public. */
+  page: PublicationItem | null;
+  /** Nothing was sent: only the form changed. */
+  formOnly?: boolean;
+  /** The newer results that the page's households moved to, with the blocks sent for them. */
+  moved?: { results: NewerResults[]; content: PublicationItem['content'] };
+  /** The households that kept their earlier results, each with the reason. */
+  kept?: string[];
 }
 
 const isSame = (first: unknown, second: unknown) => hashKey([first]) === hashKey([second]);
@@ -192,7 +229,7 @@ function stillToDo(
   text: PageText,
   address: string,
   addressTaken: boolean,
-  cards: OutputCard[],
+  titleOf: (card: OutputBlock) => string,
   writing: boolean
 ): string[] {
   const blocks = text.blocks.map(({ block }) => block);
@@ -210,7 +247,7 @@ function stillToDo(
         block.type === 'output' &&
         block.width === 'half' &&
         !block.side_text?.trim() &&
-        `Write the text beside “${cardTitle(cards, block.output)}”, or make it full width.`
+        `Write the text beside “${titleOf(block)}”, or make it full width.`
     ),
     blocks.length > MAXIMUM_CONTENT_BLOCKS &&
       `Remove a chart or text: a page can have ${MAXIMUM_CONTENT_BLOCKS}.`,
@@ -229,6 +266,8 @@ export default function PublicationEditor({
   shared,
   publication,
   openedReport,
+  linkedHouseholds,
+  readCurrentRuns,
   shown: { report: shownReport, failed: shownReportFailed, refetch: readShownReportAgain },
   currentRunRefusal,
   authors,
@@ -257,6 +296,11 @@ export default function PublicationEditor({
     },
   });
   const cards = useMemo(() => outputCardsFor(openedReport, countryId), [openedReport, countryId]);
+  const variables = useSelector((state: RootState) => state.metadata.variables);
+  const titleOf = useCallback(
+    (card: OutputBlock) => outputCardTitle(card, openedReport, variables),
+    [openedReport, variables]
+  );
 
   const [text, setText] = useState<PageText>(() => ({
     title: record.title ?? '',
@@ -283,6 +327,15 @@ export default function PublicationEditor({
     draftWritten.current = opened?.markdown ?? '';
     setDraft(opened);
   }, []);
+  // The library of charts, kept here for the same reason.
+  const library = useRef<LibraryState>({ opener: null });
+  // While the library is open, only it can be used. When the preview goes, to be
+  // drawn again, the library goes with it, and an author who turns to the
+  // settings meanwhile doesn't want it back over them: by the keyboard, which
+  // moves the focus, or by a press, which gives a button no focus in Safari.
+  const keepLibraryClosed = () => {
+    library.current.opener = null;
+  };
 
   const title = text.title.trim();
   // The address follows the title until the author writes one or publishes.
@@ -291,10 +344,17 @@ export default function PublicationEditor({
   const addressTaken = slugIsTaken(address, takenSlugs);
   const stored = storedText(text, address);
 
-  // What was last saved, or what the form opened with.
-  const pageState = hashKey([title, stored]);
-  const [savedState, setSavedState] = useState(pageState);
-  const unsaved = pageState !== savedState;
+  // What was last saved, or what the form opened with. A household's new name
+  // is not on the public page, so it is something to save.
+  const [saved, setSaved] = useState<PageState>(() => ({
+    title,
+    stored: publication
+      ? { ...stored, content: storedContent(arrangedBlocks(publication.content)) }
+      : stored,
+  }));
+  const savedHash = useMemo(() => hashKey([saved.title, saved.stored]), [saved]);
+  const unsaved = hashKey([title, stored]) !== savedHash;
+  const [openedAt] = useState(() => new Date().toISOString());
   // Markdown being written is lost on leaving, as a change not saved is.
   const wouldLoseWork = unsaved || draft !== null || coverImage.waiting;
   useEffect(() => {
@@ -316,29 +376,161 @@ export default function PublicationEditor({
     setSavedTitle(newTitle);
   };
 
+  // The households as the page has them: the form's, or, for one that the
+  // author took off the form, the public page's. What is added to each is of
+  // the same run.
+  const householdsShown = useMemo(
+    () => householdsOnPage(text.blocks.map(({ block }) => block)),
+    [text.blocks]
+  );
+  const publishedHouseholds = useMemo(
+    () => householdsOnPage(publication?.content ?? []),
+    [publication]
+  );
+  const pageHouseholds = useMemo(
+    () => [...householdsShown, ...publishedHouseholds],
+    [householdsShown, publishedHouseholds]
+  );
+  const { households } = useReportHouseholdCards({
+    countryId,
+    linked: linkedHouseholds,
+    report: openedReport,
+    shown: pageHouseholds,
+  });
+  // A household renamed on the report, before the form opened or since, has its
+  // new name in all its cards.
+  const renamedBlocks = useMemo(
+    () => withLinkedNames(text.blocks, households),
+    [text.blocks, households]
+  );
+  if (renamedBlocks !== text.blocks) {
+    changeBlocks(() => renamedBlocks);
+  }
+  // The run that a household report's own charts are of: the one the page
+  // shows, or, while the form has any, the one they were calculated on.
+  const shownRunId = publication?.versions[0]?.run_id ?? record.reportRunId;
+  const [ownChartsRunId, setOwnChartsRunId] = useState(shownRunId);
+  const hasOwnCharts = text.blocks.some(
+    ({ block }) => block.type === 'output' && block.chart && !block.household
+  );
+  if (!hasOwnCharts && ownChartsRunId !== shownRunId) {
+    setOwnChartsRunId(shownRunId);
+  }
+  const ownChartsHaveNewerRun =
+    hasOwnCharts && ownChartsRunId !== record.reportRunId && currentRunRefusal === null;
+
   const publicationKey = publicationKeys.one(countryId, userReportId);
-  /** Sends what the author asked for; gives the page as it then is, null once taken down. */
-  const send = async (request: Request): Promise<PublicationItem | null> => {
+  /** Sends what the author asked for. */
+  const send = async (request: Request): Promise<Sent> => {
     switch (request.action) {
-      case 'publish':
+      case 'publish': {
+        // The page can have been open, or public, since before a newer run.
+        const { moved, kept, linked } = await moveFormToNewerResults(request);
+        if (takenOffReport(householdsOnPage(request.stored.content), linked).length > 0) {
+          throw new Error(TAKEN_OFF_MESSAGE);
+        }
         await saveTitle(request.title);
-        return publishReport(client, countryId, userReportId, {
+        const page = await publishReport(client, countryId, userReportId, {
           run_id: record.reportRunId!,
           ...request.stored,
+          content: moved?.content ?? request.stored.content,
         });
+        return { page, moved, kept };
+      }
       case 'save': {
         await saveTitle(request.title);
         const changes = changedFields(publication!, request.stored);
-        return Object.keys(changes).length > 0
-          ? updatePublication(client, countryId, userReportId, changes)
-          : publication;
+        return {
+          page:
+            Object.keys(changes).length > 0
+              ? await updatePublication(client, countryId, userReportId, changes).catch(
+                  explainRefusedHousehold
+                )
+              : publication,
+        };
       }
-      case 'newerResults':
-        return publishNewRun(client, countryId, userReportId, record.reportRunId!);
+      case 'newerResults': {
+        if (publicPageIsBehind) {
+          return sendNewerResults(request);
+        }
+        // Only the form's own cards are behind, so nothing is sent.
+        const { moved, kept } = await moveFormToNewerResults(request);
+        if (!moved) {
+          throw new Error(noNewerResults(kept));
+        }
+        return { page: publication, formOnly: true, moved, kept };
+      }
       case 'takeDown':
         await withdrawPublication(client, countryId, userReportId);
-        return null;
+        return { page: null };
     }
+  };
+  /** Has the households read again when API v2 refuses one, so that the form names it. */
+  const explainRefusedHousehold = async (error: unknown): Promise<never> => {
+    if (isV2ApiError(error, 404) && householdsShown.length > 0) {
+      const current = await readCurrentRuns().catch(() => null);
+      if (current && takenOffReport(householdsShown, current.households, publishedHouseholds)[0]) {
+        throw new Error(TAKEN_OFF_MESSAGE, { cause: error });
+      }
+    }
+    throw error;
+  };
+  /** The page's blocks on its households' newer results, whose runs are read at that moment. */
+  const moveToNewerResults = async (
+    request: Pick<Parameters<typeof findNewerResults>[0], 'reportRunId' | 'page' | 'unsaved'>
+  ): Promise<Pick<Sent, 'moved' | 'kept'> & { linked: OwnedReportHousehold[] }> => {
+    let linked: OwnedReportHousehold[] = [];
+    if (householdsOnPage([...request.page, ...request.unsaved]).length > 0) {
+      const current = await readCurrentRuns();
+      if (current.reportRunId !== record.reportRunId) {
+        // The page shows the report's earlier results: its households can't go ahead of them.
+        throw new Error(RUN_AGAIN_MESSAGE);
+      }
+      linked = current.households;
+    }
+    const { results, kept } = await findNewerResults(
+      { countryId, report: openedReport, linked, ...request },
+      queryClient
+    );
+    const content = storedContent(withNewerRuns(arrangedBlocks(request.page), results));
+    return { moved: results.length > 0 ? { results, content } : undefined, kept, linked };
+  };
+  /** The same for the page as the form has it. */
+  const moveFormToNewerResults = ({ stored: { content } }: Request) =>
+    moveToNewerResults({
+      reportRunId: ownChartsHaveNewerRun ? record.reportRunId! : null,
+      page: content,
+      unsaved: [],
+    });
+  /**
+   * Moves the public page, as it is published, to the newer results of its
+   * report and of the households on it. Its blocks are sent only when a
+   * household's results move: API v2 keeps them otherwise.
+   */
+  const sendNewerResults = async ({ stored: { content: unsavedContent } }: Request) => {
+    const reportRunId = currentRunIsNewer ? record.reportRunId! : null;
+    const { moved, kept } = await moveToNewerResults({
+      reportRunId,
+      page: publication!.content,
+      unsaved: unsavedContent,
+    });
+    if (reportRunId) {
+      const page = await publishNewRun(
+        client,
+        countryId,
+        userReportId,
+        reportRunId,
+        moved?.content
+      );
+      return { page, moved, kept };
+    }
+    if (!moved) {
+      throw new Error(noNewerResults(kept));
+    }
+    const page = await updatePublication(client, countryId, userReportId, {
+      content: moved.content,
+    });
+    return { page, moved, kept };
   };
   const fullPreviewButton = useRef<HTMLButtonElement>(null);
   const backToEditingButton = useRef<HTMLButtonElement>(null);
@@ -357,10 +549,24 @@ export default function PublicationEditor({
   const sendingNow = useRef(false);
   const sending = useMutation({
     mutationFn: send,
-    onSuccess: (item, { action, stored: sentText, pageState: sentState }) => {
-      queryClient.setQueryData(publicationKey, item);
+    onSuccess: ({ page, moved, formOnly }, { action, title: sentTitle, stored: sentText }) => {
+      queryClient.setQueryData(publicationKey, page);
       if (action === 'publish' || action === 'save') {
-        setSavedState(sentState);
+        setSaved({ title: sentTitle, stored: sentText });
+      }
+      if (moved) {
+        // The author's own changes stay, unsaved, on the same runs.
+        if (!formOnly) {
+          setSaved((earlier) => ({
+            ...earlier,
+            stored: { ...earlier.stored, content: moved.content },
+          }));
+        }
+        changeBlocks((blocks) => withNewerRuns(blocks, moved.results));
+        const ownCharts = moved.results.find(({ reportId }) => reportId === null);
+        if (ownCharts) {
+          setOwnChartsRunId(ownCharts.runId);
+        }
       }
       if (action === 'publish') {
         // API v2 keeps a picture only with a published page.
@@ -393,7 +599,7 @@ export default function PublicationEditor({
       return;
     }
     sendingNow.current = true;
-    sending.mutate({ action, title, stored, pageState });
+    sending.mutate({ action, title, stored });
   };
   const pendingAction = sending.isPending ? sending.variables.action : null;
   // An address that another page has, or had, is refused beside its field,
@@ -403,13 +609,36 @@ export default function PublicationEditor({
   const addressRefused = addressConflict && sentAddress === address;
   const failure = addressConflict ? null : sending.error;
 
-  const steps = stillToDo(text, address, addressTaken, cards, draft !== null);
+  const steps = [
+    ...stillToDo(text, address, addressTaken, titleOf, draft !== null),
+    ...takenOffReport(householdsShown, linkedHouseholds, publishedHouseholds).map(
+      ({ name }) => `Remove the cards of ${name}, which is no longer on the report.`
+    ),
+  ];
   // A run the page showed before can't be shown again: API v2 refuses it (409).
   const currentRunIsNewer =
     !!publication &&
     !!record.reportRunId &&
     !publication.versions.some((version) => version.run_id === record.reportRunId) &&
     currentRunRefusal === null;
+  const householdsToMove = new Set(
+    households.filter(({ hasNewerRun }) => hasNewerRun).map(({ card }) => card.report_id)
+  );
+  const canMove = (household: CardHousehold) => householdsToMove.has(household.report_id);
+  const publicPageIsBehind = currentRunIsNewer || publishedHouseholds.some(canMove);
+  const hasNewerResults =
+    publicPageIsBehind || householdsShown.some(canMove) || (!publication && ownChartsHaveNewerRun);
+  const changingRuns = pendingAction === 'newerResults' || pendingAction === 'publish';
+
+  // What came of the last action. A household that kept its earlier results is
+  // named while there is something else to save, too.
+  const done = () => {
+    if (sending.data?.formOnly) {
+      return ['This page has the newer results.'];
+    }
+    return unsaved || !sending.variables ? [] : [DONE_MESSAGES[sending.variables.action]];
+  };
+  const outcome = sending.isSuccess ? [...done(), ...(sending.data.kept ?? [])] : [];
 
   const [asking, setAsking] = useState<'leave' | 'takeDown' | null>(null);
   // A disabled "Publish" or "Save" is described by what stops it.
@@ -444,7 +673,6 @@ export default function PublicationEditor({
     [countryId]
   );
 
-  const [openedAt] = useState(() => new Date().toISOString());
   // Typing stays quick: the preview, with its charts, catches up after it.
   const previewedText = useDeferredValue(text);
   const previewedAddress = useDeferredValue(address);
@@ -499,21 +727,64 @@ export default function PublicationEditor({
     countryId,
     shared,
   ]);
+  // What the charts that the author can add are of. A household report's own
+  // household is on the page without a name.
+  const chartSource = useMemo<LibrarySource>(() => {
+    const ownHousehold: LibraryHousehold[] =
+      shownReport?.kind === 'household' && shownReport.run
+        ? [
+            {
+              household: null,
+              runId: ownChartsRunId ?? shownReport.run.id,
+              // It has been read, so nothing reads it again from here.
+              read: { report: shownReport, error: null, refetch: () => Promise.resolve() },
+              hasNewerRun: currentRunIsNewer || ownChartsHaveNewerRun,
+            },
+          ]
+        : [];
+    return {
+      countryId,
+      queryClient,
+      report: openedReport,
+      households:
+        openedReport.kind === 'household'
+          ? ownHousehold
+          : households.map(({ card, read, hasNewerRun }) => ({
+              household: card,
+              runId: card.run_id,
+              read,
+              hasNewerRun,
+            })),
+    };
+  }, [
+    countryId,
+    queryClient,
+    openedReport,
+    households,
+    shownReport,
+    ownChartsRunId,
+    currentRunIsNewer,
+    ownChartsHaveNewerRun,
+  ]);
   // The page's blocks with the author's controls around them, drawn by the
   // preview with the blocks it has.
-  const drawBlocks = useCallback(
-    (drawnBlocks: DrawnBlock[]) => (
+  const drawBlocks = useCallback<NonNullable<PublishedReportContentProperties['drawBlocks']>>(
+    (drawnBlocks, drawCard) => (
       <PublicationBlocks
         drawnBlocks={drawnBlocks}
+        drawCard={drawCard}
         arranged={previewedText.blocks}
-        cards={cards}
+        titleOf={titleOf}
+        source={chartSource}
+        changingRuns={changingRuns}
         draft={draft}
         onDraftChange={openDraft}
         written={draftWritten}
+        library={library}
         onChange={changeBlocks}
       />
     ),
-    [previewedText.blocks, cards, draft, openDraft, changeBlocks]
+    [previewedText.blocks, titleOf, chartSource, changingRuns, draft, openDraft, changeBlocks]
   );
   const previewedAuthors = useMemo(
     () => previewedText.authorIds.flatMap((id) => authors.filter((author) => author.id === id)),
@@ -620,22 +891,22 @@ export default function PublicationEditor({
         </PublicationSection>
         <PublicationSection label="Other settings">
           {(contentId) => (
-            <div id={contentId} className="tw:flex tw:items-center tw:gap-2 tw:pt-2">
-              <Checkbox
-                id="show-past-versions"
-                checked={text.showPastVersions}
-                onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
-              />
-              <Label htmlFor="show-past-versions">Let readers open older versions</Label>
-            </div>
+            <Stack id={contentId} gap="lg" className="tw:pt-2">
+              <div className="tw:flex tw:items-center tw:gap-2">
+                <Checkbox
+                  id="show-past-versions"
+                  checked={text.showPastVersions}
+                  onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
+                />
+                <Label htmlFor="show-past-versions">Let readers open older versions</Label>
+              </div>
+              {linkedHouseholds.length > 0 && (
+                <LinkHouseholdsSwitch userReportId={userReportId} control="checkbox" />
+              )}
+            </Stack>
           )}
         </PublicationSection>
       </div>
-      {openedReport.kind === 'household' && (
-        <Text size="sm" style={{ margin: 0 }}>
-          The household's ages, incomes and other details will be public.
-        </Text>
-      )}
     </Stack>
   );
 
@@ -647,10 +918,14 @@ export default function PublicationEditor({
           {failure.message}
         </Text>
       )}
-      {sending.isSuccess && !unsaved && (
-        <Text role="status" size="sm" style={quietStyle}>
-          {DONE_MESSAGES[sending.variables.action]}
-        </Text>
+      {outcome.length > 0 && (
+        <Stack role="status" gap="xs">
+          {outcome.map((sentence) => (
+            <Text key={sentence} size="sm" style={quietStyle}>
+              {sentence}
+            </Text>
+          ))}
+        </Stack>
       )}
       {refusalShown && (
         <Text id={refusalId} size="sm" style={quietStyle}>
@@ -754,6 +1029,8 @@ export default function PublicationEditor({
         ) : settingsShown ? (
           <aside
             aria-label="Page settings"
+            onFocusCapture={keepLibraryClosed}
+            onPointerDownCapture={keepLibraryClosed}
             className="tw:relative tw:flex tw:w-full tw:shrink-0 tw:flex-col tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:sm:h-full tw:sm:w-96 tw:sm:border-r tw:sm:border-b-0"
           >
             {/* At the panel's top corner, by the edge it folds away to. */}
@@ -787,19 +1064,24 @@ export default function PublicationEditor({
                   {publication ? 'Edit public page' : 'Publish this report'}
                 </Title>
               </Stack>
-              {currentRunIsNewer && (
+              {hasNewerResults && (
                 <Stack gap="xs">
                   <Text size="sm" style={{ margin: 0 }}>
-                    The report has newer results than its public page.
+                    {publicPageIsBehind
+                      ? 'The report has newer results than its public page.'
+                      : 'The report has newer results than this page.'}
                   </Text>
                   <div>
                     <Button
                       variant="outline"
                       size="sm"
                       disabled={sending.isPending}
+                      aria-busy={pendingAction === 'newerResults' || undefined}
                       onClick={() => ask('newerResults')}
                     >
-                      Use the newer results
+                      {pendingAction === 'newerResults'
+                        ? 'Moving to the newer results…'
+                        : 'Use the newer results'}
                     </Button>
                   </div>
                 </Stack>
@@ -876,6 +1158,31 @@ export default function PublicationEditor({
     </TooltipProvider>
   );
 }
+
+const RUN_AGAIN_MESSAGE =
+  'The report was run again while this page was open. Check its new results, then try again.';
+
+const TAKEN_OFF_MESSAGE =
+  'A household was taken off the report while this page was open. Remove its cards, then try again.';
+
+/**
+ * The households of a page that API v2 refuses: one that isn't on the report
+ * can only stay on a public page that has it already.
+ */
+function takenOffReport(
+  households: CardHousehold[],
+  linked: OwnedReportHousehold[],
+  published: CardHousehold[] = []
+): CardHousehold[] {
+  const allowed = new Set([
+    ...linked.map((household) => household.reportId),
+    ...published.map((household) => household.report_id),
+  ]);
+  return households.filter((household) => !allowed.has(household.report_id));
+}
+
+/** Why nothing moved to newer results. */
+const noNewerResults = (kept: string[] = []) => kept.join(' ') || 'There are no newer results.';
 
 const DONE_MESSAGES: Record<Action, string> = {
   publish: 'Published.',

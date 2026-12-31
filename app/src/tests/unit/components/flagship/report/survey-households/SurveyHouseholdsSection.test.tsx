@@ -13,16 +13,22 @@ import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { hexMapFile } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
+import {
+  hexMapFile,
+  hexMapStates,
+} from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   PHONE_CHART,
-  recordCanvases,
   recordCanvasesApart,
   stubChartSize,
 } from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
 import {
   fakeSurveyHouseholdsApi,
   fewSurveyHouseholds,
+  MONTANA_CODE,
+  MONTANA_REGION,
+  montanaSurveyHouseholds,
+  STATE_REPORT_COLOUR_LABELS,
   surveyHouseholdsEnvelope,
   surveyHouseholdsPath,
   surveyHouseholdsRefusal,
@@ -30,6 +36,8 @@ import {
 import { allowSharedSelectPointerEvents } from '@/tests/fixtures/components/ui/searchableSelectMocks';
 import {
   olderUsNationwideReport,
+  stateReportAnswer,
+  stateRunIdOf,
   US_NATIONWIDE_RUN_ID,
   US_REPORT_YEAR,
   usNationwideReport,
@@ -48,6 +56,8 @@ vi.mock('@/components/visualization/choropleth/useGeoJSONLoader');
 
 const HEX_MAP = hexMapFile();
 
+const OTHER_RUN_ID = 'b7c8d9e0-f1a2-4b3c-8d4e-5f6a7b8c9d0e';
+
 const CIRCLE_EXPLANATION = 'Each circle is one household in the survey.';
 
 const DISTRICT_CHART_EXPLANATION =
@@ -58,12 +68,15 @@ interface SectionOptions {
   /** The budget window the shown report is a year of, with the window's run. */
   budgetWindow?: { reportId: string; runId: string };
   rerun?: Partial<ReportRerun>;
+  /** A state report's state, by its two-letter code. */
+  state?: string;
 }
 
 function renderSection({
   shown = usNationwideReport(),
   budgetWindow,
   rerun = {},
+  state,
 }: SectionOptions = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
   const reportRerun: ReportRerun = {
@@ -72,20 +85,21 @@ function renderSection({
     canRerun: true,
     ...rerun,
   };
-  render(
+  const sectionOf = (report: V2EconomyReportItem) => (
     <QueryClientProvider client={queryClient}>
       <V2BudgetWindowContext.Provider value={budgetWindow?.reportId ?? null}>
         <V2BudgetWindowRunContext.Provider value={budgetWindow?.runId ?? null}>
           <ReportRerunContext.Provider value={reportRerun}>
-            <V2ShownReportContext.Provider value={{ report: shown }}>
-              <SurveyHouseholdsSection open />
+            <V2ShownReportContext.Provider value={{ report }}>
+              <SurveyHouseholdsSection open state={state} />
             </V2ShownReportContext.Provider>
           </ReportRerunContext.Provider>
         </V2BudgetWindowRunContext.Provider>
       </V2BudgetWindowContext.Provider>
     </QueryClientProvider>
   );
-  return { reportRerun };
+  const { rerender } = render(sectionOf(shown));
+  return { reportRerun, show: (report: V2EconomyReportItem) => rerender(sectionOf(report)) };
 }
 
 const answerWith = (answer?: Parameters<typeof fakeSurveyHouseholdsApi>[0]) => {
@@ -99,6 +113,10 @@ async function choose(user: ReturnType<typeof userEvent.setup>, choice: string, 
   await user.click(screen.getByRole('combobox', { name: choice }));
   await user.click(await screen.findByRole('option', { name: option }));
 }
+
+/** The circles of the chart by income: each chart has a canvas of its own. */
+const recordIncomeChart = async (canvases: ReturnType<typeof recordCanvasesApart>) =>
+  canvases.recordingOf(await screen.findByRole('img', { name: /households by net income/i }));
 
 describe('SurveyHouseholdsSection', () => {
   beforeAll(allowSharedSelectPointerEvents);
@@ -127,13 +145,14 @@ describe('SurveyHouseholdsSection', () => {
 
   test('given the households then the section draws one circle for each, with the three choices', async () => {
     // Given
-    const canvas = recordCanvases();
+    const canvases = recordCanvasesApart();
     const api = answerWith();
 
     // When
     renderSection();
 
     // Then
+    const canvas = await recordIncomeChart(canvases);
     await waitFor(() => expect(canvas.circleCount()).toBe(fewSurveyHouseholds().household_count));
     expect(screen.getByRole('combobox', { name: 'Position' })).toHaveTextContent(
       'Net income before the reform'
@@ -165,9 +184,10 @@ describe('SurveyHouseholdsSection', () => {
   test('given another colour chosen then the circles are drawn again by it', async () => {
     // Given
     const user = userEvent.setup();
-    const canvas = recordCanvases();
+    const canvases = recordCanvasesApart();
     answerWith();
     renderSection();
+    const canvas = await recordIncomeChart(canvases);
     await waitFor(() => expect(canvas.circlesByColour()).toHaveLength(5));
 
     // When
@@ -182,9 +202,10 @@ describe('SurveyHouseholdsSection', () => {
   test('given colour by state then a menu names the states, and the one chosen is coloured', async () => {
     // Given
     const user = userEvent.setup();
-    const canvas = recordCanvases();
+    const canvases = recordCanvasesApart();
     answerWith();
     renderSection();
+    const canvas = await recordIncomeChart(canvases);
     await waitFor(() => expect(canvas.circlesByColour()).toHaveLength(5));
     expect(screen.queryByRole('combobox', { name: 'State' })).not.toBeInTheDocument();
 
@@ -226,6 +247,7 @@ describe('SurveyHouseholdsSection', () => {
     ).toEqual([
       ['Texas', 'All other households'],
       ['Texas', 'All other households'],
+      ['Texas', 'All other households'],
     ]);
 
     // When
@@ -239,9 +261,10 @@ describe('SurveyHouseholdsSection', () => {
   test('given another size, and then another position, then every circle is drawn again each time', async () => {
     // Given
     const user = userEvent.setup();
-    const canvas = recordCanvases();
+    const canvases = recordCanvasesApart();
     answerWith();
     renderSection();
+    const canvas = await recordIncomeChart(canvases);
     const drawnRadii = () => {
       const calls = vi.mocked(canvas.context.arc).mock.calls;
       return calls.slice(-fewSurveyHouseholds().household_count).map(([, , radius]) => radius);
@@ -265,7 +288,7 @@ describe('SurveyHouseholdsSection', () => {
     expect(canvas.circleCount()).toBe(fewSurveyHouseholds().household_count);
   });
 
-  test('given a state highlighted then both charts colour its households alone', async () => {
+  test('given a state highlighted then every chart colours its households alone', async () => {
     // Given
     const user = userEvent.setup();
     const canvases = recordCanvasesApart();
@@ -274,6 +297,7 @@ describe('SurveyHouseholdsSection', () => {
     const charts = [
       await screen.findByRole('img', { name: /households by net income/i }),
       screen.getByRole('img', { name: /households by congressional district/i }),
+      screen.getByRole('img', { name: /households by change in net income and income decile/i }),
     ].map(canvases.recordingOf);
 
     // When
@@ -281,10 +305,10 @@ describe('SurveyHouseholdsSection', () => {
     await user.click(screen.getByRole('combobox', { name: 'State' }));
     await user.click(screen.getByRole('option', { name: 'Texas' }));
 
-    // Then
-    for (const recording of charts) {
+    // Then: the third chart draws the six with an income decile, of which one is in Texas
+    for (const [chart, others] of [6, 6, 5].entries()) {
       await waitFor(() =>
-        expect(recording.circlesByColour().map(([, circles]) => circles)).toEqual([6, 1])
+        expect(charts[chart].circlesByColour().map(([, circles]) => circles)).toEqual([others, 1])
       );
     }
   });
@@ -315,6 +339,44 @@ describe('SurveyHouseholdsSection', () => {
 
     // Then
     expect(await screen.findByText(DISTRICT_CHART_EXPLANATION)).toBeInTheDocument();
+  });
+
+  test('given a state report then Color offers no State, the district chart’s heading has no icon, and that chart draws the state alone', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvases = recordCanvasesApart();
+    const api = answerWith(() => jsonResponse(surveyHouseholdsEnvelope(montanaSurveyHouseholds())));
+
+    // When
+    renderSection({ shown: stateReportAnswer(MONTANA_REGION, 0), state: MONTANA_CODE });
+
+    // Then
+    const districtChart = await screen.findByRole('img', {
+      name: '7 households by congressional district',
+    });
+    await waitFor(() =>
+      expect(canvases.recordingOf(districtChart).circleCount()).toBe(
+        montanaSurveyHouseholds().household_count
+      )
+    );
+    expect(api.requests()[0].searchParams.get('run_id')).toBe(stateRunIdOf(MONTANA_REGION));
+    expect(screen.getByRole('heading', { name: 'By congressional district' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: DISTRICT_CHART_EXPLANATION })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(MONTANA_CODE, { ignore: 'title' })).toBeInTheDocument();
+    for (const otherState of hexMapStates().filter((state) => state !== MONTANA_CODE)) {
+      expect(screen.queryByText(otherState, { ignore: 'title' })).not.toBeInTheDocument();
+    }
+
+    // When
+    await user.click(screen.getByRole('combobox', { name: 'Color' }));
+
+    // Then
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(
+      STATE_REPORT_COLOUR_LABELS
+    );
+    expect(screen.queryByRole('combobox', { name: 'State' })).not.toBeInTheDocument();
   });
 
   test('given one color chosen then both charts are drawn again by it, and another position moves only the circles by income', async () => {
@@ -350,6 +412,75 @@ describe('SurveyHouseholdsSection', () => {
     // Then
     await waitFor(() => expect(timesDrawn(incomeChart)).toBeGreaterThan(incomeDrawnBefore));
     expect(timesDrawn(districtChart)).toBe(districtDrawnBefore);
+  });
+
+  test('given the households then a third chart draws those with an income decile, and the choices of size and color change it', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvases = recordCanvasesApart();
+    answerWith();
+
+    // When
+    renderSection();
+
+    // Then
+    const changeChart = await screen.findByRole('img', {
+      name: '6 households by change in net income and income decile',
+    });
+    const recording = canvases.recordingOf(changeChart);
+    await waitFor(() => expect(recording.circleCount()).toBe(6));
+    expect(screen.getByRole('heading', { name: 'By income decile' })).toBeInTheDocument();
+
+    // When
+    await choose(user, 'Color', 'People in the household');
+
+    // Then: 1, 2, 3, 4, and 5 or more people
+    await waitFor(() =>
+      expect(recording.circlesByColour()).toEqual([
+        [colors.primary[400], 1],
+        [colors.primary[500], 1],
+        [colors.primary[600], 1],
+        [colors.primary[700], 1],
+        [colors.primary[900], 2],
+      ])
+    );
+
+    // When
+    const unchangedShares = screen.getByRole('list', { name: 'No change' });
+    expect(within(unchangedShares).getAllByRole('listitem')[7]).toHaveTextContent('–');
+    await choose(user, 'Size', 'All the same');
+
+    // Then
+    await waitFor(() =>
+      expect(within(unchangedShares).getAllByRole('listitem')[7]).toHaveTextContent('100%')
+    );
+  });
+
+  test('given another run whose households are already here then every chart starts anew', async () => {
+    // Given
+    const api = answerWith((url) =>
+      jsonResponse(
+        surveyHouseholdsEnvelope(
+          fewSurveyHouseholds({ run_id: url.searchParams.get('run_id') ?? '' })
+        )
+      )
+    );
+    const firstRun = usNationwideReport();
+    const { show } = renderSection({ shown: firstRun });
+    await screen.findAllByRole('img');
+    show(usNationwideReport({ run: { ...firstRun.run!, id: OTHER_RUN_ID } }));
+    await waitFor(() => expect(api.requests()).toHaveLength(2));
+    const otherRunsCharts = await screen.findAllByRole('img');
+    expect(otherRunsCharts).toHaveLength(3);
+
+    // When
+    show(firstRun);
+
+    // Then
+    expect(screen.getAllByRole('img')).toHaveLength(3);
+    for (const chart of otherRunsCharts) {
+      expect(chart).not.toBeInTheDocument();
+    }
   });
 
   test('given a budget window’s year then it reads the window’s run for that year', async () => {

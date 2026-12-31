@@ -10,13 +10,14 @@ import OptionSelect, {
 import { ReportSectionHeading } from '@/components/flagship/report/ReportTabs';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
+import HouseholdChangeChart from '@/components/flagship/report/survey-households/HouseholdChangeChart';
 import HouseholdDistrictChart from '@/components/flagship/report/survey-households/HouseholdDistrictChart';
 import HouseholdIncomeChart from '@/components/flagship/report/survey-households/HouseholdIncomeChart';
 import {
   HIGHLIGHTED_STATE_OPTIONS,
-  HOUSEHOLD_COLOUR_OPTIONS,
   HOUSEHOLD_POSITION_OPTIONS,
   HOUSEHOLD_SIZE_OPTIONS,
+  householdColourOptions,
   type HouseholdColourChoice,
   type HouseholdPosition,
   type HouseholdSizeChoice,
@@ -57,6 +58,20 @@ function ExplainedHeading({ children, explanation }: { children: ReactNode; expl
       {children}
       <InfoIconButton explanation={explanation} />
     </div>
+  );
+}
+
+/** The heading of a chart after the first. */
+function ChartHeading({ title, explanation }: { title: string; explanation?: string }) {
+  const heading = (
+    <Title order={3} style={{ margin: 0, fontSize: typography.fontSize.lg }}>
+      {title}
+    </Title>
+  );
+  return explanation ? (
+    <ExplainedHeading explanation={explanation}>{heading}</ExplainedHeading>
+  ) : (
+    heading
   );
 }
 
@@ -175,19 +190,25 @@ function useShownRun(report: V2EconomyReportItem | undefined): SurveyHouseholdsR
 }
 
 /**
- * A US nationwide report's Breakdowns tab: every household of the survey
- * that the shown run calculated, drawn by net income and then by
- * congressional district, with one set of choices for both. The households
- * load when the tab first opens, and stay for the visit.
+ * A US nationwide or state report's Breakdowns tab: every household of the
+ * survey that the shown run calculated, drawn by net income, by congressional
+ * district, and by change in each income decile, with one set of choices for
+ * all three. The households load when the tab first opens, and stay for the
+ * visit. On a state report every household is in that state: there is no
+ * colour by state, and the chart by district draws the state alone, from the
+ * same run as its Districts tab, so nothing beside its heading compares them.
  */
 export default function SurveyHouseholdsSection({
   open,
   pending,
+  state,
 }: {
   /** Whether the tab is open now: its content stays drawn, hidden, once it has opened. */
   open: boolean;
   /** Shown until the report's results are in; nothing once they are. */
   pending?: ReactNode;
+  /** A state report's state, by its two-letter code in capitals; none on a nationwide report. */
+  state?: string;
 }) {
   const report = useV2ShownReport()?.report;
   const run = useShownRun(report);
@@ -259,7 +280,7 @@ export default function SurveyHouseholdsSection({
               <HouseholdChoice
                 label="Color"
                 value={colour}
-                options={HOUSEHOLD_COLOUR_OPTIONS}
+                options={householdColourOptions(state)}
                 onChange={setColour}
               />
               {colour === 'state' && (
@@ -277,13 +298,23 @@ export default function SurveyHouseholdsSection({
                 highlightedState={highlightedState}
               />
             </div>
-            <ExplainedHeading explanation={DISTRICT_CHART_EXPLANATION}>
-              <Title order={3} style={{ margin: 0, fontSize: typography.fontSize.lg }}>
-                By congressional district
-              </Title>
-            </ExplainedHeading>
+            <ChartHeading
+              title="By congressional district"
+              explanation={state ? undefined : DISTRICT_CHART_EXPLANATION}
+            />
             <div style={PANEL_WIDE_STYLE}>
               <HouseholdDistrictChart
+                key={`${households.run_id}:${households.year}`}
+                households={households}
+                size={size}
+                colour={colour}
+                highlightedState={highlightedState}
+                state={state}
+              />
+            </div>
+            <ChartHeading title="By income decile" />
+            <div style={PANEL_WIDE_STYLE}>
+              <HouseholdChangeChart
                 key={`${households.run_id}:${households.year}`}
                 households={households}
                 size={size}

@@ -12,12 +12,16 @@ import { calculateVariableComparison } from '@/utils/householdComparison';
 import { getDisplayStyleConfig } from '@/utils/householdDisplayStyles';
 import { getVariableDisplayText } from '@/utils/householdDisplayText';
 import {
+  compareParts,
   formatVariableValue,
-  getParameterNamedParts,
   shouldShowVariable,
+  type Membership,
+  type PartPolicies,
 } from '@/utils/householdValues';
 
 interface VariableArithmeticProps {
+  partPolicies?: PartPolicies;
+  membership?: Membership;
   variableName: string;
   baseline: HouseholdCalculationOutput;
   reform: HouseholdCalculationOutput | null;
@@ -36,6 +40,8 @@ interface VariableArithmeticProps {
  * Based on the v1 app's VariableArithmetic component
  */
 export default function VariableArithmetic({
+  partPolicies,
+  membership,
   variableName,
   baseline,
   reform,
@@ -68,73 +74,44 @@ export default function VariableArithmetic({
   const isComparisonMode = reform !== null;
   const comparison = calculateVariableComparison(variableName, baseline, reform, metadata);
 
-  // Get child variables (adds and subtracts)
-  let addsArray: string[] = [];
-  let subtractsArray: string[] = [];
-
-  // A parameter name stands for the list it holds in the report's year: from
-  // the whole parameter list on v1, from the variables' part values on v2.
-  const instant = `${reportYear}-01-01`;
-  if (variable.adds) {
-    if (typeof variable.adds === 'string') {
-      addsArray = getParameterNamedParts(variable.adds, instant, parameters, partParameterValues);
-    } else if (Array.isArray(variable.adds)) {
-      addsArray = variable.adds;
-    }
+  // Only the side counting this component contributes to the change.
+  if (membership) {
+    const amount =
+      membership === 'includes' ? (comparison.reformValue ?? 0) : comparison.baselineValue;
+    const effect = (membership === 'includes' ? amount : -amount) * (isAdd ? 1 : -1);
+    comparison.displayValue = Math.abs(effect);
+    comparison.direction = effect > 0 ? 'increase' : effect < 0 ? 'decrease' : 'no-change';
   }
 
-  if (variable.subtracts) {
-    if (typeof variable.subtracts === 'string') {
-      subtractsArray = getParameterNamedParts(
-        variable.subtracts,
-        instant,
-        parameters,
-        partParameterValues
-      );
-    } else if (Array.isArray(variable.subtracts)) {
-      subtractsArray = variable.subtracts;
-    }
-  }
-
-  // Allow the root level to force-show direct children while deeper levels
-  // continue hiding zero-value branches.
-  const visibleAdds =
-    childVisibility === 'all'
-      ? addsArray
-      : addsArray.filter((v) => shouldShowVariable(v, baseline, reform, metadata, false));
-  const visibleSubtracts =
-    childVisibility === 'all'
-      ? subtractsArray
-      : subtractsArray.filter((v) => shouldShowVariable(v, baseline, reform, metadata, false));
-
-  // Recursively render children
-  const childAddNodes = visibleAdds.map((childVar) => (
-    <VariableArithmetic
-      key={childVar}
-      variableName={childVar}
-      baseline={baseline}
-      reform={reform}
-      isAdd={isAdd} // Children of additions keep the same sign
-      defaultExpanded={false}
-      childVisibility="nonzero"
-      unchangedShowsValue={unchangedShowsValue}
-    />
-  ));
-
-  const childSubtractNodes = visibleSubtracts.map((childVar) => (
-    <VariableArithmetic
-      key={childVar}
-      variableName={childVar}
-      baseline={baseline}
-      reform={reform}
-      isAdd={!isAdd} // Children of subtractions flip the sign
-      defaultExpanded={false}
-      childVisibility="nonzero"
-      unchangedShowsValue={unchangedShowsValue}
-    />
-  ));
-
-  const childNodes = [...childAddNodes, ...childSubtractNodes];
+  const policies = reform ? partPolicies : { ...partPolicies, reform: partPolicies?.baseline };
+  const children = (list: unknown, added: boolean) =>
+    compareParts(
+      list,
+      String(reportYear),
+      { parameters, v2PartParameterValues: partParameterValues },
+      policies
+    )
+      .filter(
+        ({ part, membership: change }) =>
+          childVisibility === 'all' ||
+          change ||
+          shouldShowVariable(part, baseline, reform, metadata, false)
+      )
+      .map(({ part, membership: change }) => (
+        <VariableArithmetic
+          key={`${added}-${part}`}
+          variableName={part}
+          baseline={baseline}
+          reform={reform}
+          partPolicies={policies}
+          membership={change}
+          isAdd={added}
+          unchangedShowsValue={unchangedShowsValue}
+        />
+      ));
+  const childNodes = membership
+    ? []
+    : [...children(variable.adds, isAdd), ...children(variable.subtracts, !isAdd)];
   // Nobody can open a line of a link's picture.
   const expandable = childNodes.length > 0 && look !== 'picture';
 
@@ -144,7 +121,9 @@ export default function VariableArithmetic({
   }
 
   // Get display text and style configuration
-  const displayText = getVariableDisplayText(variable.label, comparison, isComparisonMode);
+  const displayText = membership
+    ? `The reform ${membership} ${variable.label}`
+    : getVariableDisplayText(variable.label, comparison, isComparisonMode);
   const styleConfig = getDisplayStyleConfig(isComparisonMode, comparison.direction, isAdd);
 
   // Create arrow element based on configuration (hide if no change)
@@ -200,7 +179,7 @@ export default function VariableArithmetic({
             >
               {formatVariableValue(
                 variable,
-                unchangedShowsValue && comparison.direction === 'no-change'
+                !membership && unchangedShowsValue && comparison.direction === 'no-change'
                   ? comparison.baselineValue
                   : comparison.displayValue,
                 0

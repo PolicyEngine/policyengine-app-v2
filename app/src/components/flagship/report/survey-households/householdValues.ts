@@ -6,6 +6,7 @@ import {
   WINNERS_LOSERS_LABELS,
 } from '@/components/flagship/report/charts/distributionalChartUtils';
 import { money, signedMoney } from '@/components/flagship/report/household/householdMoney';
+import { DECILE_COUNT } from '@/components/flagship/report/survey-households/changeLayout';
 import type { SearchableSelectOption } from '@/components/ui/searchable-select';
 import { colors } from '@/designTokens';
 import { US_STATES } from '@/libs/flagship/calibrationTargets';
@@ -40,12 +41,26 @@ export const HOUSEHOLD_SIZE_OPTIONS: readonly SelectOption<HouseholdSizeChoice>[
   { value: 'same', label: 'All the same' },
 ];
 
-export const HOUSEHOLD_COLOUR_OPTIONS: readonly SelectOption<HouseholdColourChoice>[] = [
+const HOUSEHOLD_COLOUR_OPTIONS: readonly SelectOption<HouseholdColourChoice>[] = [
   { value: 'change', label: 'Change in net income' },
   { value: 'decile', label: 'Income decile' },
   { value: 'state', label: 'State' },
   { value: 'people', label: 'People in the household' },
 ];
+
+const HOUSEHOLD_COLOUR_OPTIONS_IN_ONE_STATE = HOUSEHOLD_COLOUR_OPTIONS.filter(
+  ({ value }) => value !== 'state'
+);
+
+/**
+ * The colours offered: without "State" on a state report (`state`, its
+ * code), whose households are all in that one state.
+ */
+export function householdColourOptions(
+  state: string | undefined
+): readonly SelectOption<HouseholdColourChoice>[] {
+  return state ? HOUSEHOLD_COLOUR_OPTIONS_IN_ONE_STATE : HOUSEHOLD_COLOUR_OPTIONS;
+}
 
 /** Each household's net income on the axis. */
 export function householdIncomes(
@@ -97,15 +112,15 @@ const CHANGE_GROUPS_BY_LEAST_SHARE = [
   { above: -0.05, category: 'Lose less than 5%' },
 ] as const;
 
-/**
- * The group of the report's winners and losers chart that a change is in,
- * as .py's `intra_decile_impact` puts it there: by the change's share of
- * net income before the reform, taken as at least $1.
- */
-function changeClass(before: number, after: number): number {
-  const share = (after - before) / Math.max(before, 1);
-  const group = CHANGE_GROUPS_BY_LEAST_SHARE.find(({ above }) => share > above);
-  return WINNERS_LOSERS_CATEGORIES.indexOf(group?.category ?? 'Lose more than 5%');
+/** A change as a share of net income before the reform, taken as at least $1: .py's own, in `intra_decile_impact`. */
+const changeShare = (before: number, after: number) => (after - before) / Math.max(before, 1);
+
+/** The group of the report's winners and losers chart that a change is in, as .py puts it there. */
+function changeCategory(before: number, after: number) {
+  const share = changeShare(before, after);
+  return (
+    CHANGE_GROUPS_BY_LEAST_SHARE.find(({ above }) => share > above)?.category ?? 'Lose more than 5%'
+  );
 }
 
 /**
@@ -119,7 +134,6 @@ const CHANGE_CLASSES: HouseholdColourClass[] = WINNERS_LOSERS_CATEGORIES.map((ca
     : { label, colour: WINNERS_LOSERS_COLORS[category] };
 });
 
-const DECILE_COUNT = 10;
 const DECILE_CLASSES: HouseholdColourClass[] = Array.from({ length: DECILE_COUNT }, (_, index) => ({
   label: String(index + 1),
   // Each step is about as much darker as the one before it.
@@ -135,10 +149,60 @@ const DECILE_CLASSES: HouseholdColourClass[] = Array.from({ length: DECILE_COUNT
 
 /** The model gives a household with a negative net income no decile: it answers -1. */
 const hasDecile = (decile: number) => decile >= 1;
-const NEGATIVE_INCOME_CLASS: HouseholdColourClass = {
+/** The class whose households the chart of changes by income decile leaves out: its legend has no use for it. */
+export const NEGATIVE_INCOME_CLASS: HouseholdColourClass = {
   label: 'Negative income',
   colour: colors.gray[400],
 };
+
+/** What places each household in the chart of changes by income decile. */
+export interface HouseholdChanges {
+  /**
+   * Each household's change in net income, as a percentage of its net income
+   * before the reform. Exactly 0 for one that .py counts as having no change,
+   * and for no other.
+   */
+  percents: Float64Array;
+  /**
+   * Each household's column, from 0 for the first decile. -1 for one that
+   * the chart leaves out: its net income was negative before the reform,
+   * which gives it no decile.
+   */
+  columns: Int8Array;
+}
+
+export function householdChanges(households: V2SurveyHouseholds): HouseholdChanges {
+  const before = households.baseline_household_net_income;
+  const after = households.reform_household_net_income;
+  return {
+    percents: Float64Array.from(before, (income, household) =>
+      changeCategory(income, after[household]) === 'No change'
+        ? 0
+        : changeShare(income, after[household]) * 100
+    ),
+    columns: Int8Array.from(households.household_income_decile, (decile) =>
+      hasDecile(decile) ? decile - 1 : -1
+    ),
+  };
+}
+
+/** The share of each decile, by its households' sizes, whose net income doesn't change; null for one with no size. */
+export function unchangedShares(
+  { percents, columns }: HouseholdChanges,
+  sizes: readonly number[]
+): (number | null)[] {
+  const totals = Array.from({ length: DECILE_COUNT }, () => 0);
+  const unchanged = [...totals];
+  columns.forEach((column, household) => {
+    if (column >= 0) {
+      totals[column] += sizes[household];
+      if (percents[household] === 0) {
+        unchanged[column] += sizes[household];
+      }
+    }
+  });
+  return totals.map((total, column) => (total > 0 ? unchanged[column] / total : null));
+}
 
 interface UsState {
   code: string;
@@ -199,7 +263,9 @@ export function householdColours(
       return {
         classes: CHANGE_CLASSES,
         classOf: Uint8Array.from(households.baseline_household_net_income, (before, household) =>
-          changeClass(before, households.reform_household_net_income[household])
+          WINNERS_LOSERS_CATEGORIES.indexOf(
+            changeCategory(before, households.reform_household_net_income[household])
+          )
         ),
       };
     case 'decile':
@@ -235,6 +301,7 @@ export function householdColours(
 const AT_LARGE_DISTRICT = 0;
 const DELEGATE_DISTRICT = 98;
 
+/** "Pennsylvania 1", "Delaware At-Large", or "District of Columbia". */
 function districtText(districtGeoid: number): string {
   const name = stateOf(districtGeoid)?.name;
   if (!name) {
@@ -244,7 +311,7 @@ function districtText(districtGeoid: number): string {
   if (district === DELEGATE_DISTRICT || name === 'District of Columbia') {
     return name;
   }
-  return district === AT_LARGE_DISTRICT ? `${name}, at large` : `${name}, district ${district}`;
+  return district === AT_LARGE_DISTRICT ? `${name} At-Large` : `${name} ${district}`;
 }
 
 /** How many households one stands for: never "0" for one that stands for some. */
@@ -254,14 +321,19 @@ function representedText(weight: number): string {
     : formatNumber(weight, COUNTRY_ID, { maximumFractionDigits: 0 });
 }
 
-/** "+$2,000 (+10.0%)". A net income of zero or less has no share to take. */
+/**
+ * "+$2,000 (+10.0%)". A negative net income has no share to take, and a
+ * change that rounds to $0 has one only where the households by percentage
+ * change are drawn with it.
+ */
 function changeText(before: number, after: number): string {
   const change = after - before;
   const amount = signedMoney(change, COUNTRY_ID);
-  if (Math.round(change) === 0 || before <= 0) {
+  const isNothing = Math.round(change) === 0 && changeCategory(before, after) === 'No change';
+  if (isNothing || before < 0) {
     return amount;
   }
-  const percent = Math.abs(change / before) * 100;
+  const percent = Math.abs(changeShare(before, after)) * 100;
   const sign = change > 0 ? '+' : '−';
   return `${amount} (${sign}${percent < 0.1 ? '<0.1' : formatNumber(percent, COUNTRY_ID, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)`;
 }

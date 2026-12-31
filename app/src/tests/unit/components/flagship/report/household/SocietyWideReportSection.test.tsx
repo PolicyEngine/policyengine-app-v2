@@ -7,6 +7,7 @@ import SocietyWideReportSection, {
 import { reportCardStyle } from '@/components/flagship/report/ReportCard';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { reportHouseholdLinkItem } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
@@ -283,6 +284,37 @@ describe('SocietyWideReportSection', () => {
       year: HOUSEHOLD_REPORT_YEAR,
       variables: [...HOUSEHOLD_TAB_VARIABLES],
     });
+  });
+
+  test('given a new report then the household pages read their reports again once the household is on its Household tab', async () => {
+    // Given: how many lists had been marked stale when the household was added
+    const user = userEvent.setup();
+    const routes = foundHouseholdRoutes(SOCIETY_WIDE_LINKS.NEW);
+    const linkRoute = `POST /v2/user-reports/${SOCIETY_WIDE_LINKS.NEW}/households`;
+    const answerLink = routes[linkRoute];
+    let staleBeforeLink = -1;
+    const section = renderSection(
+      {},
+      {
+        ...routes,
+        [linkRoute]: () => {
+          staleBeforeLink = section.refreshLists.mock.calls.length;
+          return answerLink();
+        },
+      }
+    );
+
+    // When
+    await user.click(await screen.findByRole('button', RUN_BUTTON));
+
+    // Then
+    await waitFor(() =>
+      expect(section.push).toHaveBeenCalledWith(`/us/report/${SOCIETY_WIDE_LINKS.NEW}`)
+    );
+    expect(staleBeforeLink).toBeGreaterThanOrEqual(0);
+    expect(section.refreshLists.mock.calls.slice(staleBeforeLink)).toContainEqual([
+      { queryKey: flagshipReportQueryKeys.includingAnyHousehold },
+    ]);
   });
 
   test('given the owner already has the identical report then that report opens, with the household link API v2 already stores', async () => {

@@ -180,8 +180,8 @@ export default function ReportRunNotices({
           onRetry={unsavedHouseholdRuns.retry}
         />
       )}
-      {/* Beside the out-of-date notice, on every tab, as it says why that
-          notice offers no re-run (app v3's API v1 page shows it on the
+      {/* On every tab, as it says why the owner of an out-of-date report
+          isn't offered a refresh (app v3's API v1 page shows it on the
           overview only, with no re-run to explain). */}
       {missingParameters.length > 0 && (
         <MissingParametersNotice subject="This report" parameterPaths={[...missingParameters]}>

@@ -464,3 +464,22 @@ describe('placeUKHexMap with a breakdown’s list of withheld codes', () => {
     expect(hexMap.noDataAreas).toEqual([]);
   });
 });
+
+describe('constituency identities on the hex map', () => {
+  test('given a saved result with a repeated code then rejects overlapping points', () => {
+    const other = { ...BARNSLEY_NORTH_POINT, id: 'Other', label: 'Other' };
+
+    expect(() => placeOnUKHexLayout('constituency', [BARNSLEY_NORTH_POINT, other])).toThrow(
+      /duplicate constituency code.*E14001074/i
+    );
+  });
+
+  test('given all constituency codes without coordinates then places every code once', () => {
+    const codes = Object.keys(UK_HEX_LAYOUTS.constituency);
+
+    const points = placeOnUKHexLayout('constituency', pointsWithCodes(codes));
+
+    expect(points.map((point) => point.code)).toEqual(codes);
+    expect(new Set(points.map(({ x, y }) => `${x},${y}`)).size).toBe(EXPECTED_CONSTITUENCY_COUNT);
+  });
+});

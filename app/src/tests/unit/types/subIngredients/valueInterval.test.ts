@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { FOREVER } from '@/constants';
 import {
   CPI_INDEXING,
   HELD_IN_2028,
@@ -217,6 +218,101 @@ describe('ValueIntervalCollection', () => {
       expect(collection.getIntervals()).toEqual([]);
       expect(collection.getIntervals()).toHaveLength(0);
     });
+  });
+
+  test('builds 1,200 unsorted monthly intervals without rechecking earlier months', () => {
+    const monthDate = (month: number, day: number) =>
+      new Date(Date.UTC(1920, month, day)).toISOString().slice(0, 10);
+    const expected = Array.from({ length: 1200 }, (_, month) => ({
+      startDate: monthDate(month, 1),
+      endDate: month === 1199 ? FOREVER : monthDate(month + 1, 0),
+      value: month,
+    }));
+    const values = Object.fromEntries(
+      expected.map(({ startDate, value }) => [startDate, value]).reverse()
+    );
+    const collection = new ValueIntervalCollection();
+    const overlaps = vi.spyOn(collection, 'handleIntervalOverlap' as never);
+
+    collection.addValuesList(values);
+
+    expect(collection.getIntervals()).toEqual(expected);
+    expect(overlaps.mock.calls.length).toBeLessThanOrEqual(expected.length);
+  });
+
+  test('merges equal lists through leap day and keeps the final value open', () => {
+    const collection = new ValueIntervalCollection({
+      '2024-03-01': ['ssi'],
+      '2024-01-01': ['tanf'],
+      '2024-02-01': ['tanf'],
+    });
+    expect(collection.getIntervals()).toEqual([
+      { startDate: '2024-01-01', endDate: '2024-02-29', value: ['tanf'] },
+      { startDate: '2024-03-01', endDate: FOREVER, value: ['ssi'] },
+    ]);
+  });
+
+  test('inserts a history into an existing interval and retains its earlier portion', () => {
+    const collection = new ValueIntervalCollection({ '2024-01-01': 1 });
+    collection.addValuesList({ '2024-04-01': 3, '2024-03-01': 2 });
+    expect(collection.getIntervals()).toEqual([
+      { startDate: '2024-01-01', endDate: '2024-02-29', value: 1 },
+      { startDate: '2024-03-01', endDate: '2024-03-31', value: 2 },
+      { startDate: '2024-04-01', endDate: FOREVER, value: 3 },
+    ]);
+  });
+
+  test('validates date format and interval boundaries on a fresh history', () => {
+    expect(() => new ValueIntervalCollection({ '2024-1-01': 1 })).toThrow('Invalid date format');
+    expect(() => new ValueIntervalCollection({ [FOREVER]: 1 })).toThrow('Invalid interval');
+  });
+});
+
+describe('ValueIntervalCollection where the clocks change', () => {
+  beforeEach(() => {
+    vi.stubEnv('TZ', 'Europe/London');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('runs in London time', () => {
+    // Without this, the tests below would pass in UTC whatever the code does.
+    expect(new Date('2027-07-01T00:00:00Z').getTimezoneOffset()).toBe(-60);
+  });
+
+  test('ends a value on the day before the next one starts', () => {
+    // The clocks go back on 31 October 2027.
+    const collection = new ValueIntervalCollection({ '2027-01-01': 1, '2027-11-01': 2 });
+
+    expect(collection.getIntervals()).toEqual([
+      { startDate: '2027-01-01', endDate: '2027-10-31', value: 1 },
+      { startDate: '2027-11-01', endDate: FOREVER, value: 2 },
+    ]);
+    expect(collection.getValueAtDate('2027-10-31')).toBe(1);
+  });
+
+  test('resumes the earlier value on the day after a change ends', () => {
+    // The clocks go forward on 31 March 2030.
+    const collection = new ValueIntervalCollection({ '2029-01-01': 1 });
+    collection.addInterval({ startDate: '2030-01-01', endDate: '2030-03-31', value: 2 });
+
+    expect(collection.getIntervals()).toEqual([
+      { startDate: '2029-01-01', endDate: '2029-12-31', value: 1 },
+      { startDate: '2030-01-01', endDate: '2030-03-31', value: 2 },
+      { startDate: '2030-04-01', endDate: FOREVER, value: 1 },
+    ]);
+  });
+
+  test('merges equal values that meet at the clock change', () => {
+    const collection = new ValueIntervalCollection();
+    collection.addInterval({ startDate: '2030-01-01', endDate: '2030-03-31', value: 1 });
+    collection.addInterval({ startDate: '2030-04-01', endDate: '2030-12-31', value: 1 });
+
+    expect(collection.getIntervals()).toEqual([
+      { startDate: '2030-01-01', endDate: '2030-12-31', value: 1 },
+    ]);
   });
 });
 

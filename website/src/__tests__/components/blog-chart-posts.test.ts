@@ -77,7 +77,7 @@ describe("SPM post figures", () => {
   const rows = (spec: typeof statesAvg) =>
     spec?.type === "stateMap"
       ? Object.fromEntries(
-          spec.data.map((r) => [r[spec.stateKey], r[spec.valueKey]]),
+          spec.data.map((r) => [r[spec.stateKey], r[spec.valueKey ?? ""]]),
         )
       : {};
 
@@ -297,5 +297,100 @@ describe("niceTicks", () => {
         },
       ),
     );
+  });
+});
+
+describe("state charitable giving post figures", () => {
+  const markdown =
+    posts.find((p) => p.file === "us-state-charitable-deductions-2026.md")
+      ?.markdown ?? "";
+  const [map, byEarnings] = chartFences(markdown).map(parseBlogChartSpec);
+  const FILERS = ["homeowner", "renter"];
+  const mapped = new Map(
+    map?.type === "stateMap" ? map.data.map((r) => [r.state, r]) : [],
+  );
+  const views = byEarnings?.type === "line" ? (byEarnings.views ?? []) : [];
+
+  test("maps every state for both filers", () => {
+    expect(mapped.size).toBe(51);
+    expect(map?.type === "stateMap" && map.views?.map((v) => v.key)).toEqual(
+      FILERS,
+    );
+    expect(mapped.get("CA")).toMatchObject({ homeowner: 8.5, renter: 0 });
+    expect(mapped.get("MA")).toMatchObject({ homeowner: 5, renter: 5 });
+    expect(mapped.get("TX")).toMatchObject({ homeowner: 0, renter: 0 });
+  });
+
+  test("sets apart the nine states that don't tax wages from the other zeros", () => {
+    const spec = map?.type === "stateMap" ? map : undefined;
+    expect(spec?.setApart?.label).toBe("No income tax on wages");
+    const states = spec?.setApart?.states ?? [];
+    expect([...states].sort()).toEqual("AK FL NH NV SD TN TX WA WY".split(" "));
+    for (const state of states) {
+      expect(mapped.get(state)).toMatchObject({ homeowner: 0, renter: 0 });
+    }
+    const taxed = [...mapped.values()]
+      .filter((r) => r.homeowner === 0 && !states.includes(String(r.state)))
+      .map((r) => r.state);
+    expect(taxed.sort()).toEqual("CT IL IN LA MI NJ OH PA RI SC WV".split(" "));
+  });
+
+  test("charts exactly the states that save a filer something, and agrees with the map at $100,000", () => {
+    const saving = [...mapped.values()].filter((r) => r.homeowner !== 0);
+    expect(new Set(views.map((v) => v.key))).toEqual(
+      new Set(saving.map((r) => r.state)),
+    );
+    for (const view of views) {
+      expect(view.data.map((r) => r.wages)).toEqual(
+        Array.from({ length: 81 }, (_, i) => 2_500 * i),
+      );
+      const at100k = view.data.find((r) => r.wages === 100_000);
+      const federal = { homeowner: 19.8, renter: 4.4 };
+      for (const filer of ["homeowner", "renter"] as const) {
+        const state = mapped.get(view.key)?.[filer];
+        expect(at100k?.[`${filer}_state`], view.name).toBe(state);
+        // The text says what to add to the map's figures for both taxes together.
+        expect(at100k?.[`${filer}_total`], view.name).toBeCloseTo(
+          Number(state) + federal[filer],
+          5,
+        );
+      }
+    }
+  });
+
+  test("says on the map what each filer can claim, and why each state's lines move", () => {
+    const apart = map?.type === "stateMap" ? map.setApart?.states : undefined;
+    for (const [state, row] of mapped) {
+      const rules = [row.homeownerRule, row.renterRule];
+      if (apart?.includes(String(state))) {
+        expect(rules, String(state)).toEqual([undefined, undefined]);
+      } else if (row.homeowner === 0) {
+        const none = "No general deduction or credit for gifts";
+        expect(rules, String(state)).toEqual([none, none]);
+      } else {
+        expect(row.homeownerRule, String(state)).toMatch(
+          /^(\$[45],\d{3} deduction at |\d% credit on \$)/,
+        );
+        expect(row.renterRule, String(state)).toBeTruthy();
+      }
+    }
+    for (const [state, row] of mapped) {
+      // The text says how much federal savings add in every state.
+      const sums = [
+        [row.homeownerTotal, Number(row.homeowner) + 19.8],
+        [row.renterTotal, Number(row.renter) + 4.4],
+      ];
+      for (const [total, sum] of sums) {
+        expect(Number(total), String(state)).toBeCloseTo(Number(sum), 5);
+      }
+    }
+    for (const view of views) expect(view.note, view.name).toBeTruthy();
+    expect(views.find((v) => v.key === "ME")?.note).toContain("$177,500");
+  });
+
+  test("counts the states the text counts", () => {
+    const states = [...mapped.values()].filter((r) => r.state !== "DC");
+    expect(states.filter((r) => r.homeowner === 0)).toHaveLength(20);
+    expect(states.filter((r) => r.renter !== 0)).toHaveLength(18);
   });
 });

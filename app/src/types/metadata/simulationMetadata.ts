@@ -1,3 +1,4 @@
+import type { PolicyEngineBundle } from '@/api/societyWideCalculation';
 import { countryIds } from '@/libs/countries';
 
 /**
@@ -13,6 +14,7 @@ export interface SimulationMetadata {
   id: number;
   country_id: (typeof countryIds)[number];
   api_version: string;
+  policyengine_bundle?: PolicyEngineBundle | null;
   population_id: string;
   population_type: 'household' | 'geography';
   policy_id: string;

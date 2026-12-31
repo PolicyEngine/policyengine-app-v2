@@ -383,6 +383,11 @@ export const appZoneAssetRoutes: AppZoneRoute[] = [
       "https://property-tax-relief.vercel.app/_zones/property-tax-relief/:path*",
   },
   {
+    source: "/2026-year-in-review/:path*",
+    destination:
+      "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/:path*",
+  },
+  {
     source: "/2025-year-in-review/:path*",
     destination:
       "https://policyengine-2025-year-in-review.vercel.app/2025-year-in-review/:path*",
@@ -390,6 +395,31 @@ export const appZoneAssetRoutes: AppZoneRoute[] = [
 ];
 
 export const appZoneRewrites: AppZoneRoute[] = [
+  {
+    source: "/us/2026-year-in-review",
+    destination:
+      "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/us",
+  },
+  {
+    source: "/us/2026-year-in-review/states",
+    destination:
+      "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/us/states",
+  },
+  {
+    source: "/us/2026-year-in-review/who",
+    destination:
+      "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/us/who",
+  },
+  {
+    source: "/uk/2026-year-in-review",
+    destination:
+      "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/uk",
+  },
+  {
+    source: "/uk/2026-year-in-review/who",
+    destination:
+      "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/uk/who",
+  },
   {
     source: "/us/2025-year-in-review",
     destination:
@@ -430,7 +460,7 @@ export const appZoneRewrites: AppZoneRoute[] = [
 export const appZoneApiRewrites: AppZoneRoute[] = [
   {
     source:
-      "/api/policyengine/v2/:resource(policies|dynamics|households|reports)/:id",
+      "/api/policyengine/v2/:resource(policies|dynamics|households|reports|household-run-calculations)/:id",
     destination:
       "https://app.policyengine.org/api/policyengine/v2/:resource/:id",
   },

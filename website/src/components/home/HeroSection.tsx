@@ -1,15 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { colors, spacing, typography } from "@/designTokens";
 import HeroCTA from "./HeroCTA";
-import HouseholdGraph, {
-  generateGraph,
-  generateImpactForPrompt,
-  ImpactState,
-} from "./HouseholdGraph";
-import TypewriterPrompt, { PromptData } from "./TypewriterPrompt";
+import HouseholdGraph, { generateGraph } from "./HouseholdGraph";
+import TypewriterPrompt from "./TypewriterPrompt";
 
 const fadeIn = {
   hidden: { opacity: 0, y: 20 },
@@ -42,33 +38,7 @@ const instantOrchestrator = {
 
 export default function HeroSection({ countryId }: { countryId: string }) {
   const shouldReduceMotion = useReducedMotion();
-  const [impact, setImpact] = useState<ImpactState | null>(null);
-  const impactTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
   const nodes = useMemo(() => generateGraph(countryId), [countryId]);
-
-  const handlePromptComplete = useCallback(
-    (promptIndex: number, distribution: PromptData) => {
-      impactTimer.current = setTimeout(() => {
-        setImpact(
-          generateImpactForPrompt(
-            promptIndex,
-            nodes,
-            distribution.winnerPct,
-            distribution.loserPct,
-          ),
-        );
-      }, 500);
-    },
-    [nodes],
-  );
-
-  const handlePromptClearing = useCallback(() => {
-    if (impactTimer.current) {
-      clearTimeout(impactTimer.current);
-    }
-    setImpact(null);
-  }, []);
 
   const subtitle =
     countryId === "uk"
@@ -93,7 +63,7 @@ export default function HeroSection({ countryId }: { countryId: string }) {
         overflow: "hidden",
       }}
     >
-      <HouseholdGraph nodes={nodes} impact={impact} />
+      <HouseholdGraph nodes={nodes} />
 
       {/* Logo */}
       <motion.img
@@ -130,11 +100,7 @@ export default function HeroSection({ countryId }: { countryId: string }) {
 
       {/* Typewriter prompt */}
       <motion.div variants={fadeIn}>
-        <TypewriterPrompt
-          countryId={countryId}
-          onPromptComplete={handlePromptComplete}
-          onPromptClearing={handlePromptClearing}
-        />
+        <TypewriterPrompt countryId={countryId} />
       </motion.div>
 
       {/* Call to action */}

@@ -14,6 +14,7 @@ import { Button, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
+import { useHouseholdReportListsChanged } from '@/hooks/useReportsIncludingHousehold';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import type { CountryId } from '@/libs/countries';
 import { UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
@@ -138,6 +139,10 @@ export default function SocietyWideReportSection({
   const appStore = useStore<RootState>();
   const reformStore = useReformStore();
   const runReport = useRunFlagshipReport();
+  // The household goes on the new report after its run, so its page's list
+  // of reports is marked stale again once the add is answered, or has failed
+  // (API v2 may have stored the link before a failed answer).
+  const householdReportListsChanged = useHouseholdReportListsChanged();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const [region, setRegion] = useState('');
   const [step, setStep] = useState<HouseholdStep>({ status: 'idle' });
@@ -202,6 +207,8 @@ export default function SocietyWideReportSection({
     } catch (error) {
       showStep({ status: 'failed', link, pathRunId, message: messageOf(error) });
       return;
+    } finally {
+      householdReportListsChanged();
     }
     showStep({ status: 'idle' });
     if (window.location.pathname === pagePath) {

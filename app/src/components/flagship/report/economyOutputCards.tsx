@@ -17,6 +17,7 @@ import {
   getDecileAverageCsvRows,
   getDecileRelativeCsvRows,
   getWinnersLosersCsvRows,
+  WINNERS_LOSERS_CATEGORIES,
   type DecileBreakdown,
 } from '@/components/flagship/report/charts/distributionalChartUtils';
 import DistributionalImpactIncomeAverageSubPage from '@/components/flagship/report/charts/DistributionalImpactIncomeAverageSubPage';
@@ -67,6 +68,15 @@ export interface EconomyChartProperties {
 
 export function BudgetaryImpactChart({ output, fullWidth }: EconomyChartProperties) {
   const countryId = useCurrentCountry();
+  const { budget } = output;
+  if (
+    !Number.isFinite(budget.budgetary_impact) ||
+    !Number.isFinite(budget.benefit_spending_impact) ||
+    !Number.isFinite(budget.tax_revenue_impact) ||
+    !Number.isFinite(budget.state_tax_revenue_impact)
+  ) {
+    return <ResultsMissing />;
+  }
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES.budgetary_impact}
@@ -129,12 +139,22 @@ function IncomeChangeChart({
   const [linkedMode] = useSharedChart(card).positions;
   const [mode, setMode] = useState((linkedMode as DecileMode | undefined) ?? 'absolute');
   const absolute = mode === 'absolute';
+  const deciles = breakdown === 'wealth' ? output.wealth_decile : output.decile;
+  const values = absolute ? deciles?.average : deciles?.relative;
+  const available =
+    values &&
+    !Array.isArray(values) &&
+    Object.keys(values).length > 0 &&
+    Object.values(values).every(Number.isFinite);
   const Chart = absolute
     ? DistributionalImpactIncomeAverageSubPage
     : DistributionalImpactIncomeRelativeSubPage;
-  const chart = (compact: boolean) => (
-    <Chart output={output} breakdown={breakdown} compact={compact} fillHeight />
-  );
+  const chart = (compact: boolean) =>
+    available ? (
+      <Chart output={output} breakdown={breakdown} compact={compact} fillHeight />
+    ) : (
+      <ResultsMissing />
+    );
   const filename = `distributional-impact-${breakdown}-${absolute ? 'average' : 'relative'}`;
   return (
     <ReportChartCard
@@ -154,9 +174,11 @@ function IncomeChangeChart({
       downloadFilename={`${filename}.svg`}
       csvFilename={`${filename}.csv`}
       csvData={
-        absolute
-          ? getDecileAverageCsvRows(output, breakdown)
-          : getDecileRelativeCsvRows(output, breakdown)
+        !available
+          ? undefined
+          : absolute
+            ? getDecileAverageCsvRows(output, breakdown)
+            : getDecileRelativeCsvRows(output, breakdown)
       }
     >
       {/* A new mode fades in rather than snapping. */}
@@ -183,20 +205,31 @@ function WinnersAndLosersBreakdownChart({
 }: EconomyChartProperties & { breakdown: DecileBreakdown }) {
   const card =
     breakdown === 'wealth' ? 'winners_and_losers_by_wealth_decile' : 'winners_and_losers';
+  const shares = breakdown === 'wealth' ? output.intra_wealth_decile : output.intra_decile;
+  const available = WINNERS_LOSERS_CATEGORIES.every((key) => Number.isFinite(shares?.all?.[key]));
+  const chart = (compact: boolean) =>
+    available ? (
+      <WinnersLosersIncomeDecileSubPage
+        output={output}
+        breakdown={breakdown}
+        compact={compact}
+        fillHeight
+      />
+    ) : (
+      <ResultsMissing />
+    );
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES[card]}
       share={{ card, positions: [] }}
       fullWidth={fullWidth}
       focusedChartHeight={340}
-      focusedContent={
-        <WinnersLosersIncomeDecileSubPage output={output} breakdown={breakdown} fillHeight />
-      }
+      focusedContent={chart(false)}
       downloadFilename={`winners-losers-${breakdown}-decile.svg`}
       csvFilename={`winners-losers-${breakdown}-decile.csv`}
       csvData={getWinnersLosersCsvRows(output, breakdown)}
     >
-      <WinnersLosersIncomeDecileSubPage output={output} breakdown={breakdown} compact fillHeight />
+      {chart(true)}
     </ReportChartCard>
   );
 }
@@ -235,6 +268,10 @@ function getBreakdownOptions(
   return options;
 }
 
+function hasRates(rate?: { baseline: number; reform: number }) {
+  return Number.isFinite(rate?.baseline) && Number.isFinite(rate?.reform);
+}
+
 export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties) {
   const countryId = useCurrentCountry();
   const [linkedDepth, linkedBreakdown] = useSharedChart('poverty_impact').positions;
@@ -245,6 +282,17 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
     (linkedBreakdown as PovertyBreakdown | undefined) ?? 'by-age'
   );
   const breakdownOptions = getBreakdownOptions(povertyDepth, countryId);
+  const depth = povertyDepth === 'deep' ? 'deep_poverty' : 'poverty';
+  const rates = output.poverty[depth];
+  const gender = output.poverty_by_gender?.[depth];
+  const race = output.poverty_by_race?.poverty;
+  const groups =
+    povertyBreakdown === 'by-age'
+      ? [rates?.child, rates?.adult, rates?.senior]
+      : povertyBreakdown === 'by-gender'
+        ? [gender?.male, gender?.female]
+        : [race?.white, race?.black, race?.hispanic, race?.other];
+  const available = hasRates(rates?.all) && groups.every(hasRates);
 
   const handleDepthChange = (value: string) => {
     const newDepth = value as PovertyDepth;
@@ -257,6 +305,9 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
   };
 
   const povertyChart = (compact: boolean) => {
+    if (!available) {
+      return <ResultsMissing />;
+    }
     if (povertyDepth === 'regular') {
       if (povertyBreakdown === 'by-age') {
         return <PovertyImpactByAgeSubPage output={output} compact={compact} fillHeight />;
@@ -274,6 +325,9 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
 
   const povertyDownloadFilename = `${povertyDepth === 'deep' ? 'deep-' : ''}poverty-impact-${povertyBreakdown}.svg`;
   const povertyCsvData = (() => {
+    if (!available) {
+      return undefined;
+    }
     const variable = povertyDepth === 'deep' ? 'deep_poverty' : undefined;
     if (povertyBreakdown === 'by-age') {
       return getPovertyByAgeCsvRows(output, variable, POVERTY_AGE_CSV_LABELS);
@@ -323,6 +377,10 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
 }
 
 export function InequalityImpactChart({ output, fullWidth }: EconomyChartProperties) {
+  const rates = output.inequality;
+  if (![rates?.gini, rates?.top_10_pct_share, rates?.top_1_pct_share].every(hasRates)) {
+    return <ResultsMissing />;
+  }
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES.inequality_impact}
