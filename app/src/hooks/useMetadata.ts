@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   fetchMetadataThunk,
   isMetadataLoadRunning,
@@ -34,15 +34,13 @@ export function useFetchMetadata(
   policyengineVersion?: string
 ): void {
   const dispatch = useDispatch<AppDispatch>();
+  const reduxStore = useStore<RootState>();
   const metadata = useSelector((state: RootState) => state.metadata);
   const loadedRoutes = metadata.routes ?? 'v1';
   const loadedCatalogVersion = useSelector(selectV2CatalogVersion);
   // The version this hook last started a read of: a model catalog whose
   // answer names another version is not read again for the same page version.
   const requestedCatalogVersion = useRef<string | undefined>(undefined);
-  // While a load of this country runs, the thunk refuses another, so a read
-  // asked for then is not recorded, and is asked for again once that load ends.
-  const loadRunning = isMetadataLoadRunning(metadata, countryId, routes);
 
   useEffect(() => {
     const otherCatalogVersion =
@@ -59,7 +57,11 @@ export function useFetchMetadata(
       loadedRoutes !== routes ||
       otherCatalogVersion
     ) {
-      if (!loadRunning) {
+      // While a load of this country runs, the thunk refuses this one, so the
+      // version isn't recorded: once that load ends, the catalog version in
+      // state changes and this asks for it again. (The effect doesn't depend
+      // on a load running: then every failed load would start another.)
+      if (!isMetadataLoadRunning(reduxStore.getState().metadata, countryId, routes)) {
         requestedCatalogVersion.current = policyengineVersion;
       }
       dispatch(fetchMetadataThunk(metadataRequest(countryId, routes, policyengineVersion)));
@@ -70,9 +72,9 @@ export function useFetchMetadata(
     policyengineVersion,
     loadedRoutes,
     loadedCatalogVersion,
-    loadRunning,
     metadata.currentCountry,
     metadata.version,
     dispatch,
+    reduxStore,
   ]);
 }
