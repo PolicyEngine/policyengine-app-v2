@@ -58,6 +58,8 @@ const SEARCH_FILE_PATH = '/v2/parameters/search-file';
 
 describe('useV3SearchCatalog with v3 on the v2 routes', () => {
   afterEach(() => {
+    // Without a Worker each catalog version's connection builds on the page for good.
+    terminateSearchCatalogWorkers();
     vi.unstubAllGlobals();
   });
 
@@ -145,6 +147,7 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     terminateSearchCatalogWorkers();
     MockSearchWorker.reset();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
     vi.mocked(createParameterSearchIndex).mockClear();
   });
 
@@ -153,7 +156,9 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     const { result } = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper() });
     await waitFor(() => expect(result.current.status).toBe('ready'));
 
-    // Then
+    // Then: the reply came from the worker, not from a build on the page
+    expect(MockSearchWorker.instances).toHaveLength(1);
+    expect(MockSearchWorker.instances[0].postMessage.mock.calls[0][0].type).toBe('build-catalog');
     const reference = buildV2SearchCatalog(US_SEARCH_FILE, todayIsoDate());
     expect(result.current.entries).toEqual(reference.entries);
     expect([...result.current.entriesByPath]).toEqual([...reference.entriesByPath]);
@@ -226,5 +231,69 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     });
     expect(catalogQuery?.meta?.normalize).toBe(false);
     expect(bytesQuery?.meta?.normalize).toBe(false);
+  });
+
+  test('given a file in another format then Build shows the format message and retry reads the file again', async () => {
+    // Given: the first answer is a format 1 file, the second today's format
+    let attempts = 0;
+    fetchStub = stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => {
+        attempts += 1;
+        return jsonResponse(attempts === 1 ? { ...US_SEARCH_FILE, format: 1 } : US_SEARCH_FILE);
+      },
+    });
+    const { result } = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper() });
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(result.current.message).toContain('search file format 1');
+
+    // When
+    act(() => {
+      result.current.retry();
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(requestsTo(fetchStub, SEARCH_FILE_PATH)).toHaveLength(2);
+  });
+
+  test("given a Build visit on a later day then the catalog is built for that day and the earlier day's is dropped", async () => {
+    // Given: a Build visit late on 2026-12-31 (UTC)
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-31T23:30:00Z'));
+    const queryClient = testQueryClient();
+    const firstVisit = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper(queryClient) });
+    await waitFor(() => expect(firstVisit.result.current.status).toBe('ready'));
+    firstVisit.unmount();
+
+    // When: Build opens again after midnight
+    vi.setSystemTime(new Date('2027-01-01T00:30:00Z'));
+    const laterVisit = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper(queryClient) });
+    await waitFor(() => expect(laterVisit.result.current.status).toBe('ready'));
+
+    // Then
+    const buildDates = MockSearchWorker.instances
+      .flatMap((worker) => worker.postMessage.mock.calls.map(([message]) => message))
+      .filter((message) => message.type === 'build-catalog')
+      .map((message) => message.date);
+    expect(buildDates).toEqual(['2026-12-31', '2027-01-01']);
+    expect(
+      queryClient.getQueryCache().findAll({ queryKey: ['v2-parameter-search-catalog'] })
+    ).toHaveLength(1);
+    expect(requestsTo(fetchStub, SEARCH_FILE_PATH)).toHaveLength(1);
+  });
+
+  test('given Ask then the page builds the catalog from the bytes and starts no worker', async () => {
+    // When
+    const { result } = renderHook(() => useV3SearchCatalog({ onMainThread: true }), {
+      wrapper: v3Wrapper(),
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    // Then
+    expect(MockSearchWorker.instances).toHaveLength(0);
+    expect(result.current.searcher.kind).toBe('index');
+    const reference = buildV2SearchCatalog(US_SEARCH_FILE, todayIsoDate());
+    expect(result.current.entries).toEqual(reference.entries);
+    expect(requestsTo(fetchStub, SEARCH_FILE_PATH)).toHaveLength(1);
   });
 });
