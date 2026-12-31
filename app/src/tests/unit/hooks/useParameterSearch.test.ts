@@ -1,6 +1,7 @@
 import { act, renderHook } from '@test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { useParameterSearch } from '@/hooks/useParameterSearch';
+import { useParameterSearch, type ParameterSearcher } from '@/hooks/useParameterSearch';
+import type { SearchCatalogWorker } from '@/libs/flagship/searchCatalogWorker';
 import {
   buildParameterSearchEntries,
   createParameterSearchIndex,
@@ -12,9 +13,11 @@ import { buildSearchQualityParameterCollection } from '@/tests/fixtures/libs/par
 const index = createParameterSearchIndex(
   buildParameterSearchEntries(buildSearchQualityParameterCollection())
 );
+/** A search over an index on the page, as the model assumptions' search is. */
+const indexSearcher: ParameterSearcher = { kind: 'index', index };
 beforeEach(() => {
   vi.useFakeTimers();
-  MockSearchWorker.instances = [];
+  MockSearchWorker.reset();
   vi.stubGlobal('Worker', MockSearchWorker);
 });
 afterEach(() => {
@@ -24,7 +27,7 @@ afterEach(() => {
 
 test('given rapid typing then searches only the latest query and ignores obsolete replies', () => {
   const { result, rerender, unmount } = renderHook(
-    ({ query }) => useParameterSearch(index, query, DEFAULT_SEARCH_FILTERS, 20, true),
+    ({ query }) => useParameterSearch(indexSearcher, query, DEFAULT_SEARCH_FILTERS, 20, true),
     { initialProps: { query: 'child' } }
   );
   const worker = MockSearchWorker.instances[0];
@@ -50,7 +53,7 @@ test('given rapid typing then searches only the latest query and ignores obsolet
 
 test('given a failed worker then search falls back to the existing matcher', () => {
   const { result } = renderHook(() =>
-    useParameterSearch(index, 'child', DEFAULT_SEARCH_FILTERS, 20, true)
+    useParameterSearch(indexSearcher, 'child', DEFAULT_SEARCH_FILTERS, 20, true)
   );
   act(() => MockSearchWorker.instances[0].onerror?.());
   expect(result.current.pending).toBe(false);
@@ -62,7 +65,7 @@ test('given a filter change on the same query then held results narrow at once a
   const federal = index.entries.find((entry) => entry.stateCode === null && !entry.isContrib)!;
   const scoped = { ...DEFAULT_SEARCH_FILTERS, stateScope: utah.stateCode! };
   const { result, rerender } = renderHook(
-    ({ filters }) => useParameterSearch(index, 'credit', filters, 20, true),
+    ({ filters }) => useParameterSearch(indexSearcher, 'credit', filters, 20, true),
     { initialProps: { filters: DEFAULT_SEARCH_FILTERS } }
   );
   const worker = MockSearchWorker.instances[0];
@@ -90,7 +93,7 @@ test('given a filter change on the same query then held results narrow at once a
 test('given the worker widened the filters then the hook reports what they were', () => {
   const widened = { ...DEFAULT_SEARCH_FILTERS, includeContrib: true };
   const { result } = renderHook(() =>
-    useParameterSearch(index, 'credit', DEFAULT_SEARCH_FILTERS, 20, true)
+    useParameterSearch(indexSearcher, 'credit', DEFAULT_SEARCH_FILTERS, 20, true)
   );
   const worker = MockSearchWorker.instances[0];
   act(() => vi.advanceTimersByTime(80));
@@ -108,7 +111,15 @@ test('given an index that ranks no path lower then the worker builds its index t
   });
 
   // When
-  renderHook(() => useParameterSearch(assumptionIndex, 'child', DEFAULT_SEARCH_FILTERS, 20, true));
+  renderHook(() =>
+    useParameterSearch(
+      { kind: 'index', index: assumptionIndex },
+      'child',
+      DEFAULT_SEARCH_FILTERS,
+      20,
+      true
+    )
+  );
 
   // Then
   const worker = MockSearchWorker.instances[0];
@@ -116,4 +127,31 @@ test('given an index that ranks no path lower then the worker builds its index t
     type: 'init',
     ranksPathsLower: false,
   });
+});
+
+test("given the catalog's worker then a search goes to it and no other worker starts", async () => {
+  // Given: Build's catalog, whose worker holds the index
+  const catalogWorker: SearchCatalogWorker = {
+    buildCatalog: vi.fn(),
+    search: vi.fn().mockResolvedValue({ entries: [index.entries[0]] }),
+  };
+  const searcher: ParameterSearcher = { kind: 'worker', worker: catalogWorker };
+
+  // When
+  const { result } = renderHook(() =>
+    useParameterSearch(searcher, 'child', DEFAULT_SEARCH_FILTERS, 20, true)
+  );
+  expect(result.current.pending).toBe(true);
+  await act(async () => {
+    vi.advanceTimersByTime(80);
+  });
+
+  // Then
+  expect(catalogWorker.search).toHaveBeenCalledTimes(1);
+  expect(catalogWorker.search).toHaveBeenCalledWith(
+    expect.objectContaining({ query: 'child', filters: DEFAULT_SEARCH_FILTERS, limit: 20 })
+  );
+  expect(result.current.pending).toBe(false);
+  expect(result.current.entries).toEqual([index.entries[0]]);
+  expect(MockSearchWorker.instances).toHaveLength(0);
 });

@@ -1,6 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { useV3SearchCatalog } from '@/hooks/useV3SearchCatalog';
+import {
+  useV3SearchCatalog,
+  useV3SearchFileInBackground,
+  v2SearchFileBytesKey,
+} from '@/hooks/useV3SearchCatalog';
+import { terminateSearchCatalogWorkers } from '@/libs/flagship/searchCatalogWorker';
+import { buildV2SearchCatalog, todayIsoDate } from '@/libs/flagship/v2ParameterSearch';
+import { createParameterSearchIndex } from '@/libs/parameterSearch';
 import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
   jsonResponse,
@@ -8,16 +15,37 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
+  searchFileByteLength,
   STANDARD_DEDUCTION_SINGLE,
   US_SEARCH_FILE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
-import { seedV2ModelCatalog, v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { MockSearchWorker } from '@/tests/fixtures/hooks/parameterSearchWorker';
+import {
+  seedV2ModelCatalog,
+  testQueryClient,
+  v3Wrapper,
+} from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',
 }));
+
+/** Records, for each search index built, whether a mock worker's handler built it. */
+const indexBuiltInWorker: boolean[] = [];
+vi.mock('@/libs/parameterSearch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/libs/parameterSearch')>();
+  return {
+    ...actual,
+    createParameterSearchIndex: vi.fn(
+      (...args: Parameters<typeof actual.createParameterSearchIndex>) => {
+        indexBuiltInWorker.push(MockSearchWorker.handlerRunning);
+        return actual.createParameterSearchIndex(...args);
+      }
+    ),
+  };
+});
 
 const SEARCH_FILE_PATH = '/v2/parameters/search-file';
 
@@ -90,5 +118,82 @@ describe('useV3SearchCatalog with v3 on the v2 routes', () => {
       await waitFor(() => expect(result.current.status).toBe('ready'));
       expect(requestsTo(fetchStub, SEARCH_FILE_PATH)).toHaveLength(2);
     });
+  });
+});
+
+describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () => {
+  let fetchStub: ReturnType<typeof stubPublicApiFetch>;
+
+  beforeEach(async () => {
+    fetchStub = stubPublicApiFetch({ [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE) });
+    await seedV2ModelCatalog();
+    MockSearchWorker.reset();
+    MockSearchWorker.runsRealHandler = true;
+    vi.stubGlobal('Worker', MockSearchWorker);
+    indexBuiltInWorker.length = 0;
+  });
+
+  afterEach(() => {
+    terminateSearchCatalogWorkers();
+    MockSearchWorker.reset();
+    vi.unstubAllGlobals();
+    vi.mocked(createParameterSearchIndex).mockClear();
+  });
+
+  test("given the reply then entriesByPath, addablePaths and labelFor equal buildV2SearchCatalog's for US_SEARCH_FILE", async () => {
+    // When
+    const { result } = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper() });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    // Then
+    const reference = buildV2SearchCatalog(US_SEARCH_FILE, todayIsoDate());
+    expect(result.current.entries).toEqual(reference.entries);
+    expect([...result.current.entriesByPath]).toEqual([...reference.entriesByPath]);
+    expect([...result.current.addablePaths]).toEqual([...reference.addablePaths]);
+    const folders = Object.entries(reference.collection).filter(
+      ([, item]) => item.type === 'parameterNode'
+    );
+    expect(folders.length).toBeGreaterThan(0);
+    for (const [folderPath, folder] of folders) {
+      expect(result.current.labelFor(folderPath), folderPath).toBe(folder.label ?? null);
+    }
+  });
+
+  test('given the v2 routes and a worker then the page builds no search index', async () => {
+    // When
+    const { result } = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper() });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await waitFor(() => expect(indexBuiltInWorker).toHaveLength(1));
+
+    // Then: the one index is the worker's
+    expect(indexBuiltInWorker).toEqual([true]);
+    expect(result.current.searcher.kind).toBe('worker');
+  });
+
+  test("given bytes downloaded in the background then Build's catalog reads them without a second request and transfers a copy", async () => {
+    // Given: a page without search downloaded the file behind it
+    const queryClient = testQueryClient();
+    const background = renderHook(() => useV3SearchFileInBackground(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    const bytesKey = v2SearchFileBytesKey('us', TEST_POLICYENGINE_VERSION);
+    await waitFor(() => expect(queryClient.getQueryData(bytesKey)).toBeDefined());
+    const keptBytes = queryClient.getQueryData<ArrayBuffer>(bytesKey)!;
+    background.unmount();
+
+    // When: Build opens
+    const { result } = renderHook(() => useV3SearchCatalog(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    // Then
+    expect(requestsTo(fetchStub, SEARCH_FILE_PATH)).toHaveLength(1);
+    const [buildRequest, transfer] = MockSearchWorker.instances[0].postMessage.mock.calls[0];
+    expect(buildRequest.type).toBe('build-catalog');
+    expect(transfer).toHaveLength(1);
+    expect(transfer![0]).not.toBe(keptBytes);
+    expect(queryClient.getQueryData(bytesKey)).toBe(keptBytes);
+    expect(keptBytes.byteLength).toBe(searchFileByteLength(US_SEARCH_FILE));
   });
 });
