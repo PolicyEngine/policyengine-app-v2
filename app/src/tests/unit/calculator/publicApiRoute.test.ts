@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { createServer, type IncomingHttpHeaders } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { TOKEN_REQUEST_TIMEOUT_MILLISECONDS } from '@policyengine/public-api-forwarding';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PUBLIC_API_WAIT_MILLISECONDS } from '@/libs/publicApiRoute/allowList';
@@ -584,5 +587,92 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
     });
+  });
+});
+
+describe('calculator /api/policyengine/{Public API path}: the search file', () => {
+  const SEARCH_FILE_TEXT = JSON.stringify({
+    format: 2,
+    parameters: [{ name: 'gov.irs.credits.ctc.amount.base', label: 'Child Tax Credit amount' }],
+  });
+  const SEARCH_FILE_GZIP = gzipSync(SEARCH_FILE_TEXT, { level: 9 });
+  const SEARCH_FILE_GZIP_ETAG = '"search-file-sha256-gzip"';
+  const BROWSER_ACCEPT_ENCODING = 'gzip, deflate, br, zstd';
+
+  let closeLocalApiV2: (() => Promise<void>) | undefined;
+
+  /**
+   * A real HTTP server on this computer that answers as API v2 answers a
+   * search file read to a client that accepts gzip.
+   */
+  async function startLocalApiV2(): Promise<{
+    url: string;
+    receivedHeaders: IncomingHttpHeaders[];
+  }> {
+    const receivedHeaders: IncomingHttpHeaders[] = [];
+    const server = createServer((request, response) => {
+      receivedHeaders.push(request.headers);
+      response.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Content-Encoding': 'gzip',
+        'Content-Length': String(SEARCH_FILE_GZIP.byteLength),
+        ETag: SEARCH_FILE_GZIP_ETAG,
+      });
+      response.end(SEARCH_FILE_GZIP);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    closeLocalApiV2 = () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      });
+    const { port } = server.address() as AddressInfo;
+    return { url: `http://127.0.0.1:${port}`, receivedHeaders };
+  }
+
+  afterEach(async () => {
+    await closeLocalApiV2?.();
+    closeLocalApiV2 = undefined;
+  });
+
+  test('given a search file read then the route passes the gzip body', async () => {
+    // Given
+    const localApiV2 = await startLocalApiV2();
+    vi.stubEnv('POLICYENGINE_API_URL', localApiV2.url);
+
+    // When
+    const response = await publicApiRoute.GET(
+      routeRequest('/v2/parameters/search-file?country_id=us&policyengine_version=6.25.3', {
+        headers: { 'Accept-Encoding': BROWSER_ACCEPT_ENCODING },
+      })
+    );
+
+    // Then
+    expect(localApiV2.receivedHeaders.map((headers) => headers['accept-encoding'])).toEqual([
+      'gzip',
+    ]);
+    expect(response.status).toBe(HTTP_STATUS.OK);
+    expect(response.headers.get('content-encoding')).toBe('gzip');
+    expect(response.headers.get('content-length')).toBe(String(SEARCH_FILE_GZIP.byteLength));
+    expect(response.headers.get('etag')).toBe(SEARCH_FILE_GZIP_ETAG);
+    expect(response.headers.get('vary')).toBe('Origin, Accept-Encoding');
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(SEARCH_FILE_GZIP);
+  });
+
+  test('given another catalog read then nothing changes', async () => {
+    // When
+    const response = await publicApiRoute.GET(
+      routeRequest('/v2/model-catalog/variables?country_id=us&policyengine_version=6.25.3', {
+        headers: { 'Accept-Encoding': BROWSER_ACCEPT_ENCODING },
+      })
+    );
+
+    // Then
+    expect(onlyPublicApiCall().headers.get('accept-encoding')).toBeNull();
+    expect(response.status).toBe(HTTP_STATUS.OK);
+    expect(await response.json()).toEqual(OK_ANSWER);
+    expect(response.headers.get('content-encoding')).toBeNull();
+    expect(response.headers.get('content-length')).toBeNull();
+    expect(response.headers.get('vary')).toBe('Origin');
   });
 });
