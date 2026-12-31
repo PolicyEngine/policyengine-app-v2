@@ -1,6 +1,7 @@
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { trackerBillUrl, trackerPlace, withTrackerTitle } from '@/libs/flagship/billTracker';
+import { readStoredIntervals } from '@/libs/flagship/storedPolicyValues';
 import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 
 /**
@@ -229,6 +230,8 @@ export interface TrackedBill {
   status: string;
   summary: string;
   provisions: TrackedBillProvision[];
+  /** Its changes are in a form the app cannot read, so `provisions` is empty. */
+  provisionsUnreadable?: boolean;
   /** The changes as scored, before and after, when the tracker wrote them up. */
   changes?: BillChange[];
   /** Headline findings from the tracker's analysis, when available. */
@@ -420,18 +423,6 @@ export const STATE_NAMES: Record<string, string> = {
   WY: 'Wyoming',
 };
 
-/**
- * A tracker period key as dates: "2026-01-01.2026-12-31", a lone start
- * date, or a bare year ("2026", which the tracker reads as from Jan 1).
- */
-function periodDates(key: string): { startDate: string; endDate: string } {
-  const [start, endDate] = key.split('.');
-  return {
-    startDate: /^\d{4}$/.test(start) ? `${start}-01-01` : start,
-    endDate: endDate || FOREVER,
-  };
-}
-
 /** The value a set of dated values holds on a date, if any covers it. */
 export function intervalValueAt(intervals: ValueInterval[], date: string): unknown {
   return intervals.find((interval) => interval.startDate <= date && date <= interval.endDate)
@@ -450,14 +441,16 @@ export function billRunYear(provisions: Array<Pick<TrackedBillProvision, 'interv
   return Math.max(Number(CURRENT_YEAR), starts.length > 0 ? Math.min(...starts) : 0);
 }
 
-/** A tracker params value ({"date.date": value} or a bare value) as dated values. */
+/**
+ * A tracker params value ({"date.date": value} or a bare value) as dated
+ * values. A key can also be a lone start date, or a bare year ("2026",
+ * which the tracker reads as from Jan 1). Throws on one that can't be read.
+ */
 function datedValues(raw: unknown): ValueInterval[] | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return undefined;
   }
-  return Object.entries(raw)
-    .map(([key, value]) => ({ ...periodDates(key), value: value as any }))
-    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return readStoredIntervals(raw as Record<string, unknown>);
 }
 
 /**
@@ -466,16 +459,28 @@ function datedValues(raw: unknown): ValueInterval[] | undefined {
  * parameter under the model's own name, so the names pass through as
  * stored. Keys starting with "_" are the tracker's run settings
  * ("_use_reform"), not parameters. The baseline params, in the same
- * shape, are the law the tracker compared with.
+ * shape, are the law the tracker compared with. Null for a bill with dates
+ * or values that can't be read.
  */
 export function provisionsFromReformParams(
   reformParams: unknown,
   baselineParams?: unknown
-): TrackedBillProvision[] {
+): TrackedBillProvision[] | null {
   if (!reformParams || typeof reformParams !== 'object') {
     return [];
   }
-  const params = reformParams as Record<string, any>;
+  try {
+    return readReformParams(reformParams as Record<string, any>, baselineParams);
+  } catch {
+    // Part of a bill would read, and run, as the whole of it.
+    return null;
+  }
+}
+
+function readReformParams(
+  params: Record<string, any>,
+  baselineParams?: unknown
+): TrackedBillProvision[] {
   const baselines = new Map(
     baselineParams && typeof baselineParams === 'object'
       ? Object.entries(baselineParams as Record<string, unknown>).map(([path, raw]) => [
@@ -859,6 +864,10 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
     .map((record): TrackedBill => {
       const impact = impactsById.get(record.id);
       const processedBill = processedBillFor(record, processedByBillId, processedByKey);
+      const provisions = provisionsFromReformParams(
+        impact?.reform_params,
+        baselineById.get(record.id)
+      );
       const examples = householdExamplesFrom(householdExamplesById.get(record.id));
       return {
         id: record.id,
@@ -872,7 +881,8 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
         title: record.title ?? record.id,
         status: processedBill?.status || UNTRACKED_BILL_STATUS,
         summary: record.description ?? '',
-        provisions: provisionsFromReformParams(impact?.reform_params, baselineById.get(record.id)),
+        provisions: provisions ?? [],
+        ...(provisions === null && { provisionsUnreadable: true }),
         changes: changesFromTrackerProvisions(impact?.provisions),
         keyFindings: Array.isArray(record.key_findings) ? record.key_findings : undefined,
         legiscanUrl: processedBill?.legiscan_url ?? undefined,

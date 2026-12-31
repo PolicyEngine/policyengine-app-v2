@@ -7,6 +7,7 @@ import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { policyParameterNames } from '@/libs/flagship/v3ParameterNames';
 import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
 
@@ -50,12 +51,11 @@ export function useV2ReportProvisions(
   const reformPolicy = reportPolicies.policies.find((policy) => policy.id === reformPolicyId);
   const baselinePolicy = reportPolicies.policies.find((policy) => policy.id === baselinePolicyId);
   const parameterNames = useMemo(
-    () => [
-      ...new Set([
-        ...(reformPolicy?.parameters?.map((parameter) => parameter.name) ?? []),
-        ...(baselinePolicy?.parameters?.map((parameter) => parameter.name) ?? []),
+    () =>
+      policyParameterNames([
+        ...(reformPolicy?.parameters ?? []),
+        ...(baselinePolicy?.parameters ?? []),
       ]),
-    ],
     [reformPolicy, baselinePolicy]
   );
   const reportParameters = useEnsureV3Parameters(parameterNames);

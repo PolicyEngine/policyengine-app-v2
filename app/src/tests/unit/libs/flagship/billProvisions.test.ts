@@ -5,6 +5,15 @@ import {
   billScoresOtherThanWriteUp,
   changeNamesPath,
 } from '@/libs/flagship/billProvisions';
+import {
+  CPI_GROWTH_SETTINGS,
+  INDEXED_CHANGE,
+  INDEXED_CHANGE_BY_YEAR,
+  INDEXED_POLICY_METADATA,
+  METADATA_WITHOUT_INDEX,
+  RESUMED_CHANGE,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 const RATE = 'gov.states.ga.tax.income.main.flat_rate';
@@ -120,6 +129,90 @@ describe('billReportProvisions', () => {
       unit: null,
       baselineValue: undefined,
     });
+  });
+});
+
+describe('a tracked bill with an indexed value', () => {
+  test('then it reads as a policy with the same change does: its value in each year, and how it is indexed', () => {
+    const [provision] = billReportProvisions(
+      [
+        {
+          path: STANDARD_DEDUCTION_PATH,
+          value: INDEXED_CHANGE.value,
+          intervals: [INDEXED_CHANGE],
+          baselineIntervals: [{ ...INDEXED_CHANGE, value: 16100 }],
+        },
+      ],
+      INDEXED_POLICY_METADATA,
+      2026,
+      { priorLaw: true }
+    );
+
+    expect(provision).toMatchObject({
+      intervals: INDEXED_CHANGE_BY_YEAR,
+      storedIntervals: [INDEXED_CHANGE],
+      ...CPI_GROWTH_SETTINGS,
+    });
+    expect(provision.baselineIntervals?.map(({ value }) => value)).toEqual([16100, 17050, 17700]);
+  });
+
+  test('given it starts before the year the bill runs then it has the value of that year', () => {
+    const indexed = { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [INDEXED_CHANGE] };
+
+    expect(billReportProvisions([indexed], INDEXED_POLICY_METADATA, 2028)[0].value).toBe(19050);
+  });
+
+  test("given it comes to current law's value in each year then the bill is law already, and not when only its first value does", () => {
+    const provision = {
+      path: STANDARD_DEDUCTION_PATH,
+      value: 16100,
+      intervals: [
+        {
+          ...INDEXED_CHANGE,
+          value: 16100,
+          indexing: { rounding: { type: 'nearest' as const, interval: 1 } },
+        },
+      ],
+    };
+    const held = { ...provision, intervals: [{ ...INDEXED_CHANGE, value: 16100 }] };
+
+    expect(billAlreadyCurrentLaw([provision], INDEXED_POLICY_METADATA, 2026)).toBe(true);
+    expect(billAlreadyCurrentLaw([held], INDEXED_POLICY_METADATA, 2026)).toBe(false);
+  });
+
+  test("given its index is not loaded and its first value is current law's then the bill is not law already", () => {
+    const flatLaw = {
+      [STANDARD_DEDUCTION_PATH]: {
+        ...METADATA_WITHOUT_INDEX[STANDARD_DEDUCTION_PATH],
+        values: { '2025-01-01': 18000 },
+      },
+    };
+    const indexed = { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [INDEXED_CHANGE] };
+
+    expect(billAlreadyCurrentLaw([indexed], flatLaw, 2026)).toBe(false);
+  });
+
+  test.each([
+    ['its value once it has grown', INDEXED_CHANGE, '$18,000', '$19,050', false],
+    ['no value it has', INDEXED_CHANGE, '$19,050', '$25,000', true],
+    ['the amount a resumed value grew from', RESUMED_CHANGE, '$18,000', '$25,000', false],
+  ])(
+    'given a write-up that names %s then it is compared with its value in each year',
+    (_named, interval, before, after, scoresOther) => {
+      const indexed = { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [interval] };
+      const writeUp = [{ label: 'Standard deduction', before, after }];
+
+      expect(billScoresOtherThanWriteUp([indexed], writeUp, INDEXED_POLICY_METADATA)).toBe(
+        scoresOther
+      );
+    }
+  );
+
+  test('given its index is not loaded then it is not compared with the write-up', () => {
+    const indexed = { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [INDEXED_CHANGE] };
+    const writeUp = [{ label: 'Standard deduction', before: '$18,000', after: '$19,050' }];
+
+    expect(billScoresOtherThanWriteUp([indexed], writeUp, METADATA_WITHOUT_INDEX)).toBe(false);
   });
 });
 

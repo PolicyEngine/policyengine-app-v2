@@ -10,7 +10,7 @@ export type V2ReportDynamic =
   /** The report ran with no dynamic. */
   | { status: 'none'; dynamics: [] }
   | { status: 'loading'; dynamics: [] }
-  /** The dynamic, or the dynamic-parameter category that names its values, could not be read. */
+  /** The dynamic, a value in it, or the dynamic-parameter category that names its values, could not be read. */
   | { status: 'error'; dynamics: []; retry: () => unknown }
   | {
       status: 'ready';
@@ -43,24 +43,28 @@ export function useV2ReportDynamic(
     gcTime: V2_POLICY_GC_TIME,
   });
   const item = query.data;
-  const dynamics = useMemo(
-    () =>
-      item && categoryStatus === 'ready'
-        ? dynamicsFromPolicy(parametersFromV2Dynamic(item), catalog, year, countryId)
-        : [],
-    [item, categoryStatus, catalog, year, countryId]
-  );
+  // Null when the dynamic holds a value in a form the app cannot read.
+  const dynamics = useMemo(() => {
+    if (!item || categoryStatus !== 'ready') {
+      return [];
+    }
+    try {
+      return dynamicsFromPolicy(parametersFromV2Dynamic(item), catalog, year, countryId);
+    } catch {
+      return null;
+    }
+  }, [item, categoryStatus, catalog, year, countryId]);
 
   if (!dynamicId) {
     return { status: 'none', dynamics: [] };
   }
-  if ((query.error && !item) || categoryStatus === 'error') {
+  if ((query.error && !item) || categoryStatus === 'error' || dynamics === null) {
     return {
       status: 'error',
       dynamics: [],
       retry: () =>
         Promise.all([
-          query.error ? query.refetch() : undefined,
+          query.error || dynamics === null ? query.refetch() : undefined,
           categoryStatus === 'error' ? retryCategory() : undefined,
         ]),
     };

@@ -8,9 +8,10 @@ import { isAccountId } from '@/api/v2Associations';
 import type { SharedReport } from '@/hooks/useFlagshipStores';
 import type { CountryId } from '@/libs/countries';
 import { UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
-import { findMatchingReform } from '@/libs/flagship/reformMatch';
+import { findMatchingReform, type IndexedValuesSource } from '@/libs/flagship/reformMatch';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { Reform, ReformProvenance } from '@/types/ingredients/Reform';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 
 /**
@@ -67,6 +68,8 @@ export interface ReportCopySource {
 export interface ReportCopyStores {
   reportStore: FlagshipReportStore;
   reformStore: ReformStore;
+  /** The parameters loaded, to compare a policy's indexed values with the same by year. */
+  currentLaw?: ParameterMetadataCollection | null;
 }
 
 export interface SavedReportCopy {
@@ -183,7 +186,11 @@ export function findReportCopy(
  * changes could not be loaded is compared by its policy only, and an
  * archived one is never reused, so the copy isn't filed out of sight.
  */
-function reusableAssociation(reforms: Reform[], policy: ReportCopyPolicy): Reform | undefined {
+function reusableAssociation(
+  reforms: Reform[],
+  policy: ReportCopyPolicy,
+  source: IndexedValuesSource
+): Reform | undefined {
   const saved = reforms.filter((reform) => !!reform.id && !reform.archived);
   const samePolicy = saved.find(
     (reform) => reform.policyId === policy.policyId || reform.v2PolicyId === policy.policyId
@@ -193,7 +200,8 @@ function reusableAssociation(reforms: Reform[], policy: ReportCopyPolicy): Refor
   }
   return findMatchingReform(
     saved.filter((reform) => !reform.parametersUnavailable),
-    policy.parameters
+    policy.parameters,
+    source
   );
 }
 
@@ -202,10 +210,10 @@ async function associationFor(
   countryId: CountryId,
   policy: ReportCopyPolicy,
   reforms: Reform[],
-  reformStore: ReformStore,
+  { reformStore, currentLaw }: Pick<ReportCopyStores, 'reformStore' | 'currentLaw'>,
   provenance: ReformProvenance = COPY_PROVENANCE
 ): Promise<Reform> {
-  const reused = reusableAssociation(reforms, policy);
+  const reused = reusableAssociation(reforms, policy, { currentLaw, countryId });
   if (reused) {
     return reused;
   }
@@ -232,13 +240,15 @@ const HOUSEHOLD_REPORT_PROVENANCE: ReformProvenance = { source: 'manual', ref: '
  * as once the reform was deleted, or the person archived it. The library
  * lists a report only under its reform, and no archived one, so the new
  * report then goes under a saved reform that has the same policy (reused,
- * else created), as a copy does.
+ * else created), as a copy does. `currentLaw` is the parameters loaded, to
+ * compare indexed values with the same by year.
  */
 export async function listedReformId(
   countryId: CountryId,
   reformId: string | null,
   policy: ReportCopyPolicy,
-  reformStore: ReformStore
+  reformStore: ReformStore,
+  currentLaw?: ReportCopyStores['currentLaw']
 ): Promise<string | null> {
   if (reformId && !(await reformStore.isArchived(reformId))) {
     return reformId;
@@ -248,7 +258,7 @@ export async function listedReformId(
     countryId,
     policy,
     reforms,
-    reformStore,
+    { reformStore, currentLaw },
     HOUSEHOLD_REPORT_PROVENANCE
   );
   return listed.id ?? null;
@@ -265,15 +275,15 @@ export async function listedReformId(
  */
 export async function saveReportCopy(
   source: ReportCopySource,
-  { reportStore, reformStore }: ReportCopyStores
+  { reportStore, reformStore, currentLaw }: ReportCopyStores
 ): Promise<SavedReportCopy> {
   const { countryId, target, shared } = source;
   const reforms = source.reform || source.baseline ? await reformStore.findMine(countryId) : [];
   const reform = source.reform
-    ? await associationFor(countryId, source.reform, reforms, reformStore)
+    ? await associationFor(countryId, source.reform, reforms, { reformStore, currentLaw })
     : null;
   const baseline = source.baseline
-    ? await associationFor(countryId, source.baseline, reforms, reformStore)
+    ? await associationFor(countryId, source.baseline, reforms, { reformStore, currentLaw })
     : null;
   const report: NewFlagshipReport = {
     countryId,

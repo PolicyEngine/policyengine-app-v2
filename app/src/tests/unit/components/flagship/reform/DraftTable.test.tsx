@@ -1,4 +1,13 @@
-import { act, fireEvent, render, renderHook, screen, userEvent, within } from '@test-utils';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import DraftTable from '@/components/flagship/reform/DraftTable';
 import { FOREVER } from '@/constants';
@@ -18,6 +27,7 @@ import {
   focusProvision,
   useProvisionFocus,
 } from '@/libs/flagship/draftEditorFocus';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { selectParameterSearchEntries } from '@/libs/parameterSearch';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -34,6 +44,7 @@ import {
   seedMetadata,
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -253,6 +264,39 @@ describe('DraftTable', () => {
         baselineValue: 200,
         value: 250,
       });
+    });
+
+    test('given two members grow with different indexes then the closed row lists both', () => {
+      // Given
+      const indexedSize = (size: number, growth: string, growthStart = 2027) => ({
+        path: sizePath(size),
+        breadcrumb: `SNAP → Maximum allotment → Main → ${size}`,
+        unit: 'currency-USD',
+        baselineValue: 200,
+        value: 300,
+        intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: 300 }],
+        growth,
+        growthStart,
+        growthBase: 2026,
+      });
+      addDraftProvision('us', indexedSize(1, 'gov.bls.cpi.cpi_u'));
+      addDraftProvision('us', indexedSize(3, 'gov.ssa.nawi', 2028));
+
+      // When
+      render(<TableHarness />);
+
+      // Then
+      const group = tableRow(screen.getByRole('button', { name: /^Open / }));
+      expect(textsOf(within(group).getAllByRole('listitem'))).toEqual([
+        'CPI-U',
+        'Average wage index',
+      ]);
+      // On hover, a growth that starts late says so.
+      expect(within(group).getByRole('list').closest('[title]')).toHaveAttribute(
+        'title',
+        'CPI-U\nAverage wage index, from 2028 on a 2026 base'
+      );
+      expect(within(group).getByText('2026 onward')).toBeInTheDocument();
     });
 
     test('then, closed, its one row names what changed', () => {
@@ -1028,6 +1072,10 @@ describe('DraftTable', () => {
       Element.prototype.hasPointerCapture ??= vi.fn(() => false);
     });
 
+    /** What a value is indexed to: the link under "Indexed to" that opens its indexing. */
+    const indexLink = (value: string) =>
+      screen.getByRole('button', { name: new RegExp(`: edit indexing of ${value}$`) });
+
     /** Picks an option in one of the indexing pop-up's menus. */
     const pick = async (user: ReturnType<typeof userEvent.setup>, menu: string, option: string) => {
       await user.click(screen.getByRole('combobox', { name: menu }));
@@ -1045,9 +1093,10 @@ describe('DraftTable', () => {
       );
       // One value is one box: no later years, no indexing row.
       expect(screen.queryByLabelText('Child tax credit base amount, 2027')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Edit indexing' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /edit indexing/i })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+      expect(indexLink('Child tax credit base amount')).toHaveTextContent(/^CPI-U$/);
       fireEvent.change(cell('Child tax credit base amount, 2026'), { target: { value: '3000' } });
 
       // CPI-U runs to 2028, a year past the model's: the value grows to then.
@@ -1057,10 +1106,9 @@ describe('DraftTable', () => {
         { startDate: '2028-01-01', endDate: FOREVER, value: 3180 },
       ]);
       await user.click(screen.getByRole('button', { name: 'Close Base amount' }));
-      expect(screen.getByText('2026 onward · CPI-U')).toHaveAttribute(
-        'title',
-        '2026 onward, indexed to CPI-U'
-      );
+      const closedRow = within(tableRow(screen.getByRole('button', { name: 'Open Base amount' })));
+      expect(closedRow.getByText('CPI-U')).toBeInTheDocument();
+      expect(closedRow.getByText('2026 onward')).toBeInTheDocument();
     });
 
     test('then choosing Indexed grows an amount still at current law', async () => {
@@ -1125,7 +1173,8 @@ describe('DraftTable', () => {
         'active'
       );
       await user.click(screen.getByRole('tab', { name: 'Indexed' }));
-      // Indexing is a button beside the start, not a row of the grid.
+      // What it is indexed to stands in its row, not as a button or a row of its own.
+      expect(screen.queryByRole('button', { name: 'Edit indexing' })).not.toBeInTheDocument();
       expect(screen.queryByRole('rowheader', { name: 'Indexing' })).not.toBeInTheDocument();
       fireEvent.change(cell('Personal exemption amount, 2026'), { target: { value: '6000' } });
 
@@ -1138,13 +1187,15 @@ describe('DraftTable', () => {
         { startDate: '2028-01-01', endDate: '2028-12-31', value: 6200 },
         { startDate: '2029-01-01', endDate: FOREVER, value: 6300 },
       ]);
-      await user.click(screen.getByRole('button', { name: 'Edit indexing' }));
+      expect(indexLink('Personal exemption amount')).toHaveTextContent(/^Current law's rate$/);
+      await user.click(indexLink('Personal exemption amount'));
       expect(screen.getByRole('combobox', { name: 'Indexing' })).toHaveTextContent(
         "Current law's rate"
       );
       // The formula reads in the pop-up.
       expect(screen.getByText(/grows at current law's rate from 2026/)).toBeInTheDocument();
-      // "None" is the One value mode, not an indexing choice.
+      // For a parameter with one value, "None" is the New value mode, and there are no others to index.
+      expect(screen.queryByRole('combobox', { name: 'Apply to' })).not.toBeInTheDocument();
       await user.click(screen.getByRole('combobox', { name: 'Indexing' }));
       expect(screen.queryByRole('option', { name: 'None' })).not.toBeInTheDocument();
     });
@@ -1225,15 +1276,17 @@ describe('DraftTable', () => {
       expect(textsOf(within(tableRow(laterYear)).getAllByRole('cell'))).toEqual([
         '$2,200',
         '$3,090',
+        '',
       ]);
       expect(within(tableRow(laterYear)).getByRole('rowheader')).toHaveTextContent('2027+');
       expect(textsOf(valueEditor().getAllByRole('columnheader'))).toEqual([
         'Applies from',
         'Current law',
         'New value',
+        'Indexed to',
       ]);
-      // The formula reads in the pop-up, beside the start's button.
-      await user.click(screen.getByRole('button', { name: 'Edit indexing' }));
+      // The formula reads in the pop-up that the index opens.
+      await user.click(indexLink('Child tax credit base amount'));
       expect(
         screen.getByText('From 2027: $3,000 × CPI-U that year ÷ CPI-U in 2026.')
       ).toBeInTheDocument();
@@ -1249,7 +1302,7 @@ describe('DraftTable', () => {
       const table = valueEditor().getByRole('table', { name: 'Standard deduction amount' });
       const years = within(screen.getByRole('group', { name: 'Years shown' }));
       expect(textsOf(years.getAllByRole('tab'))).toEqual(['2026', '2027+']);
-      expect(table).not.toContainElement(screen.getByRole('button', { name: 'Edit indexing' }));
+      expect(table).toContainElement(indexLink('Single'));
       expect(within(table).getAllByRole('spinbutton')).toHaveLength(3);
 
       // When
@@ -1259,7 +1312,17 @@ describe('DraftTable', () => {
       expect(valueEditor().queryByRole('spinbutton')).not.toBeInTheDocument();
       const single = screen.getByLabelText('Single, 2027');
       expect(single).toHaveTextContent('$20,600');
-      expect(within(tableRow(single)).getByText('2026 onward · CPI-U')).toBeInTheDocument();
+      expect(textsOf(within(table).getAllByRole('columnheader'))).toEqual([
+        'Parameter',
+        'Current law',
+        'New value',
+        'Indexed to',
+        'Effective',
+      ]);
+      expect(textsOf(within(tableRow(single)).getAllByRole('cell')).slice(2)).toEqual([
+        'CPI-U',
+        '2026 onward',
+      ]);
       // No year is added here: the model's last one ends them.
       expect(screen.queryByRole('button', { name: /^Add \d+ years$/ })).not.toBeInTheDocument();
 
@@ -1316,7 +1379,7 @@ describe('DraftTable', () => {
       fireEvent.change(cell('Personal exemption amount, 2026'), { target: { value: '6000' } });
 
       // The model runs to 2027 here, so 2027 is the only later start.
-      await user.click(screen.getByRole('button', { name: 'Edit indexing' }));
+      await user.click(indexLink('Personal exemption amount'));
       expect(screen.getByRole('combobox', { name: 'Indexing starts' })).toHaveTextContent('2027');
       expect(screen.getByRole('combobox', { name: 'Base year' })).toHaveTextContent('2026');
       expect(provision(EXEMPTION_PATH)).toMatchObject({ growthStart: 2027, growthBase: 2026 });
@@ -1329,7 +1392,7 @@ describe('DraftTable', () => {
       await user.click(screen.getByRole('tab', { name: 'Indexed' }));
       fireEvent.change(cell('Child tax credit base amount, 2026'), { target: { value: '3000' } });
 
-      await user.click(screen.getByRole('button', { name: 'Edit indexing' }));
+      await user.click(indexLink('Child tax credit base amount'));
       await pick(user, 'Rounding step', '$50');
       await pick(user, 'Rounding', 'down to');
       await user.click(screen.getByRole('button', { name: 'Apply' }));
@@ -1337,7 +1400,7 @@ describe('DraftTable', () => {
       // 3,000 × 1.03 = 3,090, down to a multiple of $50.
       expect(provision(CTC_PATH)?.intervals?.[1]).toMatchObject({ value: 3050 });
       expect(provision(CTC_PATH)).toMatchObject({ growthRoundTo: 50, growthRound: 'down' });
-      await user.click(screen.getByRole('button', { name: 'Edit indexing' }));
+      await user.click(indexLink('Child tax credit base amount'));
       expect(
         screen.getByText(
           'From 2027: $3,000 × CPI-U that year ÷ CPI-U in 2026, rounded down to a multiple of $50.'
@@ -1351,12 +1414,513 @@ describe('DraftTable', () => {
       await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
       await user.click(screen.getByRole('tab', { name: 'Indexed' }));
 
-      await user.click(screen.getByRole('button', { name: 'Edit indexing' }));
+      await user.click(indexLink('Child tax credit base amount'));
       await pick(user, 'Rounding step', '$50');
       await pick(user, 'Rounding', 'down to');
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
       expect(provision(CTC_PATH)?.intervals?.[1]).toMatchObject({ value: 2266 });
+    });
+
+    describe('given a breakdown whose values are indexed', () => {
+      const CPI_U = 'gov.bls.cpi.cpi_u';
+      const WAGE_INDEX = 'gov.ssa.nawi';
+      /** What each value of the open breakdown is indexed to, by its name. */
+      const indexesShown = () =>
+        Object.fromEntries(
+          screen
+            .getAllByRole('button', { name: /: edit indexing of / })
+            .map((link) => [
+              within(tableRow(link)).getByRole('rowheader').textContent,
+              link.textContent,
+            ])
+        );
+      const growths = () =>
+        Object.fromEntries(getDraftReform()!.provisions.map(({ path, growth }) => [path, growth]));
+
+      /** Single and Joint where current law indexes them: it has a value for each later year. */
+      const INDEXED_BY_CURRENT_LAW: ParameterMetadataCollection = Object.fromEntries(
+        [SINGLE_PATH, JOINT_PATH].map((path) => {
+          const parameter = (DEDUCTION_PARAMETERS as ParameterMetadataCollection)[path];
+          const amount = Number(parameter.values?.['2026-01-01']);
+          const values = Object.fromEntries(
+            [0, 1, 2, 3].map((later) => [`${2026 + later}-01-01`, amount + later * 350])
+          );
+          return [path, { ...parameter, values }];
+        })
+      );
+
+      /** Opens the standard deduction in Indexed; by default current law indexes none of its values. */
+      const openIndexed = async (
+        user: ReturnType<typeof userEvent.setup>,
+        parameters: ParameterMetadataCollection = {}
+      ) => {
+        seedMetadata({
+          countryId: 'us',
+          parameters: {
+            ...DEDUCTION_PARAMETERS,
+            [WAGE_INDEX]: {
+              ...DEDUCTION_PARAMETERS[CPI_U],
+              parameter: WAGE_INDEX,
+              label: 'Average wage index',
+              values: { '2026-01-01': 100, '2027-01-01': 110, '2028-01-01': 120 },
+            },
+            ...parameters,
+          },
+          regions: [],
+          firstYear: 2025,
+          lastYear: 2027,
+        });
+        render(<TableHarness />);
+        await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+        fireEvent.change(cell('Single, 2026'), { target: { value: '20000' } });
+      };
+
+      test('then each value, changed or not, links what it is indexed to', async () => {
+        // Given
+        const user = userEvent.setup();
+
+        // When
+        await openIndexed(user);
+
+        // Then
+        const shown = { Single: 'CPI-U', Joint: 'None', 'Head of household': 'None' };
+        expect(indexesShown()).toEqual(shown);
+        expect(indexLink('Joint')).toHaveStyle({ color: colors.primary[700] });
+
+        // When
+        await user.click(screen.getByRole('tab', { name: '2027+' }));
+
+        // Then
+        expect(indexesShown()).toEqual(shown);
+      });
+
+      test('then a link changes the indexing of its own value', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+
+        // When
+        await user.click(indexLink('Joint'));
+        await pick(user, 'Indexing', 'Average wage index');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then: 32,200 × 1.1
+        expect(indexesShown()).toEqual({
+          Single: 'CPI-U',
+          Joint: 'Average wage index',
+          'Head of household': 'None',
+        });
+        expect(provision(JOINT_PATH)?.intervals?.[1]).toMatchObject({ value: 35420 });
+        expect(growths()).toMatchObject({ [SINGLE_PATH]: CPI_U, [JOINT_PATH]: WAGE_INDEX });
+      });
+
+      /** The info icon beside one of the pop-up's choices. */
+      const infoBeside = (label: string) =>
+        within(within(popUp()).getByText(label).parentElement!).getByRole('button');
+      const popUp = () => screen.getByRole('dialog', { name: 'Indexing' });
+
+      test('then an info icon beside each choice of the pop-up explains it', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
+
+        for (const [label, words] of [
+          ['Grow with', 'What makes the amount change after 2026.'],
+          ['Starting', 'The first year the amount changes.'],
+          ['Base year', 'this amount is 5% above its 2026 value, before rounding.'],
+          ['Rounding', 'How each indexed amount is rounded.'],
+          [
+            'Apply to',
+            'Whether only the amount you clicked is indexed like this, or every amount of this parameter.',
+          ],
+        ]) {
+          // When
+          await user.hover(infoBeside(label));
+
+          // Then
+          expect(await screen.findByRole('tooltip')).toHaveTextContent(words);
+
+          // When
+          await user.unhover(infoBeside(label));
+
+          // Then
+          await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+        }
+      });
+
+      test('then the "Grow with" menu names each index and nothing more', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
+
+        // When
+        await user.click(within(popUp()).getByRole('combobox', { name: 'Indexing' }));
+
+        // Then
+        const rows = screen.getAllByRole('option');
+        expect(rows.map((row) => row.textContent)).toEqual(['None', 'CPI-U', 'Average wage index']);
+        for (const row of rows) {
+          expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+          expect(row).not.toHaveAccessibleDescription();
+        }
+      });
+
+      test('then opening the pop-up by keyboard starts on its first menu, with no explanation open', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+
+        // When
+        act(() => indexLink('Single').focus());
+        await user.keyboard('{Enter}');
+
+        // Then
+        expect(within(popUp()).getByRole('combobox', { name: 'Indexing' })).toHaveFocus();
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      });
+
+      test('then Tab goes round the pop-up, past an explanation it opens (review round 13)', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        act(() => indexLink('Single').focus());
+        await user.keyboard('{Enter}');
+
+        // When: back from the first menu to the first icon, which opens its explanation
+        await user.tab({ shift: true });
+
+        // Then
+        expect(infoBeside('Grow with')).toHaveFocus();
+        expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+        // When
+        await user.tab({ shift: true });
+
+        // Then
+        expect(within(popUp()).getByRole('button', { name: 'Apply' })).toHaveFocus();
+
+        // When
+        await user.tab();
+
+        // Then
+        expect(infoBeside('Grow with')).toHaveFocus();
+      });
+
+      test('then Escape closes an open explanation and leaves the pop-up open', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
+        await user.click(infoBeside('Rounding'));
+        await screen.findByRole('tooltip');
+
+        // When
+        await user.keyboard('{Escape}');
+
+        // Then
+        await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+        expect(popUp()).toBeInTheDocument();
+      });
+
+      test('then "All values" indexes every value alike', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+
+        // When
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'Average wage index');
+        await pick(user, 'Apply to', 'All values');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(indexesShown()).toEqual({
+          Single: 'Average wage index',
+          Joint: 'Average wage index',
+          'Head of household': 'Average wage index',
+        });
+        expect(provision(SINGLE_PATH)?.intervals?.[1]).toMatchObject({ value: 22000 });
+        expect(provision(JOINT_PATH)?.intervals?.[1]).toMatchObject({ value: 35420 });
+      });
+
+      test('then "None" holds one value while the others grow', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        fireEvent.change(cell('Joint, 2026'), { target: { value: '40000' } });
+        expect(indexesShown()).toMatchObject({ Single: 'CPI-U', Joint: 'CPI-U' });
+
+        // When
+        await user.click(indexLink('Joint'));
+        await pick(user, 'Indexing', 'None');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Single: 'CPI-U', Joint: 'None' });
+        expect(new Set(provision(JOINT_PATH)?.intervals?.map(({ value }) => value))).toEqual(
+          new Set([40000])
+        );
+
+        // When: a new amount keeps what its row says
+        fireEvent.change(cell('Joint, 2026'), { target: { value: '41000' } });
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Joint: 'None' });
+      });
+
+      test("then applying a value's indexing unchanged adds no change", async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+
+        // When
+        await user.click(indexLink('Joint'));
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(provision(JOINT_PATH)).toBeUndefined();
+      });
+
+      test('then another start, and New value and back, keep the index of each value', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        fireEvent.change(cell('Joint, 2026'), { target: { value: '40000' } });
+        await user.click(indexLink('Joint'));
+        await pick(user, 'Indexing', 'Average wage index');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        const each = { [SINGLE_PATH]: CPI_U, [JOINT_PATH]: WAGE_INDEX };
+
+        // When
+        await pick(user, 'Applies from', '2025');
+
+        // Then
+        expect(growths()).toMatchObject(each);
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+        expect(growths()).toMatchObject({ [SINGLE_PATH]: 'fixed', [JOINT_PATH]: 'fixed' });
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(growths()).toMatchObject(each);
+      });
+
+      test('then a value set to "None" is still "None" after New value and back', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        fireEvent.change(cell('Joint, 2026'), { target: { value: '40000' } });
+        await user.click(indexLink('Joint'));
+        await pick(user, 'Indexing', 'None');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Single: 'CPI-U', Joint: 'None' });
+      });
+
+      test('then a start changed in New value moves when each value starts to grow', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+
+        // When
+        await pick(user, 'Applies from', '2025');
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(provision(SINGLE_PATH)).toMatchObject({
+          growth: CPI_U,
+          growthStart: 2026,
+          growthBase: 2025,
+        });
+      });
+
+      test("then an index chosen for current law's own amount is kept through New value", async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'CPI-U');
+        await pick(user, 'Rounding', 'up to');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        fireEvent.change(cell('Single, 2026'), { target: { value: '16100' } });
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(provision(SINGLE_PATH)).toMatchObject({ growth: CPI_U, growthRound: 'up' });
+      });
+
+      test('then an amount current law indexes, held with "None", is a change New value keeps', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+        await user.click(indexLink('Joint'));
+        await pick(user, 'Indexing', 'None');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+
+        // Then
+        expect(provision(JOINT_PATH)?.intervals).toEqual([
+          { startDate: '2026-01-01', endDate: FOREVER, value: 32200 },
+        ]);
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Single: "Current law's rate", Joint: 'None' });
+      });
+
+      /** Joint's years set by hand and Single indexed, so the breakdown opens in Indexed. */
+      const setJointByHand = (in2026: number, from2027: number) => {
+        const held = [{ startDate: '2026-01-01', endDate: FOREVER, value: 18000 }];
+        const schedule = [
+          { startDate: '2026-01-01', endDate: '2026-12-31', value: in2026 },
+          { startDate: '2027-01-01', endDate: FOREVER, value: from2027 },
+        ];
+        setDraftProvisionIntervals('us', SINGLE, held, CPI_U, { start: 2027, base: 2026 });
+        setDraftProvisionIntervals(
+          'us',
+          { ...SINGLE, path: JOINT_PATH, baselineValue: 32200, value: 32200 },
+          schedule
+        );
+        return schedule;
+      };
+
+      test('then a change of mode leaves years set by hand as they are', async () => {
+        // Given: from current law's own amount, which must not turn into a held one
+        const user = userEvent.setup();
+        const schedule = setJointByHand(32200, 50000);
+        await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+        expect(indexesShown()).toMatchObject({ Joint: 'None' });
+
+        for (const mode of ['New value', 'Indexed', 'By year', 'Indexed']) {
+          // When
+          await user.click(screen.getByRole('tab', { name: mode }));
+
+          // Then
+          expect(provision(JOINT_PATH)?.intervals).toEqual(schedule);
+        }
+      });
+
+      test('then "None" for all values also holds one whose years were set by hand', async () => {
+        // Given
+        const user = userEvent.setup();
+        setJointByHand(41000, 45000);
+        await openIndexed(user);
+
+        // When
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'None');
+        await pick(user, 'Apply to', 'All values');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(provision(JOINT_PATH)?.intervals).toEqual([
+          { startDate: '2026-01-01', endDate: FOREVER, value: 41000 },
+        ]);
+      });
+
+      test('then "None" for all values also holds one that changes from a later year', async () => {
+        // Given
+        const user = userEvent.setup();
+        setJointByHand(32200, 50000);
+        setDraftProvisionIntervals('us', { ...SINGLE, path: JOINT_PATH, baselineValue: 32200 }, [
+          { startDate: '2028-01-01', endDate: FOREVER, value: 50000 },
+        ]);
+        await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+
+        // When
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'None');
+        await pick(user, 'Apply to', 'All values');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(provision(JOINT_PATH)?.intervals).toEqual([
+          { startDate: '2026-01-01', endDate: FOREVER, value: 32200 },
+        ]);
+      });
+
+      test.each(['None', 'Average wage index'])(
+        'then a change to "%s" that is removed in Custom dates stays removed',
+        async (index) => {
+          // Given
+          const user = userEvent.setup();
+          await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+          await user.click(indexLink('Joint'));
+          await pick(user, 'Indexing', index);
+          await user.click(screen.getByRole('button', { name: 'Apply' }));
+          await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+
+          // When
+          while (screen.queryAllByRole('button', { name: /^Remove Joint/ }).length > 0) {
+            await user.click(screen.getAllByRole('button', { name: /^Remove Joint/ })[0]);
+          }
+          await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+          // Then
+          expect(indexesShown()).toMatchObject({ Joint: "Current law's rate" });
+        }
+      );
+
+      test("then Apply with nothing changed leaves a value's own schedule as it is", async () => {
+        // Given
+        const user = userEvent.setup();
+        const schedule = setJointByHand(41000, 45000);
+        await openIndexed(user);
+
+        // When
+        await user.click(indexLink('Joint'));
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(provision(JOINT_PATH)?.intervals).toEqual(schedule);
+      });
+
+      test('then a reset in New value forgets the index', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'Average wage index');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Reset to current law' }));
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Single: 'CPI-U' });
+      });
+
+      test('then back at current law, a value says how current law moves it', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Reset to current law' }));
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Single: 'None' });
+      });
     });
 
     test('then a rate has no Indexed mode', async () => {
@@ -1501,6 +2065,58 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('checkbox', { name: /Employee Medicare tax/ }));
     expect(provision(LIST_PATH)?.value).toEqual(list);
     expect(provision(LIST_PATH)?.intervals ?? []).toEqual([]);
+  });
+
+  test("given a value indexed at current law's rate where current law grows for two more years only then a new amount stays indexed", () => {
+    // Given
+    const metadata = {
+      [SINGLE_PATH]: {
+        ...(DEDUCTION_PARAMETERS as ParameterMetadataCollection)[SINGLE_PATH],
+        values: { '2026-01-01': 1000, '2027-01-01': 1100, '2028-01-01': 1210 },
+      },
+    } as unknown as ParameterMetadataCollection;
+    seedMetadata({
+      countryId: 'us',
+      parameters: metadata,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2028,
+    });
+    loadProvisionsIntoDraft(
+      'us',
+      provisionsFromPolicy(
+        {
+          parameters: [
+            {
+              name: SINGLE_PATH,
+              values: [
+                {
+                  startDate: '2026-01-01',
+                  endDate: FOREVER,
+                  value: 2000,
+                  indexing: { rounding: { type: 'nearest', interval: 1 } },
+                },
+              ],
+            },
+          ],
+        },
+        metadata,
+        '2026'
+      ),
+      { year: 2026 }
+    );
+    render(<TableHarness />);
+    act(() => focusProvision(SINGLE_PATH));
+
+    // When
+    const editor = within(screen.getByRole('region', { name: 'New value' }));
+    fireEvent.change(editor.getByDisplayValue('2000'), { target: { value: '2100' } });
+
+    // Then
+    expect(provision(SINGLE_PATH)?.growth).toBe('current_law');
+    expect(provision(SINGLE_PATH)?.intervals?.map((interval) => interval.value)).toEqual([
+      2100, 2310, 2541,
+    ]);
   });
 
   test('given a list held a name more often in a later period then ticking it again in Custom dates gives the first period its own count', async () => {

@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FOREVER } from '@/constants';
 import {
+  CPI_INDEXING,
+  HELD_IN_2028,
+  INDEXED_CHANGE,
+  RESUMED_CHANGE,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
+import {
   MOCK_VALUE_INTERVAL,
   MOCK_VALUE_INTERVAL_2,
   MOCK_VALUE_INTERVAL_3,
   MOCK_VALUE_INTERVALS,
 } from '@/tests/fixtures/types/valueIntervalMocks';
-import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
+import { effectiveIntervals, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 
 describe('ValueIntervalCollection', () => {
   describe('Construction from Array', () => {
@@ -104,6 +110,33 @@ describe('ValueIntervalCollection', () => {
     });
   });
 
+  describe('given a time zone whose clocks change', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    test('then a value ends the day before one that starts the next day', () => {
+      // Given: clocks in New York go back on 1 November 2026
+      vi.stubEnv('TZ', 'America/New_York');
+
+      // When
+      const collection = new ValueIntervalCollection({ '2015-01-01': 1500, '2026-11-02': 2200 });
+
+      // Then
+      expect(collection.getIntervals()[0].endDate).toBe('2026-11-01');
+    });
+
+    test('then a value that resumes starts the day after the one that interrupts it', () => {
+      // Given: clocks in New York go forward on 8 March 2026
+      vi.stubEnv('TZ', 'America/New_York');
+      const collection = new ValueIntervalCollection({ '2015-01-01': 1500 });
+
+      // When
+      collection.addInterval({ startDate: '2026-01-01', endDate: '2026-03-08', value: 2200 });
+
+      // Then
+      expect(collection.getIntervals()[2].startDate).toBe('2026-03-09');
+    });
+  });
+
   describe('Edge Cases', () => {
     test('given single interval then stores correctly', () => {
       // Given
@@ -133,6 +166,34 @@ describe('ValueIntervalCollection', () => {
       // Then
       expect(collection.getIntervals()).toEqual([
         { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+      ]);
+    });
+
+    test('given an indexed value beside its own start value then keeps both, and its indexing', () => {
+      // Given
+      const held = { startDate: '2024-01-01', endDate: '2025-12-31', value: 18000 };
+      const collection = new ValueIntervalCollection();
+
+      // When
+      collection.addInterval(held);
+      collection.addInterval(INDEXED_CHANGE);
+
+      // Then
+      expect(collection.getIntervals()).toEqual([held, INDEXED_CHANGE]);
+    });
+
+    test('given a value inside the dates of an indexed one then the later part states what it grew from', () => {
+      // Given
+      const collection = new ValueIntervalCollection([INDEXED_CHANGE]);
+
+      // When
+      collection.addInterval(HELD_IN_2028);
+
+      // Then
+      expect(collection.getIntervals()).toEqual([
+        { ...INDEXED_CHANGE, endDate: '2027-12-31' },
+        HELD_IN_2028,
+        RESUMED_CHANGE,
       ]);
     });
 
@@ -252,5 +313,27 @@ describe('ValueIntervalCollection where the clocks change', () => {
     expect(collection.getIntervals()).toEqual([
       { startDate: '2030-01-01', endDate: '2030-12-31', value: 1 },
     ]);
+  });
+});
+
+describe('effectiveIntervals', () => {
+  const interrupted = [{ ...INDEXED_CHANGE, endDate: '2027-12-31' }, HELD_IN_2028, RESUMED_CHANGE];
+
+  test('given a value inside the dates of an indexed one then the later part states what it grew from', () => {
+    expect(effectiveIntervals([INDEXED_CHANGE, HELD_IN_2028])).toEqual(interrupted);
+  });
+
+  test('given ranges that do not overlap then they stay as they are', () => {
+    expect(effectiveIntervals(interrupted)).toEqual(interrupted);
+  });
+
+  test("given an indexed value without a base then the later part grew from the value's own year", () => {
+    const { grow_from: _base, ...ownYear } = CPI_INDEXING;
+
+    const parts = effectiveIntervals([{ ...INDEXED_CHANGE, indexing: ownYear }, HELD_IN_2028]);
+
+    expect(parts[2].indexing?.grow_from).toEqual({
+      base: { period: 2026, value: 18000, first_year: 2027 },
+    });
   });
 });

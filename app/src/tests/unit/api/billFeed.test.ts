@@ -44,7 +44,7 @@ describe('provisionsFromReformParams', () => {
     const provisions = provisionsFromReformParams({
       'gov.irs.credits.ctc.amount.base[0].amount': { '2026-01-01.2100-12-31': 2500 },
       'gov.usda.snap.max_allotment': 300,
-    });
+    })!;
 
     expect(provisions).toEqual([
       {
@@ -60,12 +60,28 @@ describe('provisionsFromReformParams', () => {
     const provisions = provisionsFromReformParams({
       'gov.states.ut.tax.income.rate': { '2026': 0.0445 },
       'gov.states.ks.tax.income.credits.eitc_fraction': { '2026-01-01': 0.18 },
-    });
+    })!;
 
     expect(provisions.map((provision) => provision.intervals)).toEqual([
       [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 0.0445 }],
       [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 0.18 }],
     ]);
+  });
+
+  test('given a date with no end as core writes it then it runs from that day on', () => {
+    const [provision] = provisionsFromReformParams({
+      'gov.states.ut.tax.income.rate': { '2026-01-01.onward': 0.0445 },
+    })!;
+
+    expect(provision.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2100-12-31', value: 0.0445 },
+    ]);
+  });
+
+  test('given dates that cannot be read then the changes are unknown, not none', () => {
+    expect(
+      provisionsFromReformParams({ 'gov.states.ut.tax.income.rate': { ETERNITY: 0.0445 } })
+    ).toBeNull();
   });
 
   test('given a phased change then every year is kept and the value is the run year’s', () => {
@@ -75,7 +91,7 @@ describe('provisionsFromReformParams', () => {
         '2026-01-01.2026-12-31': 7,
         '2028-01-01.2100-12-31': 9,
       },
-    });
+    })!;
 
     expect(provision.value).toBe(7);
     expect(provision.intervals?.map((interval) => interval.value)).toEqual([7, 8, 9]);
@@ -87,7 +103,7 @@ describe('provisionsFromReformParams', () => {
         '2027-01-01.2027-12-31': 20000,
         '2028-01-01.2100-12-31': 21000,
       },
-    });
+    })!;
 
     expect(provision.value).toBe(20000);
   });
@@ -99,7 +115,7 @@ describe('provisionsFromReformParams', () => {
       'gov.states.ut.tax.income.credits.ctc.reduction.start.SINGLE': {
         '2026-01-01.2100-12-31': 27000,
       },
-    });
+    })!;
 
     expect(provisions.map((provision) => provision.path)).toEqual([
       'gov.states.ut.tax.income.credits.ctc.reduction.start.SINGLE',
@@ -114,7 +130,7 @@ describe('provisionsFromReformParams', () => {
       'gov.states.ut.tax.income.credits.ctc.reduction.start.SINGLE': {
         '2026-01-01.2100-12-31': 27000,
       },
-    });
+    })!;
 
     expect(provisions[0]).toEqual({
       path: 'gov.contrib.states.ut.hb210.in_effect',
@@ -127,7 +143,7 @@ describe('provisionsFromReformParams', () => {
     const provisions = provisionsFromReformParams({
       _skip_params: [],
       'gov.states.ny.tax.income.main.single[7].rate': { '2026-01-01.2100-12-31': 0.108 },
-    });
+    })!;
 
     expect(provisions.map((provision) => provision.path)).toEqual([
       'gov.states.ny.tax.income.main.single[7].rate',
@@ -138,7 +154,7 @@ describe('provisionsFromReformParams', () => {
     const [rate] = provisionsFromReformParams(
       { 'gov.irs.income.amt.brackets[1].rate': { '2026-01-01.2100-12-31': 0.3 } },
       { 'gov.irs.income.amt.brackets[1].rate': { '2026-01-01.2100-12-31': 0.28 } }
-    );
+    )!;
 
     expect(rate).toEqual({
       path: 'gov.irs.income.amt.brackets[1].rate',
@@ -152,7 +168,7 @@ describe('provisionsFromReformParams', () => {
     const [rate] = provisionsFromReformParams(
       { 'gov.states.ga.tax.income.main.flat_rate': { '2026-01-01.2026-12-31': 0.0499 } },
       { 'gov.states.ga.tax.income.main.flat_rate': { '2026-01-01.2026-12-31': 0.0509 } }
-    );
+    )!;
 
     expect(rate.baselineIntervals).toEqual([
       { startDate: '2026-01-01', endDate: '2026-12-31', value: 0.0509 },
@@ -163,7 +179,7 @@ describe('provisionsFromReformParams', () => {
     const [rate] = provisionsFromReformParams(
       { 'gov.states.ny.tax.income.main.single[7].rate': { '2026-01-01.2100-12-31': 0.108 } },
       { 'gov.states.ny.tax.income.main.single[7].rate': 0.103 }
-    );
+    )!;
 
     expect(rate.baselineIntervals?.[0].value).toBe(0.103);
   });
@@ -421,6 +437,32 @@ describe('fetchTrackerBills', () => {
 
   test('given no tracker env config then the feed reports unconfigured', async () => {
     expect(await fetchTrackerBills()).toBeNull();
+  });
+
+  test('given a bill whose dates cannot be read then the bill says so, and has no changes to run', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const responses: Record<string, any[]> = {
+      research: [{ id: 'ut-sb60', state: 'UT', title: 'UT SB60: income tax rate cut' }],
+      reform_impacts: [
+        {
+          id: 'ut-sb60',
+          computed: true,
+          reform_params: { 'gov.states.ut.tax.income.rate': { ETERNITY: 0.0445 } },
+        },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => responses[table] ?? [] };
+      })
+    );
+
+    const [bill] = (await fetchTrackerBills())!;
+
+    expect(bill).toMatchObject({ provisions: [], provisionsUnreadable: true });
   });
 
   test('given a configured feed then research, impacts, and status join into bills', async () => {

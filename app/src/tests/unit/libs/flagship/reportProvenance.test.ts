@@ -3,12 +3,22 @@ import { isApiReportId } from '@/hooks/useFlagshipReport';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { provisionPeriods } from '@/libs/flagship/runReport';
 import {
+  CPI_GROWTH_SETTINGS,
+  HELD_IN_2028,
+  INDEXED_CHANGE,
+  INDEXED_CHANGE_BY_YEAR,
+  INDEXED_POLICY_METADATA,
+  RESUMED_CHANGE,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
+import {
   EXEMPTION_METADATA,
   EXEMPTION_SCHEDULE_PERIODS,
   EXEMPTION_SCHEDULE_POLICY,
   REPORT_YEAR_2028,
 } from '@/tests/fixtures/pages/flagship/sharedReportMocks';
 import type { Policy } from '@/types/ingredients/Policy';
+import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { allSimulationsLoaded } from '@/utils/reportSimulations';
 
 const CTC_BASE_PATH = 'gov.irs.credits.ctc.amount.base[0].amount';
@@ -99,6 +109,51 @@ describe('provisionsFromPolicy', () => {
     expect(provision.unit).toBeNull();
     expect(provision.baselineValue).toBeUndefined();
   });
+});
+
+describe('provisionsFromPolicy with an indexed change', () => {
+  const provisionOf = (...values: ValueInterval[]) =>
+    provisionsFromPolicy(
+      { parameters: [{ name: STANDARD_DEDUCTION_PATH, values }] },
+      INDEXED_POLICY_METADATA,
+      '2028'
+    )[0];
+
+  test('given one from 1 January with no end then Build can open it as indexed', () => {
+    expect(provisionOf(INDEXED_CHANGE)).toMatchObject({
+      intervals: INDEXED_CHANGE_BY_YEAR,
+      value: 19050,
+      baselineValue: 16950,
+      ...CPI_GROWTH_SETTINGS,
+    });
+  });
+
+  test("given one then the report's change also keeps it as the policy stores it, for the table of changes", () => {
+    expect(provisionOf(INDEXED_CHANGE).storedIntervals).toEqual([INDEXED_CHANGE]);
+  });
+
+  test('given no indexed value then the change keeps its dated values once', () => {
+    expect(provisionOf(HELD_IN_2028)).not.toHaveProperty('storedIntervals');
+  });
+
+  test.each([
+    ['ends', [{ ...INDEXED_CHANGE, endDate: '2028-12-31' }]],
+    ['starts within a year', [{ ...INDEXED_CHANGE, startDate: '2026-07-01' }]],
+    [
+      'follows another change',
+      [{ startDate: '2025-01-01', endDate: '2025-12-31', value: 17000 }, INDEXED_CHANGE],
+    ],
+    ['has grown before it starts', [{ ...RESUMED_CHANGE, startDate: '2028-01-01' }]],
+  ])(
+    'given one that %s then it is a dated change, with the same yearly values',
+    (_form, values) => {
+      const provision = provisionOf(...values);
+
+      expect(provision.growth).toBeUndefined();
+      expect(provision.value).toBe(19050);
+      expect(provision.intervals?.some((interval) => interval.indexing)).toBe(false);
+    }
+  );
 });
 
 describe('provisionsFromPolicy in the UK', () => {

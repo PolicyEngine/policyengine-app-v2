@@ -8,8 +8,10 @@ import {
   LocalStorageReformStore,
   parametersFromV2Policy,
   V2CatalogUnavailableError,
+  v2ParameterValueInputs,
 } from '@/api/reformStore';
 import { FOREVER } from '@/constants';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   TEST_TAX_BENEFIT_MODEL_ID as V2_MODEL_ID,
   TEST_POLICYENGINE_VERSION as V2_POLICYENGINE_VERSION,
@@ -30,6 +32,16 @@ import {
   TEST_API_BASE,
 } from '@/tests/fixtures/api/v2UserMocks';
 import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
+import {
+  CPI_GROWTH_SETTINGS,
+  CPI_INDEXING,
+  INDEXED_CHANGE_BY_YEAR,
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_METADATA,
+  INTERRUPTED_CHANGE_BY_YEAR,
+  RESUMED_CHANGE,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { V2CatalogReference } from '@/types/metadata';
 
@@ -242,6 +254,97 @@ describe('parametersFromV2Policy', () => {
         ],
       },
     ]);
+  });
+});
+
+describe('an indexed value in a v2 policy', () => {
+  /** The API's types gain `indexing` when API v2 stores it (task 2.6 · 18 of the core API project). */
+  const indexedPolicy = (indexing: unknown = CPI_INDEXING) => ({
+    parameter_values: [
+      {
+        ...v2Policy().parameter_values[0],
+        parameter_name: STANDARD_DEDUCTION_PATH,
+        value: 18000,
+        end_date: null,
+        indexing,
+      },
+    ],
+  });
+
+  it('reads an indexed API v2 value', () => {
+    // When
+    const parameters = parametersFromV2Policy(indexedPolicy());
+
+    // Then
+    expect(parameters).toEqual(INDEXED_PARAMETERS);
+    expect(provisionsFromPolicy({ parameters }, INDEXED_POLICY_METADATA, '2028')).toEqual([
+      expect.objectContaining({
+        value: 19050,
+        intervals: INDEXED_CHANGE_BY_YEAR,
+        ...CPI_GROWTH_SETTINGS,
+      }),
+    ]);
+  });
+
+  it('reads an indexed API v2 value that another value interrupts, as core stores it', () => {
+    // Given
+    const [stored] = indexedPolicy().parameter_values;
+    const policy = {
+      parameter_values: [
+        { ...stored, end_date: '2027-12-31T00:00:00Z' },
+        {
+          ...stored,
+          value: 20000,
+          indexing: null,
+          start_date: '2028-01-01T00:00:00Z',
+          end_date: '2028-12-31T00:00:00Z',
+        },
+        { ...stored, indexing: RESUMED_CHANGE.indexing, start_date: '2029-01-01T00:00:00Z' },
+      ],
+    };
+
+    // When
+    const parameters = parametersFromV2Policy(policy);
+
+    // Then
+    expect(provisionsFromPolicy({ parameters }, INDEXED_POLICY_METADATA, '2029')[0]).toMatchObject({
+      value: 19800,
+      intervals: INTERRUPTED_CHANGE_BY_YEAR,
+    });
+  });
+
+  it('given a null indexing then the value is a plain one', () => {
+    expect(parametersFromV2Policy(indexedPolicy(null))).toEqual([
+      {
+        name: STANDARD_DEDUCTION_PATH,
+        values: [{ startDate: '2026-01-01', endDate: FOREVER, value: 18000 }],
+      },
+    ]);
+  });
+
+  it('given indexing in an unknown form then the policy cannot be read', () => {
+    expect(() => parametersFromV2Policy(indexedPolicy({ grow_from: 'previous_value' }))).toThrow(
+      'Cannot read how a value is indexed'
+    );
+  });
+
+  it('keeps the indexing of a value it read when it writes it again', () => {
+    // When
+    const [sent] = v2ParameterValueInputs(
+      parametersFromV2Policy(indexedPolicy()),
+      { [STANDARD_DEDUCTION_PATH]: V2_PARAMETER_IDS.CTC_AMOUNT },
+      INDEXED_POLICY_METADATA,
+      (name) => `${name} is missing`
+    );
+
+    // Then
+    expect(sent).toEqual({
+      parameter_id: V2_PARAMETER_IDS.CTC_AMOUNT,
+      value: 18000,
+      start_date: '2026-01-01T00:00:00Z',
+      end_date: `${FOREVER}T00:00:00Z`,
+      indexing: CPI_INDEXING,
+    });
   });
 });
 

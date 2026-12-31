@@ -46,6 +46,183 @@ describe('ParameterValueRows', () => {
     vi.unstubAllGlobals();
   });
 
+  describe('given an indexed value', () => {
+    const drawIndexed = (indexedTo: string[]) =>
+      render(
+        <ParameterValueRows
+          label="Values"
+          firstHeading="Parameter"
+          blocks={[{ key: VALUE_PATH, rows: [moneyRow({ indexedTo, effective: '2026 onward' })] }]}
+        />
+      );
+
+    test('then "Indexed to" stands before "Effective" and names the index', () => {
+      // When
+      drawIndexed(['CPI-U']);
+
+      // Then
+      expect(headings()).toEqual([
+        'Parameter',
+        'Current law',
+        'New value',
+        'Indexed to',
+        'Effective',
+      ]);
+      const cells = within(rowOf(screen.getByRole('rowheader'))).getAllByRole('cell');
+      expect(cells.slice(2).map((valueCell) => valueCell.textContent)).toEqual([
+        'CPI-U',
+        '2026 onward',
+      ]);
+    });
+
+    test('given a date beside it then Current law keeps room for a whole date from 800px', () => {
+      // When
+      render(
+        <ParameterValueRows
+          label="Values"
+          firstHeading="Parameter"
+          layout="page"
+          blocks={[
+            {
+              key: VALUE_PATH,
+              rows: [
+                moneyRow({ indexedTo: ['CPI-U'], effective: '2026 onward' }),
+                moneyRow({
+                  path: 'gov.example.start',
+                  name: 'Start date',
+                  param: parameterWithUnit('gov.example.start', 'date'),
+                  baseline: 20260930,
+                  value: 20271231,
+                  effective: '2026 onward',
+                }),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      const { style } = rowOf(screen.getAllByRole('rowheader')[0]);
+      expect(style.getPropertyValue('--rows-wide')).toContain('minmax(0, 1fr) 150px 150px');
+    });
+
+    test.each(['page', 'card'] as const)(
+      'given a %s narrower than 800px then "Indexed to" stands over "Effective", and no column loses room to it',
+      (layout) => {
+        // Given
+        const templatesWith = (indexedTo: string[]) => {
+          const { unmount } = render(
+            <ParameterValueRows
+              label="Values"
+              firstHeading="Parameter"
+              layout={layout}
+              blocks={[
+                { key: VALUE_PATH, rows: [moneyRow({ indexedTo, effective: '2026 onward' })] },
+              ]}
+            />
+          );
+          const { style } = rowOf(screen.getByRole('rowheader'));
+          const [narrow, medium, wide] = ['--rows-narrow', '--rows-medium', '--rows-wide'].map(
+            (template) => style.getPropertyValue(template)
+          );
+          const together = screen.getByText('2026 onward').closest('[role="presentation"]');
+          const shared = together && [together.className, together.textContent];
+          unmount();
+          return { narrow, medium, wide, shared };
+        };
+
+        // When
+        const indexed = templatesWith(['CPI-U']);
+        const held = templatesWith([]);
+
+        // Then
+        expect(indexed.narrow).toBe(held.narrow);
+        expect(indexed.medium).toBe(held.medium);
+        expect(indexed.wide).not.toBe(held.wide);
+        // One cell of the row below 800px, two from there.
+        expect(indexed.shared).toEqual([
+          expect.stringContaining('tw:@min-[800px]:contents'),
+          'CPI-U2026 onward',
+        ]);
+        expect(held.shared).toBeNull();
+      }
+    );
+
+    test('given several indexes then the cell lists each in a row of its own', () => {
+      // When
+      drawIndexed(['CPI-U', 'Average wage index']);
+
+      // Then
+      const indexes = screen.getAllByRole('listitem').map((item) => item.textContent);
+      expect(indexes).toEqual(['CPI-U', 'Average wage index']);
+    });
+
+    test('given a row that links its indexing then the link stands under "Indexed to", with or without a date', () => {
+      // Given
+      const indexing = <button type="button">None</button>;
+      const drawLinked = (effective?: string) =>
+        render(
+          <ParameterValueRows
+            label="Values"
+            firstHeading="Parameter"
+            blocks={[{ key: VALUE_PATH, rows: [moneyRow({ indexing, effective })] }]}
+          />
+        );
+      const cellsAfterValue = () =>
+        within(rowOf(screen.getByRole('rowheader')))
+          .getAllByRole('cell')
+          .slice(2)
+          .map((valueCell) => valueCell.textContent);
+
+      // When
+      const { unmount } = drawLinked('2026 onward');
+
+      // Then
+      expect(headings().slice(3)).toEqual(['Indexed to', 'Effective']);
+      expect(cellsAfterValue()).toEqual(['None', '2026 onward']);
+
+      // When
+      unmount();
+      drawLinked();
+
+      // Then
+      expect(headings().slice(3)).toEqual(['Indexed to']);
+      expect(cellsAfterValue()).toEqual(['None']);
+    });
+
+    test('given its start stands in the same row then the link lines up with the middle of the boxes', () => {
+      // When
+      render(
+        <ParameterValueRows
+          label="Values"
+          firstHeading="Applies from"
+          blocks={[
+            {
+              key: VALUE_PATH,
+              rows: [
+                moneyRow({
+                  control: <button type="button">2026</button>,
+                  indexing: <button type="button">None</button>,
+                }),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(rowOf(screen.getByRole('button', { name: 'None' }))).toHaveClass('tw:items-center');
+    });
+
+    test('given no row is indexed then there is no "Indexed to" column', () => {
+      // When
+      drawIndexed([]);
+
+      // Then
+      expect(headings()).toEqual(['Parameter', 'Current law', 'New value', 'Effective']);
+    });
+  });
+
   describe('given each kind of single value', () => {
     test.each(SINGLE_VALUE_KINDS)(
       'given $kind then its row holds its name, current law and its input',

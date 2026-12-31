@@ -16,6 +16,7 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { CPI_U_PATH, INDEXED_CHANGE } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 
 const mockCalibrationMatchesForPaths = vi.fn();
@@ -148,6 +149,35 @@ describe('BillReportPage with v3 on the v2 routes', () => {
     // Then
     await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
     expect(requestsTo(fetchStub, PARAMETERS_PATH)[0].searchParams.getAll('name')).toEqual([
+      BILL_PARAMETER,
+    ]);
+  });
+
+  test('given a bill with an indexed value then its index loads with its parameters', async () => {
+    // Given
+    mockFetchTrackerBills.mockResolvedValue([
+      {
+        ...TRACKED_BILL,
+        provisions: [{ path: BILL_PARAMETER, value: 18000, intervals: [INDEXED_CHANGE] }],
+      },
+    ]);
+    const fetchStub = stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+    });
+    await seedV2ModelCatalog();
+
+    // When
+    renderReport();
+
+    // Then
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+    expect(requestsTo(fetchStub, PARAMETERS_PATH)[0].searchParams.getAll('name')).toEqual([
+      CPI_U_PATH,
       BILL_PARAMETER,
     ]);
   });

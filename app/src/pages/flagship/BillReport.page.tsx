@@ -35,6 +35,7 @@ import {
 } from '@/libs/flagship/billProvisions';
 import { findTrackedBill, trackerUrlForBillId } from '@/libs/flagship/billTracker';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { billParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 
 interface BillReportPageProps {
@@ -128,6 +129,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
 type RunState =
   | 'already-law'
   | 'write-up-mismatch'
+  | 'unreadable-provisions'
   | 'no-provisions'
   | 'no-metadata'
   | 'not-started'
@@ -143,6 +145,10 @@ const UNAVAILABLE_COPY: Partial<Record<RunState, { title: string; detail: string
     title: 'The full results are not available for this bill.',
     detail:
       "The model parameters the legislative tracker stored for this bill do not match its write-up of the changes, so a run would score a different change. The estimates here are the tracker's.",
+  },
+  'unreadable-provisions': {
+    title: 'The full results cannot be calculated.',
+    detail: 'This bill’s changes could not be loaded.',
   },
   'no-provisions': {
     title: 'The full results cannot be calculated.',
@@ -255,6 +261,8 @@ function FullResultsStatus({
 const STORED_NOTE: Partial<Record<RunState, string>> = {
   'already-law': 'Estimates from the legislative tracker, against the law before this bill',
   'write-up-mismatch': 'Stored estimates from the legislative tracker · full results unavailable',
+  'unreadable-provisions':
+    'Stored estimates from the legislative tracker · full results unavailable',
   'no-provisions': 'Stored estimates from the legislative tracker · full results unavailable',
   'no-metadata': 'Stored estimates from the legislative tracker · full results unavailable',
   'not-started': 'Stored estimates from the legislative tracker',
@@ -286,10 +294,7 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
   // Names and current law for the bill's provisions: with the whole
   // metadata on the v1 routes; on the v2 routes they load together (see
   // useEnsureV3Parameters).
-  const billNames = useMemo(
-    () => (bill?.provisions ?? []).map((provision) => provision.path),
-    [bill]
-  );
+  const billNames = useMemo(() => billParameterNames(bill?.provisions ?? []), [bill]);
   const billParameters = useEnsureV3Parameters(billNames);
   const metadataLoaded = billParameters.status === 'ready';
   const metadataError = billParameters.status === 'error';
@@ -310,7 +315,8 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
   // stored parameters. When they disagree (a tracker row with its reform
   // and baseline swapped), a run would contradict the table above it.
   const writeUpMismatch =
-    !alreadyCurrentLaw && billScoresOtherThanWriteUp(bill?.provisions ?? [], bill?.changes);
+    !alreadyCurrentLaw &&
+    billScoresOtherThanWriteUp(bill?.provisions ?? [], bill?.changes, parameters);
 
   const billPaths = provisions.map((p) => p.path);
   const trackRecord = useModelTrackRecord(billPaths, countryId);
@@ -323,13 +329,15 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
     ? 'already-law'
     : writeUpMismatch
       ? 'write-up-mismatch'
-      : provisions.length === 0
-        ? 'no-provisions'
-        : metadataError && !metadataLoaded
-          ? 'no-metadata'
-          : !runRequested
-            ? 'not-started'
-            : economy.status;
+      : bill?.provisionsUnreadable
+        ? 'unreadable-provisions'
+        : provisions.length === 0
+          ? 'no-provisions'
+          : metadataError && !metadataLoaded
+            ? 'no-metadata'
+            : !runRequested
+              ? 'not-started'
+              : economy.status;
   const startRun = () => setRunRequestedFor(billId);
   // A state bill's data check is against that state's calibration targets.
   const calibration = useCalibrationMatches(

@@ -71,6 +71,7 @@ import {
   reportMetaFromRecord,
 } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { policyParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 import type { CalcStartConfig } from '@/types/calculation';
 import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
@@ -155,12 +156,11 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   // useEnsureV3Parameters).
   const storedMeta = readReportMeta(userReportId);
   const reportParameterNames = useMemo(
-    () => [
-      ...new Set([
-        ...(reformPolicy?.parameters?.map((parameter) => parameter.name) ?? []),
-        ...(baselinePolicy?.parameters?.map((parameter) => parameter.name) ?? []),
+    () =>
+      policyParameterNames([
+        ...(reformPolicy?.parameters ?? []),
+        ...(baselinePolicy?.parameters ?? []),
       ]),
-    ],
     [reformPolicy, baselinePolicy]
   );
   const reportParameters = useEnsureV3Parameters(reportParameterNames);

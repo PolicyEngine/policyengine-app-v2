@@ -3,7 +3,7 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { nameListOrigin } from '@/libs/flagship/nameList';
 import type { ReportToChange } from '@/libs/flagship/reportToChange';
-import type { RunReportBaseline } from '@/libs/flagship/runReport';
+import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { Household, type HouseholdModelData } from '@/models/Household';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
@@ -244,8 +244,9 @@ export function provisionAdjusts(
 /**
  * Whether dated values differ from current law on some day they cover:
  * on each interval's first day, and on every day current law changes
- * inside it. Without current law to compare, any value counts. Reforms'
- * provisions and dynamics' values both leave out what this finds equal.
+ * inside it. An indexed value counts, whatever it starts at. Without current
+ * law to compare, any value counts. Reforms' provisions and dynamics' values
+ * both leave out what this finds equal.
  */
 export function intervalsDifferFromCurrentLaw(
   intervals: ValueInterval[],
@@ -256,12 +257,14 @@ export function intervalsDifferFromCurrentLaw(
   }
   const baseline = new ValueIntervalCollection(currentLaw as Record<string, any>);
   const changeDates = Object.keys(currentLaw);
-  return intervals.some((interval) =>
-    [
-      interval.startDate,
-      // Every day current law changes inside the interval, too.
-      ...changeDates.filter((date) => date > interval.startDate && date <= interval.endDate),
-    ].some((date) => !sameInEffect(interval.value, baseline.getValueAtDate(date)))
+  return intervals.some(
+    (interval) =>
+      !!interval.indexing ||
+      [
+        interval.startDate,
+        // Every day current law changes inside the interval, too.
+        ...changeDates.filter((date) => date > interval.startDate && date <= interval.endDate),
+      ].some((date) => !sameInEffect(interval.value, baseline.getValueAtDate(date)))
   );
 }
 
@@ -628,6 +631,14 @@ function draftHouseholdPopulation({
   };
 }
 
+/** A report's change, or a draft's own. */
+type LoadedProvision = DraftProvision & Pick<RunReportProvision, 'storedIntervals'>;
+
+/** A change as a draft keeps it: its yearly values, which an edit rewrites, without the policy's stored ones. */
+function draftedProvision({ storedIntervals: _stored, ...provision }: LoadedProvision) {
+  return provision;
+}
+
 /**
  * A report's reform back in the draft, to edit and run again — or a
  * bill's, with the bill as its source. With the saved reform the report
@@ -636,7 +647,7 @@ function draftHouseholdPopulation({
  */
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
-  provisions: DraftProvision[],
+  loaded: LoadedProvision[],
   options: {
     label?: string;
     year?: number;
@@ -669,17 +680,18 @@ export function loadProvisionsIntoDraft(
     household?: DraftHouseholdChoice;
   } = {}
 ): void {
+  const provisions = loaded.map(draftedProvision);
   const separated = options.isDynamic
     ? separateDynamics(provisions, options.isDynamic)
     : { policy: provisions, dynamics: [] };
-  const dynamics = withDynamics(options.dynamics ?? [], separated.dynamics);
+  const dynamics = withDynamics((options.dynamics ?? []).map(draftedProvision), separated.dynamics);
   const { comparison } = options;
   const baselineReformId =
     options.baselineReformId || (comparison && draftComparisonId(comparison));
   writeDraft({
     countryId,
     label: options.label ?? '',
-    provisions: separated.policy.map((provision) => ({ ...provision })),
+    provisions: separated.policy,
     ...(dynamics.length > 0 ? { dynamics } : {}),
     population: options.household
       ? draftHouseholdPopulation(options.household)
@@ -1167,14 +1179,15 @@ export function reformToProvisions(reform: Reform, resolve: ProvisionDetails): D
     const single =
       parameter.values.length === 1 &&
       parameter.values[0].startDate === `${CURRENT_YEAR}-01-01` &&
-      parameter.values[0].endDate === FOREVER;
+      parameter.values[0].endDate === FOREVER &&
+      !parameter.values[0].indexing;
     return {
       path: parameter.name,
       breadcrumb,
       unit,
       baselineValue,
       value: parameter.values[0]?.value ?? baselineValue,
-      // Anything but one value from this year on keeps its dates.
+      // Anything but one value from this year on keeps its dates, and its indexing.
       ...(!single && parameter.values.length > 0 && { intervals: parameter.values }),
     };
   });

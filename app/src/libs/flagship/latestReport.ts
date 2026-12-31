@@ -1,18 +1,22 @@
 import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { ranAgainstReform } from '@/libs/flagship/reportComparison';
 import { readReportMeta } from '@/libs/flagship/runReport';
+import { indexingOfProvision } from '@/libs/flagship/storedPolicyValues';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { Parameter } from '@/types/subIngredients/parameter';
+import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 
 /** A parameter's dated values in one fixed form, to compare two reforms by. */
-function valueKey(
-  path: string,
-  intervals: { startDate: string; endDate: string; value: unknown }[]
-) {
+function valueKey(path: string, intervals: ValueInterval[]) {
   return `${path}=${JSON.stringify(
     [...intervals]
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
-      .map(({ startDate, endDate, value }) => [startDate, endDate, value])
+      .map((interval) => [
+        interval.startDate,
+        interval.endDate,
+        interval.value,
+        indexingOfProvision(interval),
+      ])
   )}`;
 }
 

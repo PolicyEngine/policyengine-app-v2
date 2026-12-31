@@ -34,6 +34,7 @@ import {
   type ReportGrowthSettings,
 } from '@/libs/flagship/reportGrowthSettings';
 import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
+import { readStoredValue, storedValueOf } from '@/libs/flagship/storedPolicyValues';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -66,6 +67,12 @@ export interface RunReportProvision {
   value: any;
   /** Dated changes, when the provision varies over time (see DraftProvision). */
   intervals?: ValueInterval[];
+  /**
+   * The dated values as the policy stores them, where one is indexed: it is
+   * one value with its `indexing`, and `intervals` has its value in each
+   * year. Only for showing the change; a run and an edit take `intervals`.
+   */
+  storedIntervals?: ValueInterval[];
   /**
    * The law `baselineValue` comes from, by date, when a tracked bill
    * recorded it: the law before a bill already in law, or the tracker's
@@ -488,7 +495,8 @@ export interface FlagshipRunRecords extends ReportRecords {
 
 /**
  * The API's per-parameter period map: each dated change keyed
- * "start.end", or the single value from the current year onward.
+ * "start.end", with its indexing when a policy it was read from has one,
+ * or the single value from the current year onward.
  */
 export function provisionPeriods(
   provision: Pick<RunReportProvision, 'value' | 'intervals'>
@@ -497,7 +505,7 @@ export function provisionPeriods(
     return Object.fromEntries(
       provision.intervals.map((interval) => [
         `${interval.startDate}.${interval.endDate}`,
-        interval.value,
+        storedValueOf(interval),
       ])
     );
   }
@@ -521,10 +529,13 @@ function coercePeriods(
   }
   const spec = resolvePolicyParameterValueSpec(path, parameters!);
   return Object.fromEntries(
-    Object.entries(periods).map(([period, value]) => [
-      period,
-      coercePolicyParameterValue(value, spec, path),
-    ])
+    Object.entries(periods).map(([period, stored]) => {
+      const { value, indexing } = readStoredValue(stored);
+      return [
+        period,
+        storedValueOf({ value: coercePolicyParameterValue(value, spec, path), indexing }),
+      ];
+    })
   );
 }
 

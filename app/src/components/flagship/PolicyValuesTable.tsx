@@ -12,6 +12,8 @@ import {
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { intervalValueAt, type BillChange } from '@/api/billFeed';
+import IndexedTo, { INDEXED_TO } from '@/components/flagship/IndexedTo';
+import IndexedValues, { type IndexedParameter } from '@/components/flagship/IndexedValues';
 import { ListBlocks, ListText } from '@/components/flagship/ListChangeText';
 import ProvisionSkeleton from '@/components/flagship/ProvisionSkeleton';
 import ReportCard from '@/components/flagship/report/ReportCard';
@@ -27,16 +29,28 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { provisionIntervals, yearReadDate } from '@/libs/draftReform';
 import { changeNamesPath } from '@/libs/flagship/billProvisions';
-import { changeDateLabel, dayLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import {
+  changeDateLabel,
+  dayLabel,
+  reportProvisionName,
+  reportYearLabel,
+} from '@/libs/flagship/draftLabels';
 import { listWords, NO_CHANGE } from '@/libs/flagship/nameLabels';
 import { sameNames } from '@/libs/flagship/nameList';
 import { currentLawIn } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { indexingOfProvision } from '@/libs/flagship/storedPolicyValues';
+import { indexNames, valuesByYear } from '@/libs/flagship/uprating';
 import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
-import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
+import type {
+  ParameterMetadata,
+  ParameterMetadataCollection,
+} from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import {
+  effectiveIntervals,
+  shiftedDate,
   ValueIntervalCollection,
   type ValueInterval,
   type ValuesList,
@@ -65,18 +79,21 @@ export type PolicyValuesStatus = 'ready' | 'loading' | 'error';
 type Span = Pick<ValueInterval, 'startDate' | 'endDate'>;
 
 /**
- * Report provisions as a column: each provision's dated values, or its one
- * value from this year on (`provisionIntervals`).
+ * Report provisions as a column: each provision's dated values, as its
+ * policy stores them where one is indexed, or its one value from this year on
+ * (`provisionIntervals`).
  */
 export function provisionsColumn(
-  provisions: ReadonlyArray<Pick<RunReportProvision, 'path' | 'value' | 'intervals'>>,
+  provisions: ReadonlyArray<
+    Pick<RunReportProvision, 'path' | 'value' | 'intervals' | 'storedIntervals'>
+  >,
   heading: string
 ): PolicyValuesColumn {
   return {
     heading,
     parameters: provisions.map((provision) => ({
       name: provision.path,
-      values: provisionIntervals(provision),
+      values: provision.storedIntervals ?? provisionIntervals(provision),
     })),
   };
 }
@@ -258,6 +275,13 @@ const dateCell: React.CSSProperties = {
   fontVariantNumeric: 'tabular-nums',
 };
 
+/** What a value is indexed to: a name, which may wrap. */
+const indexCell: React.CSSProperties = {
+  textAlign: 'right',
+  maxWidth: 180,
+  color: colors.text.secondary,
+};
+
 const foldLine: React.CSSProperties = {
   marginTop: spacing.xs,
   color: colors.text.secondary,
@@ -330,6 +354,34 @@ interface CellValue {
   value: unknown;
   /** The policy sets no value here: the cell holds current law. */
   currentLaw: boolean;
+  /** What an indexed value grows with, by its parameter path or `current_law`. */
+  index?: string;
+  /** The year `value` is the amount of, where it has grown since by an index that is not loaded. */
+  amountYear?: number;
+}
+
+/** A value on a date, by the dates' text: ValueIntervalCollection.getValueAtDate throws on a date it can't read. */
+const inForceOn = (intervals: ValueInterval[] | undefined, date: string) =>
+  intervals?.find((interval) => interval.startDate <= date && date <= interval.endDate);
+
+/**
+ * The cell of a value the policy sets, on a date it covers. An indexed one
+ * reads as it has grown to by then, which `byYear` says where its index is
+ * loaded.
+ */
+function policyCell(interval: ValueInterval, date: string, byYear?: ValueInterval[]): CellValue {
+  const settings = indexingOfProvision(interval);
+  if (!settings) {
+    return { value: interval.value, currentLaw: false };
+  }
+  const grown = inForceOn(byYear, date);
+  const hasGrown = settings.growthStart <= Number(date.slice(0, 4));
+  return {
+    value: grown ? grown.value : interval.value,
+    currentLaw: false,
+    index: settings.growth,
+    ...(!grown && hasGrown && { amountYear: settings.growthBase }),
+  };
 }
 
 /** One row of a parameter: a dated value. */
@@ -367,7 +419,12 @@ interface ParameterGroup {
 /** A column as the table shows it: its values by parameter, after equal columns are joined. */
 interface ShownColumn {
   heading: string;
+  /** Each parameter's dated values, an indexed one as one value. */
   values: Map<string, ValueInterval[]>;
+  /** The parameters with an indexed value: its value in each year, where its index is loaded. */
+  byYear: Map<string, ValueInterval[]>;
+  /** Some value is indexed: an "Indexed to" column follows this one. */
+  indexed: boolean;
   /** Only what the other policies are compared with: its values show plain. */
   comparedWith: boolean;
 }
@@ -391,40 +448,7 @@ const withFullDates = (intervals: ValueInterval[]): ValueInterval[] =>
     endDate: fullDate(interval.endDate),
   }));
 
-const byStartDate = (a: ValueInterval, b: ValueInterval) =>
-  a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
-
-/**
- * A parameter's values as the model reads them, in date order: each value
- * replaces those before it in the list over its own dates, so values that
- * overlap (a phase-in whose values each run to no end) end where the next
- * starts. ValueIntervalCollection.addInterval does the same, but also
- * joins equal neighbours and throws on dates it can't read, which a
- * read-only table must not.
- */
-function effectiveIntervals(intervals: ValueInterval[]): ValueInterval[] {
-  let effective: ValueInterval[] = [];
-  for (const interval of intervals) {
-    effective = [
-      ...effective.flatMap((earlier) => {
-        if (earlier.endDate < interval.startDate || earlier.startDate > interval.endDate) {
-          return [earlier];
-        }
-        const before =
-          earlier.startDate < interval.startDate
-            ? [{ ...earlier, endDate: shiftedDate(interval.startDate, -1) }]
-            : [];
-        const after =
-          earlier.endDate > interval.endDate
-            ? [{ ...earlier, startDate: shiftedDate(interval.endDate, 1) }]
-            : [];
-        return [...before, ...after];
-      }),
-      interval,
-    ];
-  }
-  return effective.sort(byStartDate);
-}
+const isIndexed = ({ indexing }: ValueInterval) => indexing !== undefined;
 
 /** A column's values by parameter, in a form two columns with the same values share. */
 function columnKey(values: Map<string, ValueInterval[]>): string {
@@ -433,7 +457,13 @@ function columnKey(values: Map<string, ValueInterval[]>): string {
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([name, intervals]) => [
         name,
-        intervals.map((interval) => [interval.startDate, interval.endDate, interval.value]),
+        intervals.map((interval) => [
+          interval.startDate,
+          interval.endDate,
+          interval.value,
+          // By what it says: two policies can state one indexing differently.
+          indexingOfProvision(interval),
+        ]),
       ])
   );
 }
@@ -442,7 +472,12 @@ function columnKey(values: Map<string, ValueInterval[]>): string {
  * The columns to show: those holding the same values share one, under each
  * heading, unless `join` is false, when each keeps its own.
  */
-function joinEqualColumns(columns: PolicyValuesColumn[], join = true): ShownColumn[] {
+function joinEqualColumns(
+  columns: PolicyValuesColumn[],
+  metadata: ParameterMetadataCollection,
+  countryId: string,
+  join = true
+): ShownColumn[] {
   const shown: Array<{
     headings: string[];
     key: string;
@@ -466,11 +501,24 @@ function joinEqualColumns(columns: PolicyValuesColumn[], join = true): ShownColu
       shown.push({ headings: [column.heading], key, values, comparedWith: !!column.comparedWith });
     }
   }
-  return shown.map(({ headings, values, comparedWith }) => ({
-    heading: headings.join(' / '),
-    values,
-    comparedWith,
-  }));
+  return shown.map(({ headings, values, comparedWith }) => {
+    const indexed = [...values].filter(([, intervals]) => intervals.some(isIndexed));
+    return {
+      heading: headings.join(' / '),
+      values,
+      byYear: new Map(
+        indexed
+          .map(([name, intervals]): [string, ValueInterval[]] => [
+            name,
+            valuesByYear(name, intervals, metadata, countryId),
+          ])
+          // Without its index, an indexed value stays as stored.
+          .filter(([, intervals]) => !intervals.some(isIndexed))
+      ),
+      indexed: indexed.length > 0,
+      comparedWith,
+    };
+  });
 }
 
 /** Every parameter a column sets, once each, in the order the columns give them. */
@@ -481,16 +529,6 @@ function parameterNames(columns: ShownColumn[]): string[] {
 /** `text` with its first letter lower case: "Current law" reads "current law" in brackets. */
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
-}
-
-/** The ISO date `days` days from `date`; `date` itself when it isn't one. */
-function shiftedDate(date: string, days: number): string {
-  const day = new Date(`${date.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(day.getTime())) {
-    return date;
-  }
-  day.setUTCDate(day.getUTCDate() + days);
-  return day.toISOString().slice(0, 10);
 }
 
 /**
@@ -546,14 +584,23 @@ function combinedSpan(spans: Span[]): Span | null {
   };
 }
 
-/** The tables of one column grid: how many there are, and how many value columns the widest shows. */
-interface ColumnGrid {
+/** What a table in a column grid shows between its name and date columns. */
+interface GridColumns {
+  /**
+   * Its value columns, the first (current law's) included, with any "Indexed
+   * to" that stands before the last of them.
+   */
+  valueColumns: number;
+  /** Whether "Indexed to" follows its last value column. */
+  endsIndexed: boolean;
+}
+
+/** The tables of one column grid: how many there are, and the most columns one shows. */
+interface ColumnGrid extends GridColumns {
   /** How many tables take part in the grid: with one alone, it has nothing to line up with. */
   tables: number;
-  /** The most value columns a table in the grid shows, the first (current law's) included. */
-  valueColumns: number;
-  /** Records how many value columns a table shows; the function it returns takes that away. */
-  register: (tableId: string, valueColumns: number) => () => void;
+  /** Records the columns a table shows; the function it returns takes that away. */
+  register: (tableId: string, columns: GridColumns) => () => void;
 }
 
 const ColumnGridContext = createContext<ColumnGrid | null>(null);
@@ -567,6 +614,9 @@ const GRID_COLUMN = 'tw:hidden tw:sm:table-column tw:@max-[48rem]/article:hidden
 /** A date column's width in a column grid, which holds "Jan 1, 2026" or "No end date". */
 const GRID_DATE_COLUMN_WIDTH = '7rem';
 
+/** The width in a column grid of the "Indexed to" that follows the last value column. */
+const GRID_INDEX_COLUMN_WIDTH = '7rem';
+
 /** A date column of a column grid: from the width at which the dates show (`DATES_WIDE`). */
 const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:hidden';
 
@@ -576,7 +626,8 @@ const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:h
  * with fewer value columns than the widest leaves blank columns after its
  * first. The first value column (current law, or a dynamic's default) and
  * the last (the reform) are then aligned in every table, and so are the
- * dates ("Start" and "End"), which each have one width too. A table
+ * dates ("Start" and "End"), which each have one width too. Where a table's
+ * reform is indexed, the others leave a blank column under its "Indexed to". A table
  * takes part while it loads and once it has rows: one alone, such as a
  * report's "Policy changes" with no "Model assumptions" after it, or beside
  * a table that loaded with nothing to show or failed, is laid out as
@@ -585,23 +636,23 @@ const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:h
  * headings may wrap, so a baseline's name keeps within its column.
  */
 export function PolicyValuesGrid({ children }: { children: ReactNode }) {
-  const [countsByTable, setCountsByTable] = useState<Record<string, number>>({});
-  const register = useCallback((tableId: string, valueColumns: number) => {
-    setCountsByTable((counts) =>
-      counts[tableId] === valueColumns ? counts : { ...counts, [tableId]: valueColumns }
-    );
+  const [columnsByTable, setColumnsByTable] = useState<Record<string, GridColumns>>({});
+  const register = useCallback((tableId: string, columns: GridColumns) => {
+    setColumnsByTable((byTable) => ({ ...byTable, [tableId]: columns }));
     return () =>
-      setCountsByTable((counts) => {
-        const remaining = { ...counts };
+      setColumnsByTable((byTable) => {
+        const remaining = { ...byTable };
         delete remaining[tableId];
         return remaining;
       });
   }, []);
-  const tables = Object.keys(countsByTable).length;
-  const valueColumns = Math.max(0, ...Object.values(countsByTable));
+  const shown = Object.values(columnsByTable);
+  const tables = shown.length;
+  const valueColumns = Math.max(0, ...shown.map((columns) => columns.valueColumns));
+  const endsIndexed = shown.some((columns) => columns.endsIndexed);
   const grid = useMemo(
-    () => ({ tables, valueColumns, register }),
-    [tables, valueColumns, register]
+    () => ({ tables, valueColumns, endsIndexed, register }),
+    [tables, valueColumns, endsIndexed, register]
   );
   return <ColumnGridContext.Provider value={grid}>{children}</ColumnGridContext.Provider>;
 }
@@ -614,6 +665,10 @@ export function PolicyValuesGrid({ children }: { children: ReactNode }) {
  * values start and end in any column, read against current law in the
  * period's start year. A column shows current law where its policy sets
  * nothing. On a narrow screen the values and dates fold under the name.
+ *
+ * An indexed value is one row: its amount when it starts, then what it is
+ * indexed to in a column after its policy's. The index opens a chart under
+ * the table of how it grows (`IndexedValues`).
  *
  * A list of names shows an option a row, by label: current law's list,
  * then what each policy takes out of it and puts in. On a narrow screen
@@ -643,15 +698,17 @@ export default function PolicyValuesTable({
   const storeParameters = useSelector(selectParameters);
   const metadata: ParameterMetadataCollection = parameters ?? storeParameters ?? {};
   const tableStyles = useReportTableStyles();
+  /** The parameter whose indexed values show under the table. */
+  const [openIndexedPath, setOpenIndexedPath] = useState<string | null>(null);
   // Dates as the country writes them: "Jan 1, 2026" in the US; in the UK,
   // the tax year ("2026-27") for a change from a year's start, else "1 Apr 2026".
   const dateText = (date: string) => changeDateLabel(date, countryId);
   // A UK period that ends before 6 April ends before the tax year a change
   // from 1 January reads as: it starts on "1 Jan 2026", not in "2026-27".
-  const startText = ({ startDate, endDate }: Span) =>
-    countryId === 'uk' && endDate < `${startDate.slice(0, 4)}-04-06`
-      ? dayLabel(startDate, countryId)
-      : dateText(startDate);
+  const endsBeforeTaxYear = ({ startDate, endDate }: Span) =>
+    countryId === 'uk' && endDate < `${startDate.slice(0, 4)}-04-06`;
+  const startText = (span: Span) =>
+    endsBeforeTaxYear(span) ? dayLabel(span.startDate, countryId) : dateText(span.startDate);
   const endText = (date: string) => (date === FOREVER ? 'No end date' : dateText(date));
   const spanText = (span: Span) =>
     span.endDate === FOREVER
@@ -670,7 +727,7 @@ export default function PolicyValuesTable({
   // in every table of the grid.
   const grid = useContext(ColumnGridContext);
   const inGrid = grid !== null && grid.tables > 1;
-  const shownColumns = joinEqualColumns(columns, !inGrid);
+  const shownColumns = joinEqualColumns(columns, metadata, countryId, !inGrid);
   const recordedByPath = new Map(
     (recorded ?? []).map((provision) => [
       provision.path,
@@ -683,13 +740,23 @@ export default function PolicyValuesTable({
   );
 
   const gridTableId = useId();
-  const ownValueColumns = 1 + shownColumns.length;
+  const scored = Boolean(billChanges && billChanges.length > 0);
+  // The tracker's write-up of a bill has its own words for each change, without an index.
+  const showsIndex = shownColumns.map((column) => column.indexed && !scored);
+  const endsIndexed = showsIndex.at(-1) ?? false;
+  const ownValueColumns =
+    1 + shownColumns.length + showsIndex.slice(0, -1).filter((shown) => shown).length;
   const registerInGrid = grid?.register;
   const blankColumnCount = inGrid ? Math.max(0, grid.valueColumns - ownValueColumns) : 0;
+  const blankCell = (key: string) => <td key={key} aria-hidden className={WIDE_ONLY} />;
   const blankCells = (rowKey: string) =>
-    Array.from({ length: blankColumnCount }, (_unused, index) => (
-      <td key={`${rowKey}-blank-${index}`} aria-hidden className={WIDE_ONLY} />
-    ));
+    Array.from({ length: blankColumnCount }, (_unused, index) =>
+      blankCell(`${rowKey}-blank-${index}`)
+    );
+  // Another table's "Indexed to" stands over a blank column of this one.
+  const gridEndsIndexed = inGrid && grid.endsIndexed;
+  const blankIndexCell = (rowKey: string) =>
+    gridEndsIndexed && !endsIndexed && blankCell(`${rowKey}-blank-index`);
 
   /** The law a recorded provision reads against on `date`: by date where the tracker kept it. */
   const recordedLawOn = (provision: RunReportProvision, date: string): unknown => {
@@ -745,12 +812,10 @@ export default function PolicyValuesTable({
     date: string,
     currentLaw: unknown
   ): CellValue => {
-    const intervals = column.values.get(path);
-    // By the dates' text: ValueIntervalCollection.getValueAtDate throws on a date it can't read.
-    const value = intervals ? intervalValueAt(intervals, date) : undefined;
-    return value === undefined
+    const inForce = inForceOn(column.values.get(path), date);
+    return inForce?.value === undefined
       ? { value: currentLaw, currentLaw: true }
-      : { value, currentLaw: false };
+      : policyCell(inForce, date, column.byYear.get(path));
   };
 
   const rowsFor = (path: string): PeriodRow[] => {
@@ -788,7 +853,7 @@ export default function PolicyValuesTable({
                 interval.startDate === period.startDate && interval.endDate === period.endDate
             );
           return own
-            ? { value: own.value, currentLaw: false }
+            ? policyCell(own, period.startDate, column.byYear.get(path))
             : cellOn(column, path, period.startDate, currentLaw);
         }),
       };
@@ -852,7 +917,6 @@ export default function PolicyValuesTable({
     return combinedSpan(named.map(({ span }) => span)) ?? sharedSpan;
   };
 
-  const scored = Boolean(billChanges && billChanges.length > 0);
   const groups: ParameterGroup[] = scored
     ? billChanges!.map((change, index) => ({
         key: `${change.label}-${index}`,
@@ -881,8 +945,11 @@ export default function PolicyValuesTable({
     (status === 'loading' && lastFinishedStatus !== 'error') ||
     (status === 'ready' && groups.length > 0);
   useLayoutEffect(
-    () => (takesPartInGrid ? registerInGrid?.(gridTableId, ownValueColumns) : undefined),
-    [takesPartInGrid, registerInGrid, gridTableId, ownValueColumns]
+    () =>
+      takesPartInGrid
+        ? registerInGrid?.(gridTableId, { valueColumns: ownValueColumns, endsIndexed })
+        : undefined,
+    [takesPartInGrid, registerInGrid, gridTableId, ownValueColumns, endsIndexed]
   );
 
   const frame = (content: ReactNode) =>
@@ -973,10 +1040,139 @@ export default function PolicyValuesTable({
         );
       }
     }
-    return cell.currentLaw
-      ? currentLawText(cell.value, group.unit, countryId)
-      : displayValue(cell.value, group.unit, countryId);
+    if (cell.currentLaw) {
+      return currentLawText(cell.value, group.unit, countryId);
+    }
+    const text = displayValue(cell.value, group.unit, countryId);
+    return cell.amountYear === undefined
+      ? text
+      : `${text} in ${reportYearLabel(String(cell.amountYear), countryId)}`;
   };
+  /** A value's index, which opens the parameter's indexed values where they are known. */
+  const indexedToCell = (group: ParameterGroup, cell: CellValue): ReactNode => {
+    if (!cell.index) {
+      return '—';
+    }
+    const indexed = indexedParameters.find(({ path }) => path === group.key);
+    const open = openIndexedPath === group.key;
+    return (
+      <IndexedTo
+        names={indexNames(cell.index, countryId, metadata)}
+        link={
+          indexed && {
+            parameter: indexed.label,
+            open,
+            onToggle: () => setOpenIndexedPath(open ? null : group.key),
+          }
+        }
+      />
+    );
+  };
+
+  /** The law a parameter's values change, by date, for a chart; undefined where it is not known. */
+  const lawOverTime = (group: ParameterGroup): ValueIntervalCollection | undefined => {
+    if (group.priorLawUnknown) {
+      return undefined;
+    }
+    const recordedLaw = recordedByPath.get(group.key)?.baselineIntervals;
+    const law =
+      priorLawBaseline && recordedLaw ? recordedLaw : (metadata[group.key]?.values ?? recordedLaw);
+    return law && Object.keys(law).length > 0 ? new ValueIntervalCollection(law) : undefined;
+  };
+
+  /** Whether a row runs from a year's start to its end, or has no end. */
+  const isWholeYear = ({ startDate, endDate }: Span): boolean => {
+    // A UK tax year starts on 6 April, and goes by its label from there too.
+    const yearStarts = countryId === 'uk' ? ['01-01', '04-06'] : ['01-01'];
+    return (
+      yearStarts.includes(startDate.slice(5)) &&
+      (endDate === FOREVER || endDate === `${startDate.slice(0, 4)}-12-31`)
+    );
+  };
+
+  /** "2027", "2100 onward", or, for part of a year, its dates or its one day. */
+  const yearText = (period: Span): string => {
+    if (isWholeYear(period)) {
+      const label = reportYearLabel(period.startDate.slice(0, 4), countryId);
+      return period.endDate === FOREVER ? `${label} onward` : label;
+    }
+    return period.startDate === period.endDate ? startText(period) : spanText(period);
+  };
+
+  /**
+   * A parameter's values as text, a row for each year in which a column sets
+   * it, up to the last in which a value or current law changes.
+   */
+  const yearRows = (group: ParameterGroup, valuesOfColumns: ValueInterval[][]) => {
+    const yearOf = (date: string) => Number(date.slice(0, 4));
+    const law = lawOverTime(group);
+    const values = valuesOfColumns.flat();
+    const firstYear = Math.min(...values.map(({ startDate }) => yearOf(startDate)));
+    const lastYear = Math.max(
+      ...values.map(({ startDate, endDate }) => yearOf(endDate === FOREVER ? startDate : endDate)),
+      ...(law?.getAllStartDates() ?? []).map(yearOf)
+    );
+    const yearStarts = Array.from(
+      { length: lastYear - firstYear + 1 },
+      (_unused, index) => `${firstYear + index}-01-01`
+    );
+    return datedPeriods(valuesOfColumns, yearStarts).map((period) => {
+      const { startDate } = period;
+      // Current law can change after a row for only part of a year has ended, so
+      // that row reads it on the first day its label names: "2028-29" starts on 6 April.
+      const namedByTaxYear =
+        countryId === 'uk' && startDate.endsWith('-01-01') && !endsBeforeTaxYear(period);
+      const lawDate = namedByTaxYear ? `${startDate.slice(0, 4)}-04-06` : startDate;
+      const lawThen = isWholeYear(period) ? undefined : law?.getValueAtDate(lawDate);
+      const currentLaw = lawThen ?? currentLawFor(group.key, startDate.slice(0, 4), startDate);
+      const lawText =
+        group.priorLawUnknown || currentLaw === undefined
+          ? '—'
+          : currentLawText(currentLaw, group.unit, countryId);
+      return {
+        year: yearText(period),
+        values: [
+          lawText,
+          ...valuesOfColumns.map((ownValues) => {
+            const inForce = inForceOn(ownValues, startDate);
+            return inForce ? displayValue(inForce.value, group.unit, countryId) : lawText;
+          }),
+        ],
+      };
+    });
+  };
+
+  // The parameters whose values in each year are known in every column.
+  const indexedParameters: IndexedParameter[] = scored
+    ? []
+    : groups.flatMap((group) => {
+        const path = group.key;
+        const indexedIn = shownColumns.filter((column) => column.values.get(path)?.some(isIndexed));
+        if (indexedIn.length === 0 || indexedIn.some((column) => !column.byYear.has(path))) {
+          return [];
+        }
+        const valuesOfColumns = shownColumns.map(
+          (column) => column.byYear.get(path) ?? column.values.get(path) ?? []
+        );
+        return [
+          {
+            path,
+            // Two parameters with one name go by their places in the model.
+            label:
+              groups.filter(({ name }) => name === group.name).length > 1
+                ? (group.breadcrumb ?? group.detail ?? path)
+                : group.name,
+            metadata:
+              metadata[path] ?? ({ parameter: path, unit: group.unit } as ParameterMetadata),
+            law: lawOverTime(group),
+            policies: shownColumns.flatMap(({ heading }, index) =>
+              valuesOfColumns[index].length > 0 ? [{ heading, values: valuesOfColumns[index] }] : []
+            ),
+            yearRows: () => yearRows(group, valuesOfColumns),
+          },
+        ];
+      });
+  const openIndexed = indexedParameters.find(({ path }) => path === openIndexedPath);
 
   /**
    * The narrow screen's lines under a name. One column: current law, then
@@ -1056,6 +1252,17 @@ export default function PolicyValuesTable({
                 </Fragment>
               ))}
             </span>
+          )}
+          {row.values.map(
+            (cell, index) =>
+              cell.index && (
+                <span key={`index-${index}`} className={NARROW_ONLY} style={foldDates}>
+                  {row.values.length > 1
+                    ? `${valueHeadings[index]}: ${lowerFirst(INDEXED_TO)} `
+                    : `${INDEXED_TO} `}
+                  {indexedToCell(group, cell)}
+                </span>
+              )
           )}
           {row.period && (
             <span className={DATES_NARROW} style={foldDates}>
@@ -1168,6 +1375,9 @@ export default function PolicyValuesTable({
                   style={{ width: GRID_VALUE_COLUMN_WIDTH }}
                 />
               ))}
+              {gridEndsIndexed && (
+                <col className={GRID_COLUMN} style={{ width: GRID_INDEX_COLUMN_WIDTH }} />
+              )}
               {['start', 'end'].map((date) => (
                 <col
                   key={date}
@@ -1190,21 +1400,28 @@ export default function PolicyValuesTable({
               </th>
               {blankCells('heading')}
               {valueHeadings.map((heading, index) => (
-                <th
-                  key={index}
-                  scope="col"
-                  className={WIDE_ONLY}
-                  style={tableStyles.head({
-                    ...valueHeaderCell,
-                    // In a column grid, a policy's heading may wrap, to keep within its width.
-                    ...(inGrid || heading.length > LONG_POLICY_HEADING
-                      ? longPolicyHeading
-                      : undefined),
-                  })}
-                >
-                  {heading}
-                </th>
+                <Fragment key={index}>
+                  <th
+                    scope="col"
+                    className={WIDE_ONLY}
+                    style={tableStyles.head({
+                      ...valueHeaderCell,
+                      // In a column grid, a policy's heading may wrap, to keep within its width.
+                      ...(inGrid || heading.length > LONG_POLICY_HEADING
+                        ? longPolicyHeading
+                        : undefined),
+                    })}
+                  >
+                    {heading}
+                  </th>
+                  {showsIndex[index] && (
+                    <th scope="col" className={WIDE_ONLY} style={tableStyles.head(headerCell)}>
+                      {INDEXED_TO}
+                    </th>
+                  )}
+                </Fragment>
               ))}
+              {blankIndexCell('heading')}
               <th scope="col" className={DATES_WIDE} style={tableStyles.head(headerCell)}>
                 Start
               </th>
@@ -1251,6 +1468,7 @@ export default function PolicyValuesTable({
                       {index === 0 ? group.written!.after : '—'}
                     </td>
                   ))}
+                  {blankIndexCell(group.key)}
                   {dateCells(group.written.dates)}
                 </tr>
               ) : (
@@ -1283,22 +1501,36 @@ export default function PolicyValuesTable({
                     </td>
                     {blankCells(`${group.key}-${rowIndex}`)}
                     {row.values.map((cell, index) => (
-                      <td
-                        key={index}
-                        className={WIDE_ONLY}
-                        style={{
-                          ...tableStyles.cell({
-                            ...bodyCell,
-                            ...rowPadding(rowIndex, group.rows.length, group.list),
-                            ...valueCell,
-                            ...(group.list ? listCell : undefined),
-                          }),
-                          ...(shownColumns[index].comparedWith ? plainValue : newValue),
-                        }}
-                      >
-                        {valueCellContent(group, row, cell)}
-                      </td>
+                      <Fragment key={index}>
+                        <td
+                          className={WIDE_ONLY}
+                          style={{
+                            ...tableStyles.cell({
+                              ...bodyCell,
+                              ...rowPadding(rowIndex, group.rows.length, group.list),
+                              ...valueCell,
+                              ...(group.list ? listCell : undefined),
+                            }),
+                            ...(shownColumns[index].comparedWith ? plainValue : newValue),
+                          }}
+                        >
+                          {valueCellContent(group, row, cell)}
+                        </td>
+                        {showsIndex[index] && (
+                          <td
+                            className={WIDE_ONLY}
+                            style={tableStyles.cell({
+                              ...bodyCell,
+                              ...rowPadding(rowIndex, group.rows.length, group.list),
+                              ...indexCell,
+                            })}
+                          >
+                            {indexedToCell(group, cell)}
+                          </td>
+                        )}
+                      </Fragment>
                     ))}
+                    {blankIndexCell(`${group.key}-${rowIndex}`)}
                     {dateCells(row.period, rowPadding(rowIndex, group.rows.length, group.list))}
                   </tr>
                 ))
@@ -1307,6 +1539,13 @@ export default function PolicyValuesTable({
           </tbody>
         </table>
       </ReportTableScroll>
+      {openIndexed && (
+        <IndexedValues
+          parameter={openIndexed}
+          headings={[currentLawHeading, ...valueHeadings]}
+          named={groups.length > 1}
+        />
+      )}
     </>
   );
 }

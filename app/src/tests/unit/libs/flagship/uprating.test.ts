@@ -9,8 +9,21 @@ import {
   growthOf,
   growthOptions,
   growthTiming,
+  indexNames,
   roundValue,
+  valuesByYear,
 } from '@/libs/flagship/uprating';
+import {
+  CPI_INDEXING,
+  CPI_U_PATH,
+  HELD_IN_2028,
+  INDEXED_CHANGE,
+  INDEXED_CHANGE_BY_YEAR,
+  INDEXED_POLICY_METADATA,
+  METADATA_WITHOUT_INDEX,
+  RESUMED_CHANGE,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { ParameterMetadata, ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 const param = (unit: string, values: Record<string, number>) =>
@@ -77,6 +90,191 @@ describe('grownIntervals', () => {
     expect(grownIntervals(18000, 2026, 2028, 'fixed', INDEXED, PARAMETERS)).toEqual([
       { startDate: '2026-01-01', endDate: FOREVER, value: 18000 },
     ]);
+  });
+});
+
+describe('growthOptions with an index the menu does not offer', () => {
+  const OTHER_INDEX = 'gov.example.index';
+  const withOtherIndex = {
+    ...PARAMETERS,
+    [OTHER_INDEX]: { ...param('/1', { '2026-01-01': 1 }), label: 'Example index' },
+  };
+  const labels = (chosen: string, parameters: ParameterMetadataCollection = withOtherIndex) =>
+    growthOptions('us', [SCHEDULED], parameters, chosen).map((option) => option.label);
+
+  test('given a change that grows with one then the menu lists it too, by its name', () => {
+    expect(labels(OTHER_INDEX)).toEqual(['None', 'CPI-U', 'Example index']);
+    expect(labels(OTHER_INDEX, PARAMETERS)).toEqual(['None', 'CPI-U', OTHER_INDEX]);
+  });
+
+  test("given a change that grows at current law's rate, where current law does not grow, then the menu lists it", () => {
+    expect(labels('current_law')).toEqual(['None', 'CPI-U', "Current law's rate"]);
+  });
+
+  test('given a change that grows with an offered index then the menu is the usual one', () => {
+    expect(labels('gov.bls.cpi.cpi_u')).toEqual(['None', 'CPI-U']);
+  });
+});
+
+describe('indexNames', () => {
+  test.each([
+    ['one the menu offers', 'gov.bls.cpi.cpi_u', ['CPI-U']],
+    ["current law's own growth", 'current_law', ["Current law's rate"]],
+    ['a value that holds', 'fixed', []],
+    ['no growth', undefined, []],
+    ['one the menu does not offer', 'gov.other.index', ['Other index']],
+    ['one whose name is not loaded', 'gov.unloaded.index', ['gov.unloaded.index']],
+  ])('given %s then it says what the value grows with', (_index, growth, expected) => {
+    const parameters = {
+      'gov.other.index': { ...param('index', {}), label: 'Other index' },
+    } as unknown as ParameterMetadataCollection;
+
+    expect(indexNames(growth, 'us', parameters)).toEqual(expected);
+  });
+});
+
+describe('roundValue as core rounds', () => {
+  test('given a multiple finer than a cent then the value keeps its decimals', () => {
+    expect(roundValue(0.12345, { roundTo: 0.001, round: 'nearest' })).toBe(0.123);
+  });
+
+  test('given a half that a float puts just below one then it still rounds up', () => {
+    // 1.005 ÷ 0.01 is 100.49999999999999 in a float.
+    expect(roundValue(1.005, { roundTo: 0.01, round: 'nearest' })).toBe(1.01);
+  });
+});
+
+describe('valuesByYear', () => {
+  const yearly = (change = {}, parameters = INDEXED_POLICY_METADATA) =>
+    valuesByYear(STANDARD_DEDUCTION_PATH, [{ ...INDEXED_CHANGE, ...change }], parameters, 'us');
+
+  test('given an indexed change then it has the value core gives each year', () => {
+    expect(yearly()).toEqual(INDEXED_CHANGE_BY_YEAR);
+  });
+
+  test('given changes that are not indexed then they stay as they are', () => {
+    const plain = [{ startDate: '2026-01-01', endDate: FOREVER, value: 18000 }];
+
+    expect(valuesByYear(STANDARD_DEDUCTION_PATH, plain, INDEXED_POLICY_METADATA, 'us')).toEqual(
+      plain
+    );
+  });
+
+  test('given a change within a year and an end then it keeps its own first and last day', () => {
+    expect(yearly({ startDate: '2026-07-01', endDate: '2028-06-30' })).toEqual([
+      { startDate: '2026-07-01', endDate: '2027-12-31', value: 18000 },
+      { startDate: '2028-01-01', endDate: '2028-06-30', value: 19050 },
+    ]);
+  });
+
+  test('given a later value then it replaces the years of the indexed one that it covers', () => {
+    const later = { startDate: '2028-01-01', endDate: '2028-12-31', value: 30000 };
+
+    expect(
+      valuesByYear(STANDARD_DEDUCTION_PATH, [INDEXED_CHANGE, later], INDEXED_POLICY_METADATA, 'us')
+    ).toEqual([INDEXED_CHANGE_BY_YEAR[0], later, INDEXED_CHANGE_BY_YEAR[2]]);
+  });
+
+  test('given a value inside its dates and an index whose values are not loaded then every value stays as stored', () => {
+    const stored = [INDEXED_CHANGE, HELD_IN_2028];
+
+    expect(valuesByYear(STANDARD_DEDUCTION_PATH, stored, METADATA_WITHOUT_INDEX, 'us')).toEqual(
+      stored
+    );
+  });
+
+  test.each([
+    ['in a year the index grows', '2029-01-01', 19800],
+    ['within a year', '2028-07-01', 19050],
+    ["after the index's last year", '2032-01-01', 19800],
+  ])(
+    'given a part that resumes %s then it starts at the value it had grown to',
+    (_when, startDate, value) => {
+      const [first] = valuesByYear(
+        STANDARD_DEDUCTION_PATH,
+        [{ ...RESUMED_CHANGE, startDate }],
+        INDEXED_POLICY_METADATA,
+        'us'
+      );
+
+      expect(first).toMatchObject({ startDate, value });
+    }
+  );
+
+  test("given a part that resumes and first grew in the index's last year then it starts at the value it had grown to", () => {
+    const grewIn2029 = {
+      ...RESUMED_CHANGE,
+      startDate: '2032-01-01',
+      indexing: {
+        ...CPI_INDEXING,
+        grow_from: { base: { period: 2026, value: 18000, first_year: 2029 } },
+      },
+    };
+
+    expect(
+      valuesByYear(STANDARD_DEDUCTION_PATH, [grewIn2029], INDEXED_POLICY_METADATA, 'us')
+    ).toEqual([{ startDate: '2032-01-01', endDate: FOREVER, value: 19800 }]);
+  });
+
+  test('given a year in which the index has no value then the value of the year before holds', () => {
+    const cpi = INDEXED_POLICY_METADATA[CPI_U_PATH];
+    const missingIn2029 = {
+      ...INDEXED_POLICY_METADATA,
+      [CPI_U_PATH]: { ...cpi, values: { ...cpi.values, '2029-01-01': null } },
+    } as unknown as ParameterMetadataCollection;
+
+    expect(yearly({}, missingIn2029)).toEqual([
+      INDEXED_CHANGE_BY_YEAR[0],
+      { startDate: '2028-01-01', endDate: FOREVER, value: 19050 },
+    ]);
+  });
+
+  test("given no index and no timing then it grows at current law's rate from its own year", () => {
+    // 18,000 × 16,500 ÷ 16,100 = 18,447.2; × 16,950 = 18,950.3; × 17,400 = 19,453.4
+    expect(
+      yearly({ indexing: { rounding: { type: 'nearest', interval: 1 } } }).map(
+        (interval) => interval.value
+      )
+    ).toEqual([18000, 18447, 18950, 19453]);
+  });
+
+  test("given a UK change then the index is read on 30 April, as core's UK example is", () => {
+    const allowance = 'gov.dwp.example.amount';
+    const priceIndex = 'gov.economic_assumptions.indices.obr.consumer_price_index';
+
+    expect(
+      valuesByYear(
+        allowance,
+        [
+          {
+            startDate: '2026-01-01',
+            endDate: FOREVER,
+            value: 1040,
+            indexing: {
+              index: { parameter: priceIndex },
+              grow_from: { base: { period: 2026, first_year: 2027 } },
+              rounding: { type: 'nearest', interval: 1 },
+            },
+          },
+        ],
+        {
+          [allowance]: param('currency-GBP', { '2026-04-01': 1000 }),
+          [priceIndex]: param('/1', {
+            '2026-01-01': 100,
+            '2026-04-06': 104,
+            '2027-04-06': 107,
+            '2028-04-06': 109,
+          }),
+        },
+        'uk'
+      ).map((interval) => interval.value)
+    ).toEqual([1040, 1070, 1090]);
+  });
+
+  test('given an index whose values are not loaded then the change stays indexed, not held fixed', () => {
+    const { [CPI_U_PATH]: _index, ...withoutIndex } = INDEXED_POLICY_METADATA;
+
+    expect(yearly({}, withoutIndex)).toEqual([{ ...INDEXED_CHANGE, indexing: CPI_INDEXING }]);
   });
 });
 

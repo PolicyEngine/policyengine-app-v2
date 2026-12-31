@@ -215,7 +215,12 @@ export function useDraftBaseline(draft: DraftReform) {
     retry: baselineParameters.retry,
     /** The draft changes just what its comparison changes: the report would show no change. */
     matchesDraft:
-      !!reform && draftChanges.length > 0 && sameReformParameters(baselineChanges, draftChanges),
+      !!reform &&
+      draftChanges.length > 0 &&
+      sameReformParameters(baselineChanges, draftChanges, {
+        currentLaw,
+        countryId: draft.countryId,
+      }),
   };
 }
 

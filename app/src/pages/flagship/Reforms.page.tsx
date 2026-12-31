@@ -79,6 +79,7 @@ import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys, savedReportGrowthSettings } from '@/libs/flagship/runReport';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { billParameterNames, policyParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import { formatBudgetaryImpact } from '@/utils/formatPowers';
@@ -269,7 +270,7 @@ export default function ReformsPage() {
   // write-up (UT SB60's reform and baseline are swapped) would score
   // another change, so neither a report nor a draft starts from them.
   const billScoresOtherChange = (bill: TrackedBill) =>
-    !billIsLaw(bill) && billScoresOtherThanWriteUp(bill.provisions, bill.changes);
+    !billIsLaw(bill) && billScoresOtherThanWriteUp(bill.provisions, bill.changes, parameters);
 
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (haystack: string) =>
@@ -330,7 +331,7 @@ export default function ReformsPage() {
   // it opens (see useEnsureV3Parameters), and a saved reform's with what
   // its run sends (useSavedReformRunInputs).
   const viewedNames = useMemo(
-    () => (selectedBill ? selectedBill.provisions.map((provision) => provision.path) : []),
+    () => (selectedBill ? billParameterNames(selectedBill.provisions) : []),
     [selectedBill]
   );
   const viewedParameters = useEnsureV3Parameters(viewedNames);
@@ -452,6 +453,10 @@ export default function ReformsPage() {
               status={parametersFailed ? 'error' : parametersWaiting ? 'loading' : 'ready'}
               onRetry={viewedParameters.retry}
             />
+          ) : selectedBill.provisionsUnreadable ? (
+            <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
+              This bill's changes could not be loaded.
+            </Text>
           ) : (
             <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
               Parameter mapping for this bill hasn't been published yet — report and draft actions
@@ -763,12 +768,13 @@ export default function ReformsPage() {
                 splitDynamicParameters(modelAssumptions.catalog, reformParameters);
               const changedPaths = policyParameters.map((parameter) => parameter.name);
               // On the v2 routes the parameter list holds only what has
-              // loaded, so the changes' own parameters load first: a name the
+              // loaded, so the changes' own parameters load first, with the
+              // indexes their values grow with: a name the
               // catalog lacks is then known. A load that fails leaves them
               // unjudged, as an API check that cannot be made does.
-              const changesLoaded = Promise.resolve(loadParameters(changedPaths)).catch(
-                () => undefined
-              );
+              const changesLoaded = Promise.resolve(
+                loadParameters(policyParameterNames(policyParameters))
+              ).catch(() => undefined);
               // A v2 report's record names no v1 report: its check is the fallback below.
               const reportedMissing = await (
                 report.apiReportId

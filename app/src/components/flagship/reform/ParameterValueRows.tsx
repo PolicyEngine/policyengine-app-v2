@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { IconChevronDown, IconX } from '@tabler/icons-react';
 import { STATE_NAMES } from '@/api/billFeed';
+import IndexedTo, { INDEXED_TO } from '@/components/flagship/IndexedTo';
 import { ListText } from '@/components/flagship/ListChangeText';
 import { SkeletonLine } from '@/components/flagship/states';
 import { colors, spacing, typography } from '@/designTokens';
@@ -43,6 +44,12 @@ export interface ParameterValueRow {
   editable?: boolean;
   /** Whether the value is a change; by default, whether it differs from `baseline`. */
   changed?: boolean;
+  /** What the change grows with, for a value that is indexed: one index or several. */
+  indexedTo?: readonly string[];
+  /** "Indexed to" in full, on hover: a growth that starts late or from another year. */
+  indexedToTitle?: string;
+  /** In place of `indexedTo`'s text: what says and changes what the value is indexed to. */
+  indexing?: React.ReactNode;
   /** When the change applies, for a row whose name doesn't say it. */
   effective?: string;
   /** "Effective" in full, on hover, where the text is short for it. */
@@ -56,6 +63,12 @@ export interface ParameterValueRow {
   list?: { original?: unknown; names?: readonly string[]; dates?: NameListWindow };
 }
 
+/** What a row says of its change beside its value: when it applies, and what it is indexed to. */
+export type RowPeriod = Pick<
+  ParameterValueRow,
+  'effective' | 'effectiveTitle' | 'indexedTo' | 'indexedToTitle' | 'indexing'
+>;
+
 /** Rows that belong together: under one name, with one pair of buttons, or both. */
 export interface ParameterValueBlock {
   key: string;
@@ -67,6 +80,9 @@ export interface ParameterValueBlock {
     title?: string;
     /** In "New value"'s column: how many of its values changed, or what changed. */
     summary?: React.ReactNode;
+    /** What its changed values grow with: every index they use. */
+    indexedTo?: readonly string[];
+    indexedToTitle?: string;
     effective?: string;
     effectiveTitle?: string;
   };
@@ -208,7 +224,9 @@ const shownLists = (row: ParameterValueRow): ShownLists => ({
 
 interface Columns {
   layout: 'page' | 'card';
-  /** Some row says when it applies. */
+  /** Some row says what its value is indexed to. */
+  indexed: boolean;
+  /** Some row says when it applies, as an indexed one does. */
   effective: boolean;
   /** Some row has buttons. */
   buttons: boolean;
@@ -218,6 +236,9 @@ interface Columns {
   dates: boolean;
 }
 
+/** The "Indexed to" column on a page, narrower where the names need its room. */
+const INDEXED_TO_WIDTH = 'clamp(100px, 12cqw, 130px)';
+
 /**
  * The columns at each width of the rows' own container: below 600px,
  * as on a phone and in the report's panel, a row has two parts, its first
@@ -226,6 +247,7 @@ interface Columns {
  */
 function columnTemplates({
   layout,
+  indexed,
   effective,
   buttons,
   lists,
@@ -233,29 +255,44 @@ function columnTemplates({
 }: Columns): React.CSSProperties {
   const row = (...tracks: (string | false)[]) => tracks.filter(Boolean).join(' ');
   const last = buttons && '52px';
+  // Alone after the values, an index has more room than a date does.
+  const indexOnly = indexed && !effective;
   const templates = {
     // Current law shows an amount whole. In a card on a phone, which is
     // narrower than a page, "2026 onward" takes two rows of text for that.
     // On a page it does so only where the values need its room, and beside
     // dates sooner. From 390px the lists of the report's panel line up,
     // whatever they hold.
-    '--rows-narrow': !effective
-      ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
-      : layout === 'card'
-        ? `minmax(0, 1fr) minmax(${dates ? '136px' : '0'}, 1.3fr) clamp(${dates ? '56px' : '66px'}, 18cqw, 90px)`
-        : dates
-          ? 'minmax(0, 1fr) minmax(136px, 1.25fr) clamp(56px, 100cqw - 304px, 86px)'
-          : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) clamp(56px, 100cqw - 270px, 86px)`,
+    '--rows-narrow': indexOnly
+      ? 'minmax(0, 1fr) minmax(0, 1.2fr) clamp(84px, 27cqw, 120px)'
+      : !effective
+        ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
+        : layout === 'card'
+          ? `minmax(0, 1fr) minmax(${dates ? '136px' : '0'}, 1.3fr) clamp(${dates ? '56px' : '66px'}, 18cqw, 90px)`
+          : dates
+            ? 'minmax(0, 1fr) minmax(136px, 1.25fr) clamp(56px, 100cqw - 304px, 86px)'
+            : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) clamp(56px, 100cqw - 270px, 86px)`,
     ...(layout === 'card'
       ? {
           '--rows-medium': row(
             'minmax(0, 1fr)',
             dates ? '140px' : '120px',
             '150px',
-            effective && '90px',
+            indexOnly ? '120px' : effective && '90px',
             last
           ),
-          '--rows-wide': row('220px', '150px', '180px', effective && '160px', last),
+          '--rows-wide': indexOnly
+            ? row('220px', '150px', '180px', '160px', last)
+            : indexed
+              ? row(
+                  'minmax(0, 220px)',
+                  'minmax(110px, 150px)',
+                  'minmax(140px, 180px)',
+                  'minmax(90px, 130px)',
+                  'minmax(90px, 120px)',
+                  last
+                )
+              : row('220px', '150px', '180px', effective && '160px', last),
         }
       : lists
         ? {
@@ -266,7 +303,9 @@ function columnTemplates({
               effective && '90px',
               last
             ),
-            '--rows-wide': row('minmax(0, 1fr)', '24%', '26%', effective && '136px', last),
+            '--rows-wide': indexed
+              ? row('minmax(0, 1fr)', '20%', '22%', INDEXED_TO_WIDTH, '110px', last)
+              : row('minmax(0, 1fr)', '24%', '26%', effective && '136px', last),
           }
         : {
             '--rows-medium': row(
@@ -276,11 +315,26 @@ function columnTemplates({
               effective && '90px',
               last
             ),
-            '--rows-wide': row('minmax(0, 1fr)', '150px', '150px', effective && '150px', last),
+            '--rows-wide': indexed
+              ? row(
+                  'minmax(0, 1fr)',
+                  dates ? '150px' : '130px',
+                  '150px',
+                  INDEXED_TO_WIDTH,
+                  '110px',
+                  last
+                )
+              : row('minmax(0, 1fr)', '150px', '150px', effective && '150px', last),
           }),
   };
   return templates as React.CSSProperties;
 }
+
+/**
+ * "Indexed to" and "Effective": a column each from 800px. Below that they
+ * share one, "Indexed to" above, so the amounts keep their room.
+ */
+const INDEX_AND_DATES = 'tw:min-w-0 tw:@min-[800px]:contents';
 
 const ROW_GRID =
   'tw:grid tw:gap-x-2 tw:gap-y-1.5 tw:@min-[600px]:gap-x-3 tw:[grid-template-columns:var(--rows-narrow)] tw:@min-[600px]:[grid-template-columns:var(--rows-medium)] tw:@min-[800px]:[grid-template-columns:var(--rows-wide)]';
@@ -364,10 +418,20 @@ function Headings({
           <span role="columnheader" style={headingText}>
             New value
           </span>
-          {columns.effective && (
-            <span role="columnheader" style={headingText}>
-              Effective
-            </span>
+          {columns.indexed && columns.effective ? (
+            <div role="presentation" className={INDEX_AND_DATES} style={headingText}>
+              {[INDEXED_TO, 'Effective'].map((heading) => (
+                <span key={heading} role="columnheader" style={{ display: 'block' }}>
+                  {heading}
+                </span>
+              ))}
+            </div>
+          ) : (
+            (columns.indexed || columns.effective) && (
+              <span role="columnheader" style={headingText}>
+                {columns.indexed ? INDEXED_TO : 'Effective'}
+              </span>
+            )
           )}
         </>
       )}
@@ -478,8 +542,39 @@ function NewValue({ row, onFocus }: { row: ParameterValueRow; onFocus?: (path: s
   return <InputBox row={row} onFocus={onFocus} />;
 }
 
-/** When a change applies, as text. */
-function Effective({ text, title }: { text?: string; title?: string }) {
+/** A row's "Indexed to" and "Effective", each where some row has one. */
+function PeriodCells({
+  columns,
+  period,
+}: {
+  columns: Pick<Columns, 'indexed' | 'effective'>;
+  period: RowPeriod;
+}) {
+  const index = columns.indexed && (
+    <div role="cell" className="tw:min-w-0">
+      <Note title={period.indexedToTitle}>
+        {period.indexing ?? <IndexedTo names={period.indexedTo ?? []} />}
+      </Note>
+    </div>
+  );
+  const effective = columns.effective && (
+    <div role="cell" className="tw:min-w-0">
+      <Note title={period.effectiveTitle}>{period.effective}</Note>
+    </div>
+  );
+  if (!index || !effective) {
+    return index || effective;
+  }
+  return (
+    <div role="presentation" className={INDEX_AND_DATES}>
+      {index}
+      {effective}
+    </div>
+  );
+}
+
+/** What a row says beside its value, as text: what it is indexed to, or when it applies. */
+function Note({ title, children }: { title?: string; children?: React.ReactNode }) {
   return (
     <span
       title={title}
@@ -490,9 +585,11 @@ function Effective({ text, title }: { text?: string; title?: string }) {
         lineHeight: typography.lineHeight.snug,
         color: colors.text.secondary,
         minWidth: 0,
+        // An index's name can hold a word longer than a phone's column.
+        overflowWrap: 'anywhere',
       }}
     >
-      {text}
+      {children}
     </span>
   );
 }
@@ -704,7 +801,7 @@ function ChecklistRow({
       {/* Not changed yet, it keeps the room its date takes, so a change moves neither box. */}
       {row.effective !== undefined && (
         <HeadedField heading="Effective" className="tw:w-[90px]">
-          <Effective text={row.effective} title={row.effectiveTitle} />
+          <Note title={row.effectiveTitle}>{row.effective}</Note>
         </HeadedField>
       )}
     </div>
@@ -792,6 +889,10 @@ export default function ParameterValueRows({
   const checklists = everyRow.filter(hasChecklist);
   const columns: Columns = {
     layout,
+    indexed: blocks.some(
+      ({ heading, rows }) =>
+        heading?.indexedTo?.length || rows.some((row) => row.indexing || row.indexedTo?.length)
+    ),
     // A list of parameters keeps all its columns, whatever its rows say.
     effective:
       layout === 'page' ||
@@ -883,7 +984,8 @@ export default function ParameterValueRows({
 
   /** A name over a block's rows, with what changed in them and the block's buttons. */
   const headingRow = (block: ParameterValueBlock) => {
-    const { name, title, summary, effective, effectiveTitle } = block.heading!;
+    const { name, title, summary, indexedTo, indexedToTitle, effective, effectiveTitle } =
+      block.heading!;
     const buttons = hasButtons(block);
     const nameSpan = summary
       ? 'tw:@min-[600px]:col-span-2'
@@ -904,20 +1006,23 @@ export default function ParameterValueRows({
         {summary && (
           <div
             role="cell"
-            // With no date after it, it has that column too.
+            // With no date after it, it has the columns after it too.
             className={`tw:min-w-0 ${
               effective
                 ? 'tw:@max-[600px]:col-[1/-2]'
-                : `tw:@max-[600px]:col-span-full ${columns.effective ? 'tw:@min-[600px]:col-span-2' : ''}`
+                : `tw:@max-[600px]:col-span-full ${columns.effective ? 'tw:@min-[600px]:col-span-2' : ''} ${
+                    columns.indexed ? 'tw:@min-[800px]:col-span-3' : ''
+                  }`
             }`}
           >
             {summary}
           </div>
         )}
         {effective && (
-          <div role="cell" className="tw:min-w-0">
-            <Effective text={effective} title={effectiveTitle} />
-          </div>
+          <PeriodCells
+            columns={columns}
+            period={{ indexedTo, indexedToTitle, effective, effectiveTitle }}
+          />
         )}
         {buttons && <BlockButtons block={block} name={block.label ?? name} />}
       </>
@@ -986,8 +1091,9 @@ export default function ParameterValueRows({
         first,
         key,
         // Beside a list's options a row reads from the top; open and unchanged, it only counts them.
+        // So does one beside its dates, but an index is one row of text beside one of boxes.
         topAligned:
-          Boolean(row.control) ||
+          Boolean(row.control && !row.indexing) ||
           ((isNameList(row.value) || isNameList(row.baseline)) && (!block.open || isChanged(row))),
         placed: !controlFirst ? '' : row === firstRow ? CONTROL_FIRST.part : CONTROL_FIRST.laterRow,
       },
@@ -1011,11 +1117,7 @@ export default function ParameterValueRows({
         >
           <NewValue row={row} onFocus={onFocus} />
         </div>
-        {columns.effective && (
-          <div role="cell" className="tw:min-w-0">
-            <Effective text={row.effective} title={row.effectiveTitle} />
-          </div>
-        )}
+        <PeriodCells columns={columns} period={row} />
         {buttons && <BlockButtons block={block} name={block.label ?? row.name ?? row.label} />}
       </>
     );
@@ -1104,7 +1206,14 @@ export function ParameterValueRowsSkeleton({
   rows: number;
 }) {
   const words = useDraftListWords();
-  const columns: Columns = { layout, effective: true, buttons: true, lists: false, dates: false };
+  const columns: Columns = {
+    layout,
+    indexed: false,
+    effective: true,
+    buttons: true,
+    lists: false,
+    dates: false,
+  };
   const boxHeight = tallBoxes ? 44 : 36;
   return (
     <div className="tw:@container" style={{ fontFamily: typography.fontFamily.primary }}>

@@ -14,10 +14,14 @@ import {
   loadProvisionsIntoDraft,
   setDraftHousehold,
 } from '@/libs/draftReform';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import type { ReportToChange } from '@/libs/flagship/reportToChange';
-import { SavedReportMoveError } from '@/libs/flagship/runReport';
+import { provisionParameters, SavedReportMoveError } from '@/libs/flagship/runReport';
 import { store } from '@/store';
-import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import {
+  seedDeductionMetadata,
+  seedMetadata,
+} from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   FLAT_CTC_PROVISION,
   OTHER_REPORT_RECORD,
@@ -48,6 +52,12 @@ import {
   seedCreditMaximumMetadata,
 } from '@/tests/fixtures/hooks/useRecomputeReportMocks';
 import { PICKED_FAMILY } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
+import {
+  CPI_U_PATH,
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_METADATA,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 
 const mockRunFlagshipReport = vi.fn();
 vi.mock('@/libs/flagship/runReport', async (importOriginal) => ({
@@ -282,6 +292,72 @@ describe('useRecomputeReport', () => {
         parameters: CHANGED_PARAMETERS,
       });
       expect(mockReformStore.create).not.toHaveBeenCalled();
+    });
+
+    describe('given the saved reform has an indexed value, which the report holds as its value in each year', () => {
+      const provisions = provisionsFromPolicy(
+        { parameters: INDEXED_PARAMETERS },
+        INDEXED_POLICY_METADATA,
+        '2028'
+      );
+
+      const loadIndexedPolicyMetadata = () =>
+        seedMetadata({
+          countryId: 'us',
+          parameters: INDEXED_POLICY_METADATA,
+          regions: [],
+          firstYear: 2025,
+          lastYear: 2029,
+        });
+
+      beforeEach(() => {
+        mockReformStore.findMine.mockResolvedValue([
+          { ...REPORT_REFORM, parameters: INDEXED_PARAMETERS },
+        ]);
+      });
+
+      test('then a change of the report changes that reform, and saves no other', async () => {
+        // Given
+        mockLoadParameters.mockImplementation(async () => loadIndexedPolicyMetadata());
+        const { result } = renderRecompute();
+
+        // When
+        await act(() =>
+          result.current.recompute({
+            ...VALUE_CHANGE,
+            report: { ...REPORT_TO_CHANGE, parameters: provisionParameters(provisions) },
+          })
+        );
+
+        // Then
+        expect(mockLoadParameters).toHaveBeenCalledWith([CPI_U_PATH, STANDARD_DEDUCTION_PATH]);
+        expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
+          parameters: CHANGED_PARAMETERS,
+        });
+        expect(mockReformStore.create).not.toHaveBeenCalled();
+      });
+
+      test('then a new report with the same changes is filed under that reform', async () => {
+        // Given: the page has loaded what its changes need, to show them
+        loadIndexedPolicyMetadata();
+        const { result } = renderRecompute();
+
+        // When
+        await act(() =>
+          result.current.createReport({
+            ...VALUE_CHANGE,
+            valuesChanged: false,
+            provisions,
+            parameters: provisionParameters(provisions),
+            title: OWN_REPORT_TITLE,
+            sourceNote: '',
+          })
+        );
+
+        // Then
+        expect(mockReformStore.create).not.toHaveBeenCalled();
+        expect(mockRunFlagshipReport).toHaveBeenCalledOnce();
+      });
     });
 
     test('given the saved reform also holds a parameter the model no longer has then it takes the new values', async () => {

@@ -40,7 +40,16 @@ export default function ChartExplanation({
           <IconInfoCircle size={14} /> About this chart
         </button>
       </TooltipTrigger>
-      <TooltipContent style={{ maxWidth: '45ch' }}>{children}</TooltipContent>
+      <TooltipContent
+        arrow={false}
+        sideOffset={4}
+        // White with a grey border, as InfoIconButton's explanation is. The note's
+        // own pale grey, for a chart opened large, would be too faint in here.
+        className="tw:bg-popover tw:text-popover-foreground tw:border tw:py-2 tw:shadow-md tw:[&_*]:text-inherit! tw:[&_*]:text-xs!"
+        style={{ maxWidth: '45ch' }}
+      >
+        {children}
+      </TooltipContent>
     </Tooltip>
   );
 }

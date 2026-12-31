@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { convertParametersToPolicyJson } from '@/adapters/conversionHelpers';
 import {
   ApiReformStore,
   getReformStore,
@@ -6,6 +7,9 @@ import {
   parametersFromPolicyJson,
   ReformNotFoundError,
 } from '@/api/reformStore';
+import { FOREVER } from '@/constants';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provisionPeriods } from '@/libs/flagship/runReport';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import {
   ASSOCIATION_IDS,
@@ -21,6 +25,18 @@ import {
   v1PolicyContent,
 } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import { KEPT_PARAMETER_CHANGE } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
+import {
+  CPI_GROWTH_SETTINGS,
+  CPI_INDEXING,
+  INDEXED_CHANGE_BY_YEAR,
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_JSON,
+  INDEXED_POLICY_METADATA,
+  INTERRUPTED_CHANGE_BY_YEAR,
+  INTERRUPTED_POLICY_JSON,
+  RESUMED_CHANGE,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
 const mockReformInput: Omit<Reform, 'id' | 'createdAt' | 'updatedAt'> = {
@@ -323,6 +339,19 @@ describe('ApiReformStore', () => {
     });
   });
 
+  it('given a v1 policy with a change in an unknown form, when listed, then the reform says its changes could not be loaded', async () => {
+    // Given
+    const { store, fetchMock, fetchPolicy } = apiReformStore();
+    fetchMock.mockResolvedValue(pageResponse([reformRow]));
+    fetchPolicy.mockResolvedValue(v1PolicyContent({ 'gov.example': { ETERNITY: 1 } }));
+
+    // When
+    const [reform] = await store.findMine('us');
+
+    // Then
+    expect(reform).toMatchObject({ parameters: [], parametersUnavailable: true });
+  });
+
   it('given a v1 policy that sets parameters the model no longer has, when listed, then the reform names them', async () => {
     // Given
     const { store, fetchMock, fetchPolicy } = apiReformStore();
@@ -475,6 +504,102 @@ describe('parametersFromPolicyJson', () => {
         values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: true }],
       },
     ]);
+  });
+
+  it('reads an onward key as no end date', () => {
+    // Given: the same change, with no end as core writes it and with the far end the app writes
+    const onward = { 'gov.example': { '2026-01-01.onward': 3600 } };
+    const farEnd = { 'gov.example': { '2026-01-01.2100-12-31': 3600 } };
+
+    // When
+    const read = parametersFromPolicyJson(onward);
+
+    // Then
+    expect(read).toEqual([
+      {
+        name: 'gov.example',
+        values: [{ startDate: '2026-01-01', endDate: FOREVER, value: 3600 }],
+      },
+    ]);
+    expect(read).toEqual(parametersFromPolicyJson(farEnd));
+  });
+
+  it('reads values in the order they start, as core applies them, whatever order they are stored in', () => {
+    // Given: API v1's database gives the shorter key first
+    const stored = {
+      [STANDARD_DEDUCTION_PATH]: { '2028-01-01.onward': 30000, '2026-01-01.2030-12-31': 18000 },
+    };
+
+    // When
+    const [withMetadata] = parametersFromPolicyJson(stored, INDEXED_POLICY_METADATA);
+    const [withoutMetadata] = parametersFromPolicyJson(stored);
+
+    // Then
+    for (const { values } of [withMetadata, withoutMetadata]) {
+      expect(values.map(({ startDate }) => startDate)).toEqual(['2026-01-01', '2028-01-01']);
+    }
+  });
+
+  it('reads an indexed value that another value interrupts, as core stores it', () => {
+    // When
+    const parameters = parametersFromPolicyJson(INTERRUPTED_POLICY_JSON, INDEXED_POLICY_METADATA);
+
+    // Then
+    const [provision] = provisionsFromPolicy({ parameters }, INDEXED_POLICY_METADATA, '2029');
+    expect(provision).toMatchObject({ value: 19800, intervals: INTERRUPTED_CHANGE_BY_YEAR });
+    expect(convertParametersToPolicyJson(parameters, INDEXED_POLICY_METADATA)).toEqual({
+      [STANDARD_DEDUCTION_PATH]: {
+        '2026-01-01.2027-12-31': { value: 18000, indexing: CPI_INDEXING },
+        '2028-01-01.2028-12-31': 20000,
+        [`2029-01-01.${FOREVER}`]: { value: 18000, indexing: RESUMED_CHANGE.indexing },
+      },
+    });
+  });
+
+  it('reads an indexed value as one change', () => {
+    // When
+    const parameters = parametersFromPolicyJson(INDEXED_POLICY_JSON, INDEXED_POLICY_METADATA);
+
+    // Then: one change, which Build opens in Indexed mode with the values core gives each year
+    expect(parameters).toEqual(INDEXED_PARAMETERS);
+    expect(parametersFromPolicyJson(INDEXED_POLICY_JSON)).toEqual(INDEXED_PARAMETERS);
+    expect(provisionsFromPolicy({ parameters }, INDEXED_POLICY_METADATA, '2028')).toEqual([
+      expect.objectContaining({
+        path: STANDARD_DEDUCTION_PATH,
+        value: 19050,
+        intervals: INDEXED_CHANGE_BY_YEAR,
+        ...CPI_GROWTH_SETTINGS,
+      }),
+    ]);
+  });
+
+  it('keeps the indexing of a value it read when it writes it again', () => {
+    // Given
+    const parameters = parametersFromPolicyJson(INDEXED_POLICY_JSON, INDEXED_POLICY_METADATA);
+    const written = {
+      [STANDARD_DEDUCTION_PATH]: {
+        [`2026-01-01.${FOREVER}`]: { value: 18000, indexing: CPI_INDEXING },
+      },
+    };
+
+    // Then: in a household calculation's policy, and in one a run or a saved reform makes
+    expect(convertParametersToPolicyJson(parameters, INDEXED_POLICY_METADATA)).toEqual(written);
+    expect(provisionPeriods({ value: 18000, intervals: parameters[0].values })).toEqual(
+      written[STANDARD_DEDUCTION_PATH]
+    );
+  });
+
+  it.each([
+    ['a date key', { 'year:2026:2': 18000 }],
+    [
+      'indexing',
+      { '2026-01-01.onward': { value: 18000, indexing: { grow_from: 'previous_value' } } },
+    ],
+  ])('given %s in an unknown form, then the policy cannot be read', (_part, dateValueMap) => {
+    const policyJson = { [STANDARD_DEDUCTION_PATH]: dateValueMap };
+
+    expect(() => parametersFromPolicyJson(policyJson)).toThrow();
+    expect(() => parametersFromPolicyJson(policyJson, INDEXED_POLICY_METADATA)).toThrow();
   });
 });
 

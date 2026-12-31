@@ -1,28 +1,57 @@
 import { intervalsDifferFromCurrentLaw } from '@/libs/draftReform';
+import { indexingOfProvision } from '@/libs/flagship/storedPolicyValues';
+import { valuesByYear } from '@/libs/flagship/uprating';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 type ReformParameters = Reform['parameters'];
 
-const sortedParameters = (parameters: ReformParameters) =>
+/**
+ * What an indexed value is written out by year with: the parameters loaded,
+ * the indexes among them, and the country whose dates they follow.
+ */
+export interface IndexedValuesSource {
+  currentLaw: ParameterMetadataCollection | null | undefined;
+  countryId: string;
+}
+
+const NO_SOURCE: IndexedValuesSource = { currentLaw: null, countryId: 'us' };
+
+const sortedParameters = (
+  parameters: ReformParameters,
+  { currentLaw, countryId }: IndexedValuesSource
+) =>
   [...parameters]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((parameter) => ({
       name: parameter.name,
-      values: parameter.values.map(({ startDate, endDate, value }) => ({
-        startDate,
-        endDate,
-        value,
-      })),
+      // By year, as a report of a policy holds an indexed value.
+      values: valuesByYear(parameter.name, parameter.values, currentLaw ?? {}, countryId).map(
+        (interval) => ({
+          startDate: interval.startDate,
+          endDate: interval.endDate,
+          value: interval.value,
+          // Where the index isn't loaded, in one form: whatever order it was
+          // written in and whichever defaults it states.
+          indexing: indexingOfProvision(interval),
+        })
+      ),
     }));
 
 /**
  * Two reforms set the same parameters to the same values over the same
  * dates — in any order. A run reuses such a saved reform rather than
- * saving a copy of it.
+ * saving a copy of it. An indexed value and its values by year are the same
+ * where `source` holds its index; dynamics, which are never indexed, need none.
  */
-export function sameReformParameters(a: ReformParameters, b: ReformParameters): boolean {
-  return JSON.stringify(sortedParameters(a)) === JSON.stringify(sortedParameters(b));
+export function sameReformParameters(
+  a: ReformParameters,
+  b: ReformParameters,
+  source: IndexedValuesSource = NO_SOURCE
+): boolean {
+  return (
+    JSON.stringify(sortedParameters(a, source)) === JSON.stringify(sortedParameters(b, source))
+  );
 }
 
 /**
@@ -32,10 +61,11 @@ export function sameReformParameters(a: ReformParameters, b: ReformParameters): 
  */
 export function findMatchingReform(
   reforms: Reform[],
-  parameters: ReformParameters
+  parameters: ReformParameters,
+  source: IndexedValuesSource
 ): Reform | undefined {
   return reforms.find(
-    (reform) => !reform.archived && sameReformParameters(reform.parameters, parameters)
+    (reform) => !reform.archived && sameReformParameters(reform.parameters, parameters, source)
   );
 }
 
@@ -51,10 +81,10 @@ export function sameReformChanges(
   second: ReformParameters,
   {
     currentLaw,
+    countryId,
     isDynamic,
     missingFromModel = [],
-  }: {
-    currentLaw: ParameterMetadataCollection | null | undefined;
+  }: IndexedValuesSource & {
     isDynamic: (path: string) => boolean;
     missingFromModel?: readonly string[];
   }
@@ -64,7 +94,10 @@ export function sameReformChanges(
       ({ name, values }) =>
         !isDynamic(name) &&
         !missingFromModel.includes(name) &&
-        intervalsDifferFromCurrentLaw(values, currentLaw?.[name]?.values)
+        intervalsDifferFromCurrentLaw(
+          valuesByYear(name, values, currentLaw ?? {}, countryId),
+          currentLaw?.[name]?.values
+        )
     );
-  return sameReformParameters(changes(first), changes(second));
+  return sameReformParameters(changes(first), changes(second), { currentLaw, countryId });
 }

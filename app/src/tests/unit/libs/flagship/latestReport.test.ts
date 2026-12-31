@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { latestMatchingReport, type ReportWithBaseline } from '@/libs/flagship/latestReport';
 import { saveReportMeta } from '@/libs/flagship/runReport';
+import { CPI_INDEXING } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
 const PATH = 'gov.states.ny.tax.income.credits.ctc.amount.minimum';
@@ -49,6 +50,18 @@ describe('latestMatchingReport', () => {
     const newer = report({ id: 'b', apiReportId: '2', createdAt: '2026-10-14T10:00:00Z' });
 
     expect(latestMatchingReport(REFORM, [older, newer], 2026)?.id).toBe('b');
+  });
+
+  test('given a report that held a value the reform now indexes then it does not open', () => {
+    const indexed = {
+      ...REFORM,
+      parameters: [{ name: PATH, values: [VALUES[0], { ...VALUES[1], indexing: CPI_INDEXING }] }],
+    };
+
+    expect(latestMatchingReport(indexed, [report({})], 2026)).toBeNull();
+    expect(
+      latestMatchingReport(indexed, [report({ reformParameters: indexed.parameters })], 2026)?.id
+    ).toBe('rec');
   });
 
   test('given the reform changed since then its old report does not open', () => {

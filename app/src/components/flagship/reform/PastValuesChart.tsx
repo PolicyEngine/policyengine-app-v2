@@ -12,10 +12,12 @@ interface PastValuesChartProps {
   reformLabel: string;
   /** What the values before any change are called: current law, or a model's default value. */
   baselineLabel?: string;
+  /** Another policy's values, which the reform is compared with. */
+  compared?: { label: string; values: ValueIntervalCollection };
 }
 
 /** A legend key: the line as the chart draws it. */
-function LegendItem({ label, color, dashed }: { label: string; color: string; dashed: boolean }) {
+function LegendItem({ label, color, dashes }: { label: string; color: string; dashes?: string }) {
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs }}>
       <svg width="22" height="8" aria-hidden>
@@ -26,7 +28,7 @@ function LegendItem({ label, color, dashed }: { label: string; color: string; da
           y2="4"
           stroke={color}
           strokeWidth="2"
-          strokeDasharray={dashed ? '4 3' : undefined}
+          strokeDasharray={dashes}
         />
         <circle cx="11" cy="4" r="3" fill={color} />
       </svg>
@@ -47,6 +49,7 @@ export default function PastValuesChart({
   reformValues,
   reformLabel,
   baselineLabel = 'Current law',
+  compared,
 }: PastValuesChartProps) {
   return (
     <div
@@ -74,9 +77,13 @@ export default function PastValuesChart({
         <LegendItem
           label={baselineLabel}
           color={reformValues ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE}
-          dashed={false}
         />
-        {reformValues && <LegendItem label={reformLabel} color={CHART_COLORS.REFORM_LINE} dashed />}
+        {compared && (
+          <LegendItem label={compared.label} color={CHART_COLORS.COMPARED_LINE} dashes="2 2" />
+        )}
+        {reformValues && (
+          <LegendItem label={reformLabel} color={CHART_COLORS.REFORM_LINE} dashes="4 3" />
+        )}
       </div>
       {/* The chart's own legend gives way to the one above. */}
       <div className="tw:[&_.recharts-legend-wrapper]:hidden">
@@ -87,6 +94,7 @@ export default function PastValuesChart({
           policyLabel={reformLabel}
           policyId={null}
           baselineLabel={baselineLabel}
+          compared={compared}
         />
       </div>
     </div>

@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Household } from '@/models/Household';
 import { DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS } from '@/tests/fixtures/components/flagship/report/household/reproducibilityMocks';
 import { TEST_COUNTRIES } from '@/tests/fixtures/constants';
+import { CPI_INDEXING } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import {
   householdWithSeparateClaimant,
   ROLE_TEST_YEAR,
@@ -641,6 +642,25 @@ describe("reformDictFromV2Values (the simulation service's periods)", () => {
 
     // Then
     expect(reform).toEqual({ [CTC_BASE_AMOUNT]: { '2026-01-01.2200-12-31': 3000 } });
+  });
+
+  test('given an indexed value then its indexing is kept with it', () => {
+    // When
+    const reform = reformDictFromV2Values([
+      {
+        ...storedParameterValue(CTC_BASE_AMOUNT, 3000, '2026-01-01T00:00:00Z'),
+        indexing: CPI_INDEXING,
+      },
+      { ...storedParameterValue(INCOME_ELASTICITY, -0.05, '2026-01-01T00:00:00Z'), indexing: null },
+    ]);
+
+    // Then
+    expect(reform).toEqual({
+      [CTC_BASE_AMOUNT]: {
+        '2026-01-01.2200-12-31': { value: 3000, indexing: CPI_INDEXING },
+      },
+      [INCOME_ELASTICITY]: { '2026-01-01.2200-12-31': -0.05 },
+    });
   });
 
   test('given an open value followed by a later one then the first stops the day before the second starts', () => {

@@ -8,8 +8,13 @@ import {
   setDraftProvisionIntervals,
   yearReadDate,
 } from '@/libs/draftReform';
+import { indexingOfProvision } from '@/libs/flagship/storedPolicyValues';
 import { ParameterMetadata, ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
-import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
+import {
+  effectiveIntervals,
+  ValueInterval,
+  ValueIntervalCollection,
+} from '@/types/subIngredients/valueInterval';
 
 /**
  * How a value set from one year on moves in the years after it.
@@ -26,34 +31,33 @@ export interface GrowthIndex {
   /** The index's parameter path in the metadata */
   path: string;
   label: string;
-  /** For a row's narrow "When" chip */
-  short: string;
 }
 
 /** Indexes offered where the metadata carries them, most used first. */
 const INDEXES: Record<string, GrowthIndex[]> = {
   us: [
-    { path: 'gov.bls.cpi.cpi_u', label: 'CPI-U', short: 'CPI-U' },
-    { path: 'gov.bls.cpi.c_cpi_u', label: 'Chained CPI-U', short: 'C-CPI-U' },
-    { path: 'gov.irs.uprating', label: 'IRS inflation adjustment', short: 'IRS index' },
-    { path: 'gov.bls.cpi.cpi_w', label: 'CPI-W', short: 'CPI-W' },
-    { path: 'gov.ssa.nawi', label: 'Average wage index', short: 'wages' },
+    { path: 'gov.bls.cpi.cpi_u', label: 'CPI-U' },
+    { path: 'gov.bls.cpi.c_cpi_u', label: 'Chained CPI-U' },
+    { path: 'gov.irs.uprating', label: 'IRS inflation adjustment' },
+    { path: 'gov.bls.cpi.cpi_w', label: 'CPI-W' },
+    { path: 'gov.ssa.nawi', label: 'Average wage index' },
   ],
   uk: [
     {
       path: 'gov.economic_assumptions.indices.obr.consumer_price_index',
       label: 'CPI',
-      short: 'CPI',
     },
-    { path: 'gov.economic_assumptions.indices.obr.cpih', label: 'CPIH', short: 'CPIH' },
-    { path: 'gov.economic_assumptions.indices.obr.rpi', label: 'RPI', short: 'RPI' },
+    { path: 'gov.economic_assumptions.indices.obr.cpih', label: 'CPIH' },
+    { path: 'gov.economic_assumptions.indices.obr.rpi', label: 'RPI' },
     {
       path: 'gov.economic_assumptions.indices.obr.average_earnings',
       label: 'Average earnings',
-      short: 'earnings',
     },
   ],
 };
+
+/** What a value that grows as current law's own values do is indexed to. */
+const CURRENT_LAW_RATE = "Current law's rate";
 
 const MONEY_UNITS = new Set([
   'currency-USD',
@@ -126,36 +130,51 @@ export function availableIndexes(
 export function growthOptions(
   countryId: string,
   params: Array<ParameterMetadata | undefined>,
-  parameters: ParameterMetadataCollection
+  parameters: ParameterMetadataCollection,
+  /** How the value is indexed now: listed even when a new value isn't offered it. */
+  chosen?: Growth
 ): Array<{ value: Growth; label: string }> {
   const money = params.filter(canGrow);
   if (money.length === 0) {
     return [];
   }
-  return [
+  const currentLaw = { value: 'current_law', label: CURRENT_LAW_RATE };
+  const offered = [
     { value: 'fixed', label: 'None' },
-    ...(money.some(alreadyGrows) ? [{ value: 'current_law', label: "Current law's rate" }] : []),
+    ...(money.some(alreadyGrows) ? [currentLaw] : []),
     ...availableIndexes(countryId, parameters).map((index) => ({
       value: index.path,
       label: index.label,
     })),
   ];
+  if (!chosen || offered.some((option) => option.value === chosen)) {
+    return offered;
+  }
+  return [
+    ...offered,
+    chosen === 'current_law'
+      ? currentLaw
+      : { value: chosen, label: parameters[chosen]?.label || chosen },
+  ];
 }
 
 /**
- * How a value is indexed, for a row's summary: "indexed to CPI-U" — or,
- * for the narrow "When" chip, just "CPI-U" or "indexed". Empty when it
- * is not indexed.
+ * What a value grows with, by name, for an "Indexed to" column: "CPI-U", or
+ * "Current law's rate". Empty when it is not indexed.
  */
-export function growthPhrase(growth: Growth | undefined, countryId: string, short = false): string {
+export function indexNames(
+  growth: Growth | undefined,
+  countryId: string,
+  parameters: ParameterMetadataCollection = {}
+): string[] {
   if (!growth || growth === 'fixed') {
-    return '';
+    return [];
   }
   if (growth === 'current_law') {
-    return short ? 'indexed' : "indexed at current law's rate";
+    return [CURRENT_LAW_RATE];
   }
   const index = (INDEXES[countryId] ?? []).find((candidate) => candidate.path === growth);
-  return short ? (index?.short ?? 'indexed') : `indexed to ${index?.label ?? growth}`;
+  return [index?.label ?? (parameters[growth]?.label || growth)];
 }
 
 const at = (series: ValueIntervalCollection, year: number, countryId: string) => {
@@ -217,14 +236,17 @@ export function growthRounding(
 
 export function roundValue(value: number, { roundTo, round }: GrowthRounding): number {
   const steps = value / roundTo;
-  // A hair of tolerance, so 2050.0000001 rounds down to 2,050, not 2,000.
+  // A hair of tolerance, so 2050.0000001 rounds down to 2,050, not 2,000, and
+  // a half that a float puts just below one still rounds up, as core rounds it.
   const whole =
     round === 'down'
       ? Math.floor(steps + 1e-9)
       : round === 'up'
         ? Math.ceil(steps - 1e-9)
-        : Math.round(steps);
-  return Number((whole * roundTo).toFixed(2));
+        : Math.round(steps + 1e-9);
+  // To cents, or finer where the multiple itself is, without a float's stray digits.
+  const decimals = Math.max(2, String(roundTo).split('.')[1]?.length ?? 0);
+  return Number((whole * roundTo).toFixed(decimals));
 }
 
 /**
@@ -246,6 +268,25 @@ export function growthTiming(
   const start = Math.max(chosen?.start ?? startYear + 1, startYear + 1);
   const base = Math.min(chosen?.base ?? startYear, start - 1);
   return { start, base };
+}
+
+/** How a value moves after its year: what it grows with, when, and how it rounds. */
+export interface Indexing {
+  growth: Growth;
+  timing: GrowthTiming;
+  rounding: GrowthRounding;
+}
+
+/** Whether two values move alike. */
+export function sameIndexing(one: Indexing, other: Indexing): boolean {
+  return (
+    one.growth === other.growth &&
+    (one.growth === 'fixed' ||
+      (one.timing.start === other.timing.start &&
+        one.timing.base === other.timing.base &&
+        one.rounding.roundTo === other.rounding.roundTo &&
+        one.rounding.round === other.rounding.round))
+  );
 }
 
 /** The years a series has a level for, to offer as base years. */
@@ -305,14 +346,85 @@ export function grownIntervals(
   }
   const intervals: ValueInterval[] = [];
   for (let year = startYear; year <= endYear; year++) {
-    const level = at(series, year, countryId) ?? base;
+    const level = at(series, year, countryId);
+    const heldValue = intervals.at(-1)?.value ?? value;
     intervals.push({
       startDate: `${year}-01-01`,
       endDate: year === endYear ? FOREVER : `${year}-12-31`,
-      value: year < timing.start ? value : roundValue((value * level) / base, rounding),
+      // A year the series has no level for keeps the value of the year before.
+      value:
+        year < timing.start
+          ? value
+          : level === null
+            ? heldValue
+            : roundValue((value * level) / base, rounding),
     });
   }
   return intervals;
+}
+
+/**
+ * A parameter's stored values with each indexed one written out as its value
+ * in each year, as policyengine-core works it out; years with the same value
+ * share one interval, as Build writes them. Where the index's values are not
+ * loaded, every value stays as stored: an indexed one that a later value
+ * replaces for a while can't be split, since its part after that would start
+ * from an amount that isn't known.
+ */
+export function valuesByYear(
+  parameterName: string,
+  values: ValueInterval[],
+  parameters: ParameterMetadataCollection,
+  countryId: string
+): ValueInterval[] {
+  if (!values.some((interval) => interval.indexing)) {
+    return values;
+  }
+  const param = parameters[parameterName];
+  const writtenOut = values.map((interval): ValueInterval[] | null => {
+    const settings = indexingOfProvision(interval);
+    if (!settings) {
+      return [interval];
+    }
+    const series = settings.growth === 'current_law' ? param : parameters[settings.growth];
+    if (Object.keys(series?.values ?? {}).length === 0) {
+      return null;
+    }
+    // A value that has grown before it starts is worked out from before it grew.
+    const startYear = Math.min(Number(interval.startDate.slice(0, 4)), settings.growthStart - 1);
+    const years: ValueInterval[] = [];
+    for (const year of grownIntervals(
+      interval.value as number,
+      startYear,
+      startYear,
+      settings.growth,
+      param,
+      parameters,
+      { start: settings.growthStart, base: settings.growthBase },
+      { roundTo: settings.growthRoundTo, round: settings.growthRound },
+      countryId
+    )) {
+      const previous = years.at(-1);
+      if (previous?.value === year.value) {
+        previous.endDate = year.endDate;
+      } else {
+        years.push(year);
+      }
+    }
+    // Growth moves on 1 January; the value keeps its own first and last day.
+    return years
+      .filter(
+        ({ startDate, endDate }) => startDate <= interval.endDate && endDate >= interval.startDate
+      )
+      .map((year, position) => ({
+        ...year,
+        startDate: position === 0 ? interval.startDate : year.startDate,
+        endDate: year.endDate < interval.endDate ? year.endDate : interval.endDate,
+      }));
+  });
+  const byYear = writtenOut.filter((intervals) => intervals !== null);
+  // A later value replaces the years of an indexed one that it covers.
+  return byYear.length === values.length ? effectiveIntervals(byYear.flat()) : values;
 }
 
 /**

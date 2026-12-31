@@ -40,6 +40,11 @@ import {
   REMOVED_US_PARAMETER,
   v1PolicyContent,
 } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
+import {
+  CPI_U_PATH,
+  INDEXED_CHANGE,
+  INDEXED_POLICY_JSON,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 import { V2_REFORM_POLICY } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -79,7 +84,7 @@ vi.mock('@/api/flagshipReportStore', async (importOriginal) => ({
 
 /** The changes of the reform policy (89) a saved report's v1 reform simulation ran. */
 const mockV1ReformPolicyChanges = vi.hoisted(() => ({
-  current: {} as Record<string, Record<string, number>>,
+  current: {} as Record<string, Record<string, unknown>>,
 }));
 
 // A saved report's v1 records, which Re-run reads: the report, its
@@ -400,6 +405,64 @@ describe('ReformsPage with v3 on the v2 routes', () => {
         .map((item) => item.textContent)
     ).toEqual([REMOVED_US_PARAMETER]);
     expect(mockRun).not.toHaveBeenCalled();
+  });
+  test("given a report's change is indexed, which its reform no longer is, then Re-run loads the index too", async () => {
+    // Given
+    releaseParameters();
+    mockV1ReformPolicyChanges.current = INDEXED_POLICY_JSON;
+    mockFindReports.mockResolvedValue([
+      {
+        id: 'lfr-local1',
+        countryId: 'us',
+        apiReportId: '902',
+        title: 'Standard deduction',
+        sourceNote: 'Hand-built',
+        year: '2026',
+        createdAt: '2026-10-14T09:00:00Z',
+        reformId: DEDUCTION_REFORM.id,
+      },
+    ]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText('A larger standard deduction'));
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /re-run/i }));
+
+    // Then
+    await waitFor(() =>
+      expect(
+        requestsTo(fetchStub, PARAMETERS_PATH).flatMap((url) => url.searchParams.getAll('name'))
+      ).toContain(CPI_U_PATH)
+    );
+  });
+  test('given a tracked bill with an indexed value then its index loads with its parameters', async () => {
+    mockFetchTrackerBills.mockResolvedValue([
+      {
+        ...UNSCORED_BILL,
+        provisions: [
+          { path: STANDARD_DEDUCTION_SINGLE, value: 18000, intervals: [INDEXED_CHANGE] },
+        ],
+      },
+    ]);
+    releaseParameters();
+    renderReforms(`/us/reforms?bill=${UNSCORED_BILL.id}`);
+
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+    expect(requestsTo(fetchStub, PARAMETERS_PATH)[0].searchParams.getAll('name')).toEqual([
+      CPI_U_PATH,
+      STANDARD_DEDUCTION_SINGLE,
+    ]);
+  });
+
+  test('given a tracked bill whose changes cannot be read then it says they could not be loaded', async () => {
+    mockFetchTrackerBills.mockResolvedValue([
+      { ...UNSCORED_BILL, provisions: [], provisionsUnreadable: true },
+    ]);
+    renderReforms(`/us/reforms?bill=${UNSCORED_BILL.id}`);
+
+    expect(await screen.findByText("This bill's changes could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText(/hasn't been published yet/)).not.toBeInTheDocument();
   });
   test('given a report of the reform kept only in this browser then no run is offered', async () => {
     // Given: a browser record of an API v2 report of the same values, against current law

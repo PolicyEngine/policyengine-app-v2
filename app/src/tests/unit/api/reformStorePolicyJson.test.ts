@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageReformStore, materializeReformPolicy } from '@/api/reformStore';
 import { runFlagshipReport } from '@/libs/flagship/runReport';
+import {
+  CPI_INDEXING,
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_METADATA,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 
@@ -75,6 +81,16 @@ describe('a saved reform and a run of it', () => {
       'gov.dwp.ESA.income.capital.limit': { '2026-01-01.2100-12-31': 15000 },
       'gov.hmrc.income_tax.allowances.personal_allowance.maximum_ANI': {
         '2026-01-01.2100-12-31': 'Infinity',
+      },
+    });
+  });
+
+  test('given an indexed value when a policy is made from it then the policy keeps its indexing', async () => {
+    await materializeReformPolicy('us', INDEXED_PARAMETERS, INDEXED_POLICY_METADATA);
+
+    expect(policyJsonSent(0)).toEqual({
+      [STANDARD_DEDUCTION_PATH]: {
+        '2026-01-01.2100-12-31': { value: 18000, indexing: CPI_INDEXING },
       },
     });
   });

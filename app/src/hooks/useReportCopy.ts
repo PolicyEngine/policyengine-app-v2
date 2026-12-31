@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useStore } from 'react-redux';
 import { reportPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import {
@@ -16,6 +17,7 @@ import {
 } from '@/libs/flagship/reportCopy';
 import { announceReportCopy } from '@/libs/flagship/reportCopyNotice';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
+import type { RootState } from '@/store';
 
 export interface ReportCopyState {
   /**
@@ -97,6 +99,7 @@ export function useReportCopy(
   const { store: reportStore, isAccount, scope } = useFlagshipReportStore();
   const reformStore = useReformStore();
   const queryClient = useQueryClient();
+  const appStore = useStore<RootState>();
   const nav = useAppNavigate();
   const ownRecord = useReportRecordQuery(isAccount ? link : undefined);
   const offered = isAccount && !!source && ownRecord.isSuccess && ownRecord.data === null;
@@ -115,7 +118,11 @@ export function useReportCopy(
 
   const saveMutation = useMutation({
     mutationFn: (copySource: ReportCopySource) =>
-      saveReportCopy(copySource, { reportStore, reformStore }),
+      saveReportCopy(copySource, {
+        reportStore,
+        reformStore,
+        currentLaw: appStore.getState().metadata.parameters,
+      }),
     onSuccess: ({ copy, reform }: SavedReportCopy) => {
       queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: ['reforms'] });
