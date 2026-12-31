@@ -223,20 +223,6 @@ describe('calculator /api/policyengine/{Public API path}', () => {
     );
   });
 
-  test("given a search file read that names its version and format then the browser may keep it a day and only Vercel's CDN gets the hour", async () => {
-    // When
-    const response = await publicApiRoute.GET(
-      routeRequest('/v2/parameters/search-file?country_id=us&policyengine_version=6.25.3&format=2')
-    );
-
-    // Then
-    expect(response.status).toBe(HTTP_STATUS.OK);
-    expect(response.headers.get('cache-control')).toBe('public, max-age=86400');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
-      'max-age=3600, stale-while-revalidate=86400'
-    );
-  });
-
   test('given a failed catalog read that names its version then no cache may keep it', async () => {
     // Given
     fetchMock.mockImplementation(async () =>
@@ -688,6 +674,27 @@ describe('calculator /api/policyengine/{Public API path}: the search file', () =
     expect(response.headers.get('etag')).toBe(SEARCH_FILE_GZIP_ETAG);
     expect(Buffer.from(await response.arrayBuffer())).toEqual(SEARCH_FILE_GZIP);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("given a search file read that names its version and format then the browser may keep it a day and only Vercel's CDN gets the hour", async () => {
+    // Given
+    const localApiV2 = await startLocalApiV2();
+    vi.stubEnv('POLICYENGINE_API_URL', localApiV2.url);
+
+    // When
+    const response = await publicApiRoute.GET(
+      routeRequest(`/v2/parameters/search-file?${SEARCH_FILE_QUERY}&encoding=gzip`, {
+        headers: { 'Accept-Encoding': BROWSER_ACCEPT_ENCODING },
+      })
+    );
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.OK);
+    expect(response.headers.get('cache-control')).toBe('public, max-age=86400');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
+      'max-age=3600, stale-while-revalidate=86400'
+    );
+    await response.arrayBuffer();
   });
 
   test('given a search file read without encoding=gzip then the route refuses it with 400 and sends nothing to API v2', async () => {
