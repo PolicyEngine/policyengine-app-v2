@@ -7,10 +7,11 @@ import {
 import type { components } from '@/api/publicApi/schema';
 
 /**
- * The survey households a US nationwide report's run calculated, from API
- * v2's `/v2/reports/{id}/survey-households`: one list per value, each in
- * the same household order. A survey household is one record of the national
- * dataset, whose weight is how many households it represents.
+ * The survey households a US nationwide or state report's run calculated,
+ * from API v2's `/v2/reports/{id}/survey-households`: one list per value,
+ * each in the same household order. A survey household is one record of the
+ * dataset the run calculated (the national one, or the state's households of
+ * the state dataset), whose weight is how many households it represents.
  */
 export type V2SurveyHouseholds = components['schemas']['SurveyHouseholdsResult'];
 

@@ -265,3 +265,45 @@ export const TEST_FOCUS_STATES = {
   DC: 'dc',
   TEXAS: 'tx',
 } as const;
+
+/** States' FIPS codes, as district maps write them. */
+export const STATE_FIPS_CODES = {
+  dc: '11',
+  montana: '30',
+  wyoming: '56',
+} as const;
+
+/**
+ * One district of each named state, beside features that
+ * carry no properties or no `DISTRICT_ID`, as a map file may.
+ */
+export function districtsWithGaps(stateCodes: string[]): GeoJSONFeatureCollection {
+  const empty = { type: 'Polygon' as const, coordinates: [] };
+  return {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: null, geometry: empty },
+      { type: 'Feature', properties: { GEOID: '9999' }, geometry: empty },
+      ...stateCodes.map((stateCode) => ({
+        type: 'Feature' as const,
+        properties: { DISTRICT_ID: `${stateCode}-01` },
+        geometry: empty,
+      })),
+    ],
+  };
+}
+
+/**
+ * Districts that name their state by its FIPS code alone, with no
+ * `DISTRICT_ID`, as some district maps do: one feature for each code given.
+ */
+export function usDistrictsByFipsCode(fipsCodes: string[]): GeoJSONFeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: fipsCodes.map((fipsCode, index) => ({
+      type: 'Feature',
+      properties: { STATEFP: fipsCode, GEOID: `${fipsCode}${String(index + 1).padStart(2, '0')}` },
+      geometry: { type: 'Polygon', coordinates: [] },
+    })),
+  };
+}

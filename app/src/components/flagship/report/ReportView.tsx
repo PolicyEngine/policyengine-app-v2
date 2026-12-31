@@ -46,7 +46,10 @@ import ReportContents, {
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import type { ModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Tabs, Text } from '@/components/ui';
-import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
+import {
+  congressionalDistrictScope,
+  extractStateCode,
+} from '@/contexts/congressional-district/utils';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
@@ -364,14 +367,18 @@ export default function ReportView({
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   const showDistrictsSection = !currentLawOnly && !(isUK && isUKLocalLevelRegion(region));
-  // Only the US's survey households are ever shown, only a nationwide report
-  // calculates the national survey, and only API v2 answers its households:
-  // a report saved on API v1 has none.
-  const showBreakdownsSection =
-    !currentLawOnly &&
-    countryId === 'us' &&
-    congressionalDistrictScope(region) === 'nationwide' &&
-    calculationRoutes === 'v2';
+  // Whether the report's scope has districts at all, results loaded or not:
+  // nationwide or one state. showUSDistricts also needs the run's policies.
+  const districtScope = countryId === 'us' && congressionalDistrictScope(region) !== null;
+  // Only the US's survey households are ever shown, for the whole country or
+  // one state, whose run calculates that state's households alone; and only
+  // API v2 answers them: a report saved on API v1 has none.
+  const showBreakdownsSection = !currentLawOnly && districtScope && calculationRoutes === 'v2';
+  // The state of a state report's households, by its code in capitals, as the district map writes it.
+  const breakdownsState =
+    congressionalDistrictScope(region) === 'state'
+      ? extractStateCode(region)?.toUpperCase()
+      : undefined;
   // A view in place of the sections shows as the Overview, which is
   // then the only section beside the Python code, the run history and the settings.
   const sections = [
@@ -475,9 +482,6 @@ export default function ReportView({
     openReportSection('household');
   }
 
-  // Whether the report's scope has districts at all, results loaded or not:
-  // nationwide or one state. showUSDistricts also needs the run's policies.
-  const districtScope = countryId === 'us' && congressionalDistrictScope(region) !== null;
   const showUSDistricts = canShowCongressionalDistrictImpactCard({
     countryId,
     reformPolicyId,
@@ -752,6 +756,7 @@ export default function ReportView({
                     <SurveyHouseholdsSection
                       open={activeTab === 'breakdowns'}
                       pending={output ? undefined : pending}
+                      state={breakdownsState}
                     />
                   )}
                 {sectionPanel(

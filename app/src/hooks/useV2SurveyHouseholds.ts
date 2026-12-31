@@ -22,7 +22,7 @@ const isRefusal = (error: unknown) =>
   isV2ApiError(error) && error.status >= 400 && error.status < 500;
 
 /**
- * The survey households of a US nationwide report's run. They load once for
+ * The survey households of a US nationwide or state report's run. They load once for
  * each report, run and year, the first time `enabled` is true, and stay for
  * the visit: a finished run's households never change. Two answers are
  * several megabytes each, so they are not compared with each other either.

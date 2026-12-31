@@ -239,9 +239,9 @@ import { LazyPlot } from "./LazyPlot";
 
 ## Canvas charts
 
-A US nationwide report's charts of survey households (`HouseholdIncomeChart.tsx`,
-`HouseholdDistrictChart.tsx` and `HouseholdChangeChart.tsx`) draw one circle for each of tens of
-thousands of households on a canvas. For a chart like them:
+A US nationwide or state report's charts of survey households (`HouseholdIncomeChart.tsx`,
+`HouseholdDistrictChart.tsx` and `HouseholdChangeChart.tsx`) draw one circle for each household on a
+canvas: tens of thousands for the nation, over 160,000 for California. For a chart like them:
 
 - Draw the marks on the canvas, and everything with text (axis, legend, card) as HTML, with
   `TOOLTIP_STYLE` for the card. Give the canvas `role="img"` and an `aria-label`.
@@ -251,7 +251,10 @@ thousands of households on a canvas. For a chart like them:
   (`useHouseholdCard.ts`).
 - Draw a chart that doesn't zoom with `HouseholdCanvas.tsx`, which joins the canvas, the card and its
   ring, rather than with a copy of that code.
-- Give a map `useMapZoom` and `MapZoomControls`, as the app's other maps have.
+- Give a map `useMapZoom` and `MapZoomControls`, as the app's other maps have. A state report's chart
+  by district puts the buttons in a band `MAP_ZOOM_CONTROLS_BOTTOM` tall above the map, since a
+  state's cells can reach its top left corner, and before the map in the page, so that the household
+  card is drawn over them.
 - It has no `ChartContainer` and no CSV download.
 
 ## Blog post charts

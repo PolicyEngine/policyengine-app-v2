@@ -273,7 +273,7 @@ export interface paths {
     };
     /**
      * List the current user's saved reports
-     * @description Archived saved reports are listed too; each item's archived says whether the user archived it.
+     * @description Archived saved reports are listed too; each item's archived says whether the user archived it. With user_household_id, only the user-report associations that include that user-household association of the user's are listed: those naming a household report of its household, and the society-wide ones it is linked to (/v2/user-reports/{user_report_id}/households). Another person's user-household association, or an unknown ID, lists none.
      */
     get: operations['get_user_reports_v2_user_reports_get'];
     put?: never;
@@ -984,8 +984,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Read a US nationwide report's survey households
-     * @description Returns every survey household that one run of a US nationwide economy report calculated, as one list per value, each in the same household order: its weight (the number of real households it stands for), its people, its congressional district, its tenth of baseline net income, and its net income before and after the reform. Values are not rounded, so their weighted totals are the report's. No household ID is given. The run is the one GET /v2/reports/{report_id} answers for the same run_id and user credential; for a budget window, name one of its years with year, and the households are those of that year's report run. Every other report is refused with 422: a UK report's survey households are never given. A run that has not succeeded answers 409, and one whose simulation output no longer exists 410. Reading starts no run.
+     * Read a US nationwide or state report's survey households
+     * @description Returns every survey household that one run of a US nationwide or state economy report calculated, as one list per value, each in the same household order: its weight (the number of real households it stands for), its people, its congressional district, its tenth of baseline net income, and its net income before and after the reform. A state report's households are those of its state. Values are not rounded, so their weighted totals are the report's. No household ID is given. The run is the one GET /v2/reports/{report_id} answers for the same run_id and user credential; for a budget window, name one of its years with year, and the households are those of that year's report run. Every other report, a UK report among them, is refused with 422: a UK report's survey households are never given. A run that has not succeeded answers 409, and one whose simulation output no longer exists 410. Reading starts no run.
      */
     get: operations['get_survey_households_v2_reports__report_id__survey_households_get'];
     put?: never;
@@ -2885,7 +2885,7 @@ export interface components {
      *     the model's defaults, for the household's ``default_year``. Each group
      *     in ``axes`` varies its inputs together across ``count`` points; several
      *     groups form a grid of at most 10,000 points. ``add_missing_variables``
-     *     adds every variable the household lacks before calculating.
+     *     returns every variable the household lacks.
      *     ``variables`` instead names the variables to calculate: each is added,
      *     empty, wherever the household gives it no value for that year, and
      *     calculated, and the household's own values are kept. It holds at most
@@ -6901,8 +6901,8 @@ export interface components {
      * SurveyHouseholdsResult
      * @description The survey households a report run calculated, one list for each value.
      *
-     *     A survey household is one record of the national dataset, with a weight:
-     *     the number of real households it stands for. Every list has
+     *     A survey household is one record of the dataset the report calculates,
+     *     with a weight: the number of real households it stands for. Every list has
      *     ``household_count`` items and is in the same household order. ``run_id``
      *     is the report run the households are of: for a budget window, its year's.
      */
@@ -6935,7 +6935,7 @@ export interface components {
       congressional_district_geoid: number[];
       /**
        * Household Income Decile
-       * @description Each household's person-weighted tenth of baseline net income, 1 to 10, and -1 when that income is negative.
+       * @description Each household's person-weighted tenth of baseline net income among the run's households, 1 to 10, and -1 when that income is negative. A state report's households are ranked among its state's.
        */
       household_income_decile: number[];
       /** Baseline Household Net Income */
@@ -9874,6 +9874,8 @@ export interface operations {
         /** @description Supported PolicyEngine country ID */
         country_id: 'us' | 'uk';
         legacy_report_id?: number | null;
+        /** @description Only the reports that include this user-household association: the household reports of its household, and the society-wide reports it is linked to */
+        user_household_id?: string | null;
       };
       header?: never;
       path?: never;
@@ -15677,7 +15679,7 @@ export interface operations {
           'application/json': components['schemas']['V2CodedErrorResponse'];
         };
       };
-      /** @description The report isn't a US nationwide economy report or a budget window of one, a budget window's year isn't named, or the run's simulation output lacks a value, which the message names (code survey_households_not_available). Or the request does not match the schema, or names a year of a report that isn't a budget window (no code). */
+      /** @description The report isn't a US nationwide or state economy report or a budget window of one, a budget window's year isn't named, or the run's simulation output lacks a value, which the message names (code survey_households_not_available). Or the request does not match the schema, or names a year of a report that isn't a budget window (no code). */
       422: {
         headers: {
           [name: string]: unknown;
