@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { fetchParameterSearchFileBytes } from '@/api/publicApi/searchFile';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import type { ParameterSearcher } from '@/hooks/useParameterSearch';
-import { searchCatalogWorkerFor } from '@/libs/flagship/searchCatalogWorker';
+import {
+  searchCatalogWorkerFor,
+  type SearchCatalogReply,
+} from '@/libs/flagship/searchCatalogWorker';
 import { buildV2SearchCatalogFromBytes, todayIsoDate } from '@/libs/flagship/v2ParameterSearch';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import {
@@ -68,12 +71,24 @@ export function v2SearchFileBytesKey(
   return ['v2-parameter-search-file-bytes', countryId, policyengineVersion] as const;
 }
 
-/** The query key of Build's search catalog for a catalog version, built in the search worker. */
-export function v2SearchCatalogKey(
+/** The query key of Build's search catalogs for a catalog version, of every date. */
+function v2SearchCatalogVersionKey(
   countryId: string,
   policyengineVersion: string | null | undefined
 ) {
   return ['v2-parameter-search-catalog', countryId, policyengineVersion] as const;
+}
+
+/**
+ * The query key of Build's search catalog for a catalog version on a date
+ * (which parameters can change from then on), built in the search worker.
+ */
+export function v2SearchCatalogKey(
+  countryId: string,
+  policyengineVersion: string | null | undefined,
+  date: string
+) {
+  return [...v2SearchCatalogVersionKey(countryId, policyengineVersion), date] as const;
 }
 
 /**
@@ -116,21 +131,38 @@ interface V2WorkerCatalog {
 }
 
 /**
- * Build's catalog: the search worker starts first, so it starts while the
- * bytes are read; the bytes come from the bytes query (the background
- * download's, joined if it is still running, or started), so the page
- * makes one request for the file; the worker gets a copy of them.
+ * Build's catalog on a date: the search worker starts first, so it starts
+ * while the bytes are read; the bytes come from the bytes query (the
+ * background download's, joined if it is still running, or started), so the
+ * page makes one request for the file; the worker gets a copy of them. A
+ * catalog of another date that nothing shows any more is dropped. If the
+ * bytes can't be read as a search file, they are dropped too, so a retry
+ * reads the file again.
  */
 async function buildCatalogInWorker(
   queryClient: QueryClient,
   countryId: string,
-  policyengineVersion: string
+  policyengineVersion: string,
+  date: string
 ): Promise<V2WorkerCatalog> {
+  const queryCache = queryClient.getQueryCache();
+  for (const query of queryCache.findAll({
+    queryKey: v2SearchCatalogVersionKey(countryId, policyengineVersion),
+  })) {
+    if (query.queryKey[3] !== date && query.getObserversCount() === 0) {
+      queryCache.remove(query);
+    }
+  }
   const worker = searchCatalogWorkerFor(countryId, policyengineVersion);
-  const keptBytes = await queryClient.fetchQuery(
-    searchFileBytesQuery(countryId, policyengineVersion)
-  );
-  const reply = await worker.buildCatalog(keptBytes, todayIsoDate());
+  const bytesQuery = searchFileBytesQuery(countryId, policyengineVersion);
+  const keptBytes = await queryClient.fetchQuery(bytesQuery);
+  let reply: SearchCatalogReply;
+  try {
+    reply = await worker.buildCatalog(keptBytes, date);
+  } catch (error) {
+    queryClient.removeQueries({ queryKey: bytesQuery.queryKey, exact: true });
+    throw error;
+  }
   return {
     entries: reply.entries,
     entriesByPath: new Map(reply.entries.map((entry) => [entry.path, entry])),
@@ -173,10 +205,13 @@ function useV2SearchCatalog({
   const metadata = useFlagshipMetadataStatus();
   const policyengineVersion = useSelector(selectV2CatalogVersion);
   const queryClient = useQueryClient();
+  // Today's date when this component mounts: a later visit, on another day,
+  // builds that day's catalog.
+  const [catalogDate] = useState(todayIsoDate);
   // Build: the catalog, built in the search worker from a copy of the bytes.
   const workerQuery = useQuery({
-    queryKey: v2SearchCatalogKey(countryId, policyengineVersion),
-    queryFn: () => buildCatalogInWorker(queryClient, countryId, policyengineVersion!),
+    queryKey: v2SearchCatalogKey(countryId, policyengineVersion, catalogDate),
+    queryFn: () => buildCatalogInWorker(queryClient, countryId, policyengineVersion!, catalogDate),
     enabled: !onMainThread && policyengineVersion !== null,
     ...SEARCH_FILE_QUERY_OPTIONS,
   });
@@ -193,11 +228,11 @@ function useV2SearchCatalog({
       return null;
     }
     try {
-      return { catalog: buildV2SearchCatalogFromBytes(mainThreadBytes), error: null };
+      return { catalog: buildV2SearchCatalogFromBytes(mainThreadBytes, catalogDate), error: null };
     } catch (error) {
       return { catalog: null, error };
     }
-  }, [mainThreadBytes]);
+  }, [mainThreadBytes, catalogDate]);
   const mainThreadCatalog = mainThreadBuild?.catalog ?? null;
   const mainThreadSearcher = useMemo<ParameterSearcher | null>(
     () => (mainThreadCatalog ? { kind: 'index', index: mainThreadCatalog.index } : null),

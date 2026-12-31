@@ -224,7 +224,7 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     // object in a query's data unless its meta says `normalize: false`
     const queryCache = queryClient.getQueryCache();
     const catalogQuery = queryCache.find({
-      queryKey: v2SearchCatalogKey('us', TEST_POLICYENGINE_VERSION),
+      queryKey: v2SearchCatalogKey('us', TEST_POLICYENGINE_VERSION, todayIsoDate()),
     });
     const bytesQuery = queryCache.find({
       queryKey: v2SearchFileBytesKey('us', TEST_POLICYENGINE_VERSION),
