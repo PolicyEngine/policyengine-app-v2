@@ -242,17 +242,19 @@ export class ValueIntervalCollection {
     return Date.parse(dateString);
   }
 
+  // Dates here are UTC midnights, so move them in UTC: in local time, a clock
+  // change between the two days can land on the wrong date.
   private getDayBefore(timestamp: number): string {
     const ISO_STRING_SEPARATOR = 'T';
     const date = new Date(timestamp);
-    date.setDate(date.getDate() - 1);
+    date.setUTCDate(date.getUTCDate() - 1);
     return date.toISOString().split(ISO_STRING_SEPARATOR)[0];
   }
 
   private getDayAfter(timestamp: number): string {
     const ISO_STRING_SEPARATOR = 'T';
     const date = new Date(timestamp);
-    date.setDate(date.getDate() + 1);
+    date.setUTCDate(date.getUTCDate() + 1);
     return date.toISOString().split(ISO_STRING_SEPARATOR)[0];
   }
 
