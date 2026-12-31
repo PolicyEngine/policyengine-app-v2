@@ -50,6 +50,14 @@ export interface ForwardOptions {
    * and every answer when this is omitted, gets "no-store".
    */
   readonly cacheControl?: string;
+  /**
+   * Vercel-CDN-Cache-Control for a successful (2xx) or 304 answer: how long
+   * Vercel's CDN may keep it. Vercel reads this header and doesn't pass it
+   * on, so it lets the CDN keep an answer on a different rule from the
+   * browser's Cache-Control. Every other answer, and every answer when this
+   * is omitted, gets no such header.
+   */
+  readonly vercelCdnCacheControl?: string;
   /** How long to wait for the Public API's response headers. */
   readonly responseHeadersTimeoutMilliseconds?: number;
   /** Headers added to every response, such as CORS headers. */
@@ -374,6 +382,14 @@ async function browserResponse(
       ? forwardOptions.cacheControl
       : "no-store",
   );
+  if (isCacheable && forwardOptions.vercelCdnCacheControl) {
+    headers.set(
+      "Vercel-CDN-Cache-Control",
+      forwardOptions.vercelCdnCacheControl,
+    );
+  } else {
+    headers.delete("Vercel-CDN-Cache-Control");
+  }
 
   const hasNoBody =
     statusCode === 204 ||

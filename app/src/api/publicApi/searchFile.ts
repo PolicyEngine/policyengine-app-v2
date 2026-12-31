@@ -27,9 +27,11 @@ export type ParameterSearchFileParameter =
 export { SUPPORTED_SEARCH_FILE_FORMAT };
 
 /**
- * The search file for a catalog version, as the bytes of its body (JSON).
- * Naming the version lets the browser keep the response (the API marks a
- * named version's file as long-lived, and it arrives gzip-encoded). The page
+ * The search file for a catalog version, in the format this app reads, as
+ * the bytes of its body (JSON). Naming the version and the format lets the
+ * browser keep the response for a day (app.policyengine.org's
+ * `/api/policyengine` route, `catalogCacheHeaders`; it arrives
+ * gzip-encoded): a new version or a new format has a new address. The page
  * keeps the bytes; the search worker parses them and checks their format
  * (`parseV2SearchFile`), so the page never holds the parsed file. Reading
  * the body as bytes changes only how the answer is read: the request is
@@ -46,6 +48,7 @@ export async function fetchParameterSearchFileBytes(
         query: {
           country_id: publicApiCountryId(countryId),
           policyengine_version: policyengineVersion,
+          format: SUPPORTED_SEARCH_FILE_FORMAT,
         },
       },
       parseAs: 'arrayBuffer',
