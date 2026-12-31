@@ -15,12 +15,13 @@ import { readPageRunningPolicyengineVersion } from "../pageRunningPolicyengineVe
  * credentials `same-origin`), so the browser reuses the download. Nothing
  * is preloaded when the server has no version.
  *
- * Only for a request that loads the page's HTML. A client-side navigation,
- * a prefetch or a refresh reads nothing and preloads nothing: the app's
- * scripts already run and read the search file themselves at the version
- * the page holds, and Next.js doesn't render the country layout again, so
- * a new read could name another version and download a file the page
- * doesn't use.
+ * Only for a request that loads the page's HTML. A client-side navigation
+ * or a refresh reads nothing and preloads nothing: the app's scripts
+ * already run and read the search file themselves. On a client-side
+ * navigation Next.js doesn't render the country layout again, so the page
+ * keeps the version it holds, and a new read could name another version
+ * and download a file the page doesn't use. (A prefetch of these pages
+ * stops at the workspace's loading boundary and doesn't run the page.)
  */
 export async function preloadParameterSearchFile(
   countryId: string,
@@ -40,10 +41,15 @@ export async function preloadParameterSearchFile(
 }
 
 /**
- * Whether Next.js renders the page for the app's own scripts rather than for
- * a page load: it marks client-side navigations, prefetches and refreshes
- * with an `rsc: 1` header, and strips the header from every other request.
+ * Whether the page renders for one of the app's own requests rather than
+ * for a page load. Next.js marks the app's requests with an `rsc: 1`
+ * header, but removes that header from what `headers()` returns, so this
+ * reads the browser's fetch metadata instead: a page load is
+ * `Sec-Fetch-Mode: navigate`, and the app's fetch is `cors`. Without the
+ * header (an older browser, or a client that isn't a browser), it counts as
+ * a page load, so the page keeps its preload.
  */
 async function isRequestFromAppScripts(): Promise<boolean> {
-  return (await headers()).get("rsc") === "1";
+  const fetchMode = (await headers()).get("sec-fetch-mode");
+  return fetchMode !== null && fetchMode !== "navigate";
 }

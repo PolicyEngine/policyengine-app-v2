@@ -47,7 +47,7 @@ describe('useFetchMetadata on the v2 routes', () => {
     store.dispatch(clearMetadata());
 
     // When: a page whose server named a newer version loads the model
-    renderHook(() => useFetchMetadata('us', 'v2', NEWER_PAGE_VERSION), {
+    const { unmount } = renderHook(() => useFetchMetadata('us', 'v2', NEWER_PAGE_VERSION), {
       wrapper: storeWrapper,
     });
     await waitFor(() => expect(modelCatalogReadCount).toBeGreaterThan(0));
@@ -60,5 +60,7 @@ describe('useFetchMetadata on the v2 routes', () => {
     expect(modelCatalogReads).toHaveLength(1);
     expect(modelCatalogReads[0].searchParams.get('policyengine_version')).toBe(NEWER_PAGE_VERSION);
     expect(selectV2CatalogVersion(store.getState())).toBe(TEST_POLICYENGINE_VERSION);
+    // Unmounted before the store is cleared, which would start another load.
+    unmount();
   });
 });

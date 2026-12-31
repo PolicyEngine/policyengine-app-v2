@@ -112,9 +112,9 @@ async function readFromApiV2(countryId: string): Promise<string | null> {
 
 /**
  * Whether the forwarding package has already logged this failure, so the
- * read doesn't log it again: it logs every failure it reports as the Public
- * API being unavailable (no settings, no credential, API v2 unreachable or
- * late) except an unknown route.
+ * read doesn't log it again: it logs every failure it reports with
+ * `PublicApiUnavailableError` (no settings, no server credential, API v2
+ * unreachable or late) except an unknown route.
  */
 function isLoggedByForwarder(error: unknown): boolean {
   return (
