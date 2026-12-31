@@ -14,9 +14,17 @@ import type { MetadataRoutes } from '@/types/metadata';
  * - The metadata in state came from other routes than `routes` (v1's
  *   whole-model route, or v2's small model catalog; see v3ApiRoutes)
  *
+ * On the v2 routes it reads the model catalog of `policyengineVersion`, the
+ * version the page's server read; without one the load fails (see
+ * MetadataRequest).
+ *
  * Components should use useSelector to read metadata from Redux state
  */
-export function useFetchMetadata(countryId: string, routes: MetadataRoutes = 'v1'): void {
+export function useFetchMetadata(
+  countryId: string,
+  routes: MetadataRoutes = 'v1',
+  policyengineVersion?: string
+): void {
   const dispatch = useDispatch<AppDispatch>();
   const metadata = useSelector((state: RootState) => state.metadata);
   const loadedRoutes = metadata.routes ?? 'v1';
@@ -24,7 +32,15 @@ export function useFetchMetadata(countryId: string, routes: MetadataRoutes = 'v1
   useEffect(() => {
     // Only fetch if we don't already have metadata for this country from these routes
     if (!metadata.version || countryId !== metadata.currentCountry || loadedRoutes !== routes) {
-      dispatch(fetchMetadataThunk(metadataRequest(countryId, routes)));
+      dispatch(fetchMetadataThunk(metadataRequest(countryId, routes, policyengineVersion)));
     }
-  }, [countryId, routes, loadedRoutes, metadata.currentCountry, metadata.version, dispatch]);
+  }, [
+    countryId,
+    routes,
+    policyengineVersion,
+    loadedRoutes,
+    metadata.currentCountry,
+    metadata.version,
+    dispatch,
+  ]);
 }

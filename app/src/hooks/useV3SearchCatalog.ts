@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { fetchParameterSearchFile } from '@/api/publicApi/searchFile';
+import { usePageCatalogVersion } from '@/contexts/PageCatalogVersionContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import { buildV2SearchCatalog } from '@/libs/flagship/v2ParameterSearch';
@@ -16,7 +17,6 @@ import {
   type ParameterSearchEntry,
   type ParameterSearchIndex,
 } from '@/libs/parameterSearch';
-import { selectV2CatalogVersion } from '@/reducers/metadataReducer';
 import type { RootState } from '@/store';
 
 /**
@@ -25,9 +25,10 @@ import type { RootState } from '@/store';
  * addable paths, concept clusters, and each path's label.
  *
  * On the v1 routes these come from the whole metadata (as before). On the
- * v2 routes they come from the catalog version's search file, which loads
- * in the background once the small model catalog is in; until it arrives
- * the status is 'loading' and nothing is offered.
+ * v2 routes they come from the search file of the version the page's server
+ * read (PageCatalogVersionContext), which starts loading as soon as the page
+ * renders, without waiting for the model catalog; until it arrives the
+ * status is 'loading' and nothing is offered.
  */
 export interface V3SearchCatalog {
   status: 'loading' | 'error' | 'ready';
@@ -83,7 +84,7 @@ function useV1SearchCatalog(): V3SearchCatalog {
 function useV2SearchCatalog(): V3SearchCatalog {
   const countryId = useCurrentCountry();
   const metadata = useFlagshipMetadataStatus();
-  const policyengineVersion = useSelector(selectV2CatalogVersion);
+  const policyengineVersion = usePageCatalogVersion();
   const query = useQuery({
     queryKey: v2SearchFileKey(countryId, policyengineVersion),
     queryFn: () => fetchParameterSearchFile(countryId, policyengineVersion!),
@@ -154,12 +155,15 @@ export const useV3SearchCatalog: () => V3SearchCatalog =
 
 /**
  * Starts the search file's download once a v3 page has rendered, so it is
- * in by the time someone searches. Nothing on the v1 routes, where the
- * whole metadata already holds what search reads.
+ * in by the time someone searches: the file of the version the page's
+ * server read, without waiting for the model catalog. Build, Reforms and
+ * Households have already preloaded it in their HTML, and this read uses
+ * that download. Nothing on the v1 routes, where the whole metadata
+ * already holds what search reads.
  */
 function useV2SearchFileInBackground(): void {
   const countryId = useCurrentCountry();
-  const policyengineVersion = useSelector(selectV2CatalogVersion);
+  const policyengineVersion = usePageCatalogVersion();
   const queryClient = useQueryClient();
   useEffect(() => {
     if (policyengineVersion === null) {
