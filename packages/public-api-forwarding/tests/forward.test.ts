@@ -1,4 +1,13 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import type { AddressInfo } from "node:net";
+import { gzipSync } from "node:zlib";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   PublicApiUnavailableError,
@@ -1091,6 +1100,292 @@ describe("createPublicApiForwarder pictures", () => {
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",
       "cache-control": "public, max-age=300",
+    });
+  });
+});
+
+describe("createPublicApiForwarder gzip files", () => {
+  // API v2 stores the search file at gzip level 9 and sends those bytes
+  // unchanged to a client that accepts gzip, with an ETag naming the decoded
+  // file's hash and "-gzip".
+  const SEARCH_FILE_TEXT = JSON.stringify({
+    format: 2,
+    parameters: Array.from({ length: 200 }, (_unused, parameterIndex) => ({
+      name: `gov.example.parameter_${parameterIndex}`,
+      label: `Example parameter ${parameterIndex}`,
+    })),
+  });
+  const SEARCH_FILE_GZIP = gzipSync(SEARCH_FILE_TEXT, { level: 9 });
+  const SEARCH_FILE_GZIP_ETAG = '"search-file-sha256-gzip"';
+  const SEARCH_FILE_REQUEST: PublicApiRequest = {
+    method: "GET",
+    path: "/v2/parameters/search-file",
+    query: new URLSearchParams({
+      country_id: "us",
+      policyengine_version: "6.25.3",
+      format: "2",
+    }),
+  };
+  const CATALOG_CACHE_CONTROL = "public, max-age=86400";
+  const ERROR_BODY = {
+    status: "error",
+    message: "Unknown search file format.",
+    result: null,
+  };
+
+  type AnswerWriter = (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ) => void;
+
+  /** Answers as API v2 answers a search file read. */
+  const answerLikeApiV2: AnswerWriter = (request, response) => {
+    if (request.headers["if-none-match"] === SEARCH_FILE_GZIP_ETAG) {
+      response.writeHead(304, { ETag: SEARCH_FILE_GZIP_ETAG });
+      response.end();
+      return;
+    }
+    const acceptEncoding = String(request.headers["accept-encoding"] ?? "");
+    if (/\bgzip\b/.test(acceptEncoding)) {
+      response.writeHead(200, {
+        "Content-Type": "application/json",
+        "Content-Encoding": "gzip",
+        "Content-Length": String(SEARCH_FILE_GZIP.byteLength),
+        ETag: SEARCH_FILE_GZIP_ETAG,
+      });
+      response.end(SEARCH_FILE_GZIP);
+      return;
+    }
+    response.writeHead(200, {
+      "Content-Type": "application/json",
+      "Content-Length": String(Buffer.byteLength(SEARCH_FILE_TEXT)),
+      ETag: '"search-file-sha256"',
+    });
+    response.end(SEARCH_FILE_TEXT);
+  };
+
+  interface LocalApiV2 {
+    readonly url: string;
+    readonly receivedHeaders: IncomingHttpHeaders[];
+    close(): Promise<void>;
+  }
+
+  let localApiV2: LocalApiV2 | undefined;
+
+  /** A real HTTP server on this computer, standing in for API v2. */
+  async function startLocalApiV2(
+    writeAnswer: AnswerWriter = answerLikeApiV2,
+  ): Promise<LocalApiV2> {
+    const receivedHeaders: IncomingHttpHeaders[] = [];
+    const server = createServer((request, response) => {
+      receivedHeaders.push(request.headers);
+      writeAnswer(request, response);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+    localApiV2 = {
+      url: `http://127.0.0.1:${port}`,
+      receivedHeaders,
+      close: () =>
+        new Promise<void>((resolve) => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    };
+    return localApiV2;
+  }
+
+  function forwarderTo(apiV2: LocalApiV2) {
+    return createPublicApiForwarder({
+      environment: { VERCEL_ENV: "preview", POLICYENGINE_API_URL: apiV2.url },
+      callerName: "policyengine-test-caller",
+      sharedTokenStore: null,
+      clientAddress: () => undefined,
+      logger: silentLogger,
+    });
+  }
+
+  function searchFileBrowserRequest(
+    headers: Record<string, string> = {},
+  ): Request {
+    return new Request(
+      "https://www.example.test/api/policyengine/v2/parameters/search-file",
+      { headers },
+    );
+  }
+
+  /** Answers every request with `body`, gzip-compressed, as `status`. */
+  function gzipAnswer(
+    status: number,
+    contentType: string,
+    body: string,
+  ): AnswerWriter {
+    const bodyGzip = gzipSync(body);
+    return (_request, response) => {
+      response.writeHead(status, {
+        "Content-Type": contentType,
+        "Content-Encoding": "gzip",
+        "Content-Length": String(bodyGzip.byteLength),
+      });
+      response.end(bodyGzip);
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    await localApiV2?.close();
+    localApiV2 = undefined;
+  });
+
+  test("given a gzip file read then API v2 is asked for gzip whatever the browser accepts, and its bytes pass unchanged as application/gzip with no Content-Encoding", async () => {
+    // Given
+    const apiV2 = await startLocalApiV2();
+    const browserAcceptEncodings = [
+      "gzip, deflate, br, zstd",
+      "identity",
+      "br",
+    ];
+
+    for (const browserAcceptEncoding of browserAcceptEncodings) {
+      // When
+      const response = await forwarderTo(apiV2).forward(SEARCH_FILE_REQUEST, {
+        incomingRequest: searchFileBrowserRequest({
+          "Accept-Encoding": browserAcceptEncoding,
+        }),
+        responseHeaders: { Vary: "Origin" },
+        cacheControl: CATALOG_CACHE_CONTROL,
+        gzipBodyAsFile: true,
+      });
+
+      // Then
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("application/gzip");
+      expect(response.headers.get("content-encoding")).toBeNull();
+      expect(response.headers.get("etag")).toBe(SEARCH_FILE_GZIP_ETAG);
+      expect(response.headers.get("cache-control")).toBe(CATALOG_CACHE_CONTROL);
+      expect(response.headers.get("vary")).toBe("Origin");
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(
+        SEARCH_FILE_GZIP,
+      );
+    }
+    expect(
+      apiV2.receivedHeaders.map((headers) => headers["accept-encoding"]),
+    ).toEqual(["gzip", "gzip", "gzip"]);
+  });
+
+  test("given a gzip file read and a successful answer that isn't gzip then it answers 502", async () => {
+    // Given
+    const apiV2 = await startLocalApiV2((_request, response) => {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(SEARCH_FILE_TEXT);
+    });
+
+    // When
+    const response = await forwarderTo(apiV2).forward(SEARCH_FILE_REQUEST, {
+      incomingRequest: searchFileBrowserRequest(),
+      cacheControl: CATALOG_CACHE_CONTROL,
+      gzipBodyAsFile: true,
+    });
+
+    // Then
+    expect(response.status).toBe(502);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      status: "error",
+      message: "API v2 didn't send the file gzip-compressed.",
+      result: null,
+    });
+  });
+
+  test("given a gzip file read and API v2's gzip-encoded JSON error then the browser gets the JSON decoded, and nothing may keep it", async () => {
+    // Given
+    const apiV2 = await startLocalApiV2(
+      gzipAnswer(422, "application/json", JSON.stringify(ERROR_BODY)),
+    );
+
+    // When
+    const response = await forwarderTo(apiV2).forward(SEARCH_FILE_REQUEST, {
+      incomingRequest: searchFileBrowserRequest(),
+      cacheControl: CATALOG_CACHE_CONTROL,
+      gzipBodyAsFile: true,
+    });
+
+    // Then
+    expect(response.status).toBe(422);
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual(ERROR_BODY);
+  });
+
+  test("given a gzip file read and the browser's copy then its validator reaches API v2 and a 304 passes with no body", async () => {
+    // Given
+    const apiV2 = await startLocalApiV2();
+
+    // When
+    const response = await forwarderTo(apiV2).forward(SEARCH_FILE_REQUEST, {
+      incomingRequest: searchFileBrowserRequest({
+        "If-None-Match": SEARCH_FILE_GZIP_ETAG,
+      }),
+      cacheControl: CATALOG_CACHE_CONTROL,
+      gzipBodyAsFile: true,
+    });
+
+    // Then
+    expect(apiV2.receivedHeaders[0]["if-none-match"]).toBe(
+      SEARCH_FILE_GZIP_ETAG,
+    );
+    expect(response.status).toBe(304);
+    expect(response.body).toBeNull();
+    expect(response.headers.get("etag")).toBe(SEARCH_FILE_GZIP_ETAG);
+    expect(response.headers.get("cache-control")).toBe(CATALOG_CACHE_CONTROL);
+  });
+
+  test("given a gzip file read and API v2 doesn't answer in time then it answers 504", async () => {
+    // Given: a server that never answers.
+    const apiV2 = await startLocalApiV2(() => undefined);
+
+    // When
+    const response = await forwarderTo(apiV2).forward(SEARCH_FILE_REQUEST, {
+      incomingRequest: searchFileBrowserRequest(),
+      cacheControl: CATALOG_CACHE_CONTROL,
+      responseHeadersTimeoutMilliseconds: 50,
+      gzipBodyAsFile: true,
+    });
+
+    // Then
+    expect(response.status).toBe(504);
+  });
+
+  test("given a gzip file read and a gzip-encoded error page from in front of API v2 then it answers JSON", async () => {
+    // Given
+    const apiV2 = await startLocalApiV2(
+      gzipAnswer(
+        503,
+        "text/html",
+        "<html><body>Service unavailable</body></html>",
+      ),
+    );
+
+    // When
+    const response = await forwarderTo(apiV2).forward(SEARCH_FILE_REQUEST, {
+      incomingRequest: searchFileBrowserRequest(),
+      cacheControl: CATALOG_CACHE_CONTROL,
+      gzipBodyAsFile: true,
+    });
+
+    // Then
+    expect(response.status).toBe(503);
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(await response.json()).toEqual({
+      status: "error",
+      message: "The Public API answered HTTP 503.",
+      result: null,
     });
   });
 });

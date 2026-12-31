@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { TOKEN_REQUEST_TIMEOUT_MILLISECONDS } from '@policyengine/public-api-forwarding';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PUBLIC_API_WAIT_MILLISECONDS } from '@/libs/publicApiRoute/allowList';
@@ -18,6 +21,7 @@ const OK_ANSWER = { status: 'ok', message: null, result: {} };
 const HTTP_STATUS = {
   OK: 200,
   NO_CONTENT: 204,
+  BAD_REQUEST: 400,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONTENT_TOO_LARGE: 413,
@@ -584,5 +588,116 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'none'; sandbox",
     });
+  });
+});
+
+describe('calculator /api/policyengine/{Public API path}: the search file', () => {
+  const SEARCH_FILE_TEXT = JSON.stringify({
+    format: 2,
+    parameters: [{ name: 'gov.irs.credits.ctc.amount.base', label: 'Child Tax Credit amount' }],
+  });
+  const SEARCH_FILE_GZIP = gzipSync(SEARCH_FILE_TEXT, { level: 9 });
+  const SEARCH_FILE_GZIP_ETAG = '"search-file-sha256-gzip"';
+  const BROWSER_ACCEPT_ENCODING = 'gzip, deflate, br, zstd';
+  const SEARCH_FILE_QUERY = 'country_id=us&policyengine_version=6.25.3&format=2';
+
+  let closeLocalApiV2: (() => Promise<void>) | undefined;
+
+  /**
+   * A real HTTP server on this computer that answers as API v2 answers a
+   * search file read to a client that accepts gzip, and records the
+   * addresses it was sent.
+   */
+  async function startLocalApiV2(): Promise<{ url: string; receivedAddresses: string[] }> {
+    const receivedAddresses: string[] = [];
+    const server = createServer((request, response) => {
+      receivedAddresses.push(request.url ?? '');
+      response.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Content-Encoding': 'gzip',
+        'Content-Length': String(SEARCH_FILE_GZIP.byteLength),
+        ETag: SEARCH_FILE_GZIP_ETAG,
+      });
+      response.end(SEARCH_FILE_GZIP);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    closeLocalApiV2 = () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      });
+    const { port } = server.address() as AddressInfo;
+    return { url: `http://127.0.0.1:${port}`, receivedAddresses };
+  }
+
+  afterEach(async () => {
+    await closeLocalApiV2?.();
+    closeLocalApiV2 = undefined;
+  });
+
+  test("given a search file read with encoding=gzip then the route sends API v2's gzip bytes as a file and leaves encoding out of API v2's address", async () => {
+    // Given
+    const localApiV2 = await startLocalApiV2();
+    vi.stubEnv('POLICYENGINE_API_URL', localApiV2.url);
+
+    // When
+    const response = await publicApiRoute.GET(
+      routeRequest(`/v2/parameters/search-file?${SEARCH_FILE_QUERY}&encoding=gzip`, {
+        headers: { 'Accept-Encoding': BROWSER_ACCEPT_ENCODING },
+      })
+    );
+
+    // Then
+    expect(localApiV2.receivedAddresses).toEqual([
+      `/v2/parameters/search-file?${SEARCH_FILE_QUERY}`,
+    ]);
+    expect(response.status).toBe(HTTP_STATUS.OK);
+    expect(response.headers.get('content-type')).toBe('application/gzip');
+    expect(response.headers.get('content-encoding')).toBeNull();
+    expect(response.headers.get('etag')).toBe(SEARCH_FILE_GZIP_ETAG);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(SEARCH_FILE_GZIP);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('given a search file read without encoding=gzip then the route refuses it with 400 and sends nothing to API v2', async () => {
+    // Given
+    const localApiV2 = await startLocalApiV2();
+    vi.stubEnv('POLICYENGINE_API_URL', localApiV2.url);
+
+    // When
+    const response = await publicApiRoute.GET(
+      routeRequest(`/v2/parameters/search-file?${SEARCH_FILE_QUERY}`, {
+        headers: { 'Accept-Encoding': BROWSER_ACCEPT_ENCODING },
+      })
+    );
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.BAD_REQUEST);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      status: 'error',
+      message: 'Read the search file with encoding=gzip.',
+      result: null,
+    });
+    expect(localApiV2.receivedAddresses).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('given another catalog read then nothing changes', async () => {
+    // When
+    const response = await publicApiRoute.GET(
+      routeRequest('/v2/model-catalog/variables?country_id=us&policyengine_version=6.25.3', {
+        headers: { 'Accept-Encoding': BROWSER_ACCEPT_ENCODING },
+      })
+    );
+
+    // Then
+    expect(onlyPublicApiCall().url).toBe(
+      `${STAGING_PUBLIC_API_URL}/v2/model-catalog/variables?country_id=us&policyengine_version=6.25.3`
+    );
+    expect(response.status).toBe(HTTP_STATUS.OK);
+    expect(await response.json()).toEqual(OK_ANSWER);
+    expect(response.headers.get('content-type')).toBe('application/json');
+    expect(response.headers.get('content-encoding')).toBeNull();
   });
 });
