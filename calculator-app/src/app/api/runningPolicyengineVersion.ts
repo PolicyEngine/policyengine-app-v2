@@ -6,6 +6,7 @@
 //
 // Not a route: Next.js serves only route.ts files in this directory.
 
+import { PublicApiUnavailableError } from "@policyengine/public-api-forwarding";
 import { calculatorPublicApi } from "./calculatorPublicApi";
 
 /**
@@ -99,12 +100,27 @@ async function readFromApiV2(countryId: string): Promise<string | null> {
     }
     return version;
   } catch (error) {
-    console.error(
-      `Could not read API v2's running version for ${countryId}:`,
-      error instanceof Error ? error.message : error,
-    );
+    if (!isLoggedByForwarder(error)) {
+      console.error(
+        `Could not read API v2's running version for ${countryId}:`,
+        error instanceof Error ? error.message : error,
+      );
+    }
     return null;
   }
+}
+
+/**
+ * Whether the forwarding package has already logged this failure, so the
+ * read doesn't log it again: it logs every failure it reports as the Public
+ * API being unavailable (no settings, no credential, API v2 unreachable or
+ * late) except an unknown route.
+ */
+function isLoggedByForwarder(error: unknown): boolean {
+  return (
+    error instanceof PublicApiUnavailableError &&
+    error.reason !== "unknown_route"
+  );
 }
 
 /** The answer's `result.policyengine_version`, when it is a version. */

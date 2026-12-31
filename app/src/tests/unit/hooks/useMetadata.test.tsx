@@ -18,7 +18,9 @@ import {
 } from '@/tests/fixtures/hooks/useMetadataMocks';
 
 // Mock must be before imports that use it
-vi.mock('@/reducers/metadataReducer', () => ({
+vi.mock('@/reducers/metadataReducer', async (importOriginal) => ({
+  selectV2CatalogVersion: (await importOriginal<typeof import('@/reducers/metadataReducer')>())
+    .selectV2CatalogVersion,
   fetchMetadataThunk: vi.fn(
     (request: string | { countryId: string; routes: string; policyengineVersion?: string }) => {
       const thunk = () => ({ type: 'metadata/fetch/pending', meta: { arg: request } });

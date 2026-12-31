@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { fetchMetadataThunk, metadataRequest } from '@/reducers/metadataReducer';
+import {
+  fetchMetadataThunk,
+  metadataRequest,
+  selectV2CatalogVersion,
+} from '@/reducers/metadataReducer';
 import { AppDispatch, RootState } from '@/store';
 import type { MetadataRoutes } from '@/types/metadata';
 
@@ -13,6 +17,8 @@ import type { MetadataRoutes } from '@/types/metadata';
  * - Current country in state differs from requested country
  * - The metadata in state came from other routes than `routes` (v1's
  *   whole-model route, or v2's small model catalog; see v3ApiRoutes)
+ * - On the v2 routes, the model catalog in state is of another version than
+ *   `policyengineVersion`, as after the page's server names a newer one
  *
  * On the v2 routes it reads the model catalog of `policyengineVersion`, the
  * version the page's server read; without one the load fails (see
@@ -28,10 +34,22 @@ export function useFetchMetadata(
   const dispatch = useDispatch<AppDispatch>();
   const metadata = useSelector((state: RootState) => state.metadata);
   const loadedRoutes = metadata.routes ?? 'v1';
+  const loadedCatalogVersion = useSelector(selectV2CatalogVersion);
 
   useEffect(() => {
-    // Only fetch if we don't already have metadata for this country from these routes
-    if (!metadata.version || countryId !== metadata.currentCountry || loadedRoutes !== routes) {
+    const otherCatalogVersion =
+      routes === 'v2' &&
+      policyengineVersion !== undefined &&
+      loadedCatalogVersion !== null &&
+      loadedCatalogVersion !== policyengineVersion;
+    // Only fetch if we don't already have metadata for this country, from
+    // these routes and of the page's version
+    if (
+      !metadata.version ||
+      countryId !== metadata.currentCountry ||
+      loadedRoutes !== routes ||
+      otherCatalogVersion
+    ) {
       dispatch(fetchMetadataThunk(metadataRequest(countryId, routes, policyengineVersion)));
     }
   }, [
@@ -39,6 +57,7 @@ export function useFetchMetadata(
     routes,
     policyengineVersion,
     loadedRoutes,
+    loadedCatalogVersion,
     metadata.currentCountry,
     metadata.version,
     dispatch,
