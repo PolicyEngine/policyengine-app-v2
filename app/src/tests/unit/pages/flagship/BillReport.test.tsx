@@ -25,6 +25,16 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v1',
 }));
 
+/** Whether the tracker's pages load (BILL_TRACKER_LIVE); each test starts with them up. */
+const tracker = vi.hoisted(() => ({ live: true }));
+
+vi.mock('@/libs/flagship/billTracker', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/billTracker')>()),
+  get BILL_TRACKER_LIVE() {
+    return tracker.live;
+  },
+}));
+
 const mockCalibrationMatchesForPaths = vi.fn();
 
 vi.mock('@/libs/flagship/calibrationMatching', async (importOriginal) => {
@@ -122,6 +132,7 @@ describe('BillReportPage', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    tracker.live = true;
   });
 
   test('given a bill then it uses the saved report sections', async () => {
@@ -275,6 +286,14 @@ describe('BillReportPage', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
+  test('given the tracker is down then the overview links to no tracker page', async () => {
+    tracker.live = false;
+    renderReport();
+
+    expect(await screen.findByRole('link', { name: /bill text/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /bill tracker/i })).not.toBeInTheDocument();
+  });
+
   test('given the tracker id in upper case then the same report opens', async () => {
     renderReport('US-HR1425');
 
@@ -292,6 +311,16 @@ describe('BillReportPage', () => {
       'href',
       UNLISTED_BILL.trackerUrl
     );
+  });
+
+  test('given the tracker is down and a bill not in the feed then it offers only the bill list', async () => {
+    tracker.live = false;
+    mockFetchTrackerBills.mockResolvedValue([]);
+    renderReport(UNLISTED_BILL.id);
+
+    expect(await screen.findByText('This bill is not in the feed.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All bills' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /bill tracker/i })).not.toBeInTheDocument();
   });
 
   test('given the full run is calculating then economic impacts show its progress', async () => {

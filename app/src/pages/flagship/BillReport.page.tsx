@@ -33,7 +33,11 @@ import {
   billReportProvisions,
   billScoresOtherThanWriteUp,
 } from '@/libs/flagship/billProvisions';
-import { findTrackedBill, trackerUrlForBillId } from '@/libs/flagship/billTracker';
+import {
+  BILL_TRACKER_LIVE,
+  findTrackedBill,
+  trackerUrlForBillId,
+} from '@/libs/flagship/billTracker';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 
@@ -52,13 +56,15 @@ function Caption({ children }: { children: React.ReactNode }) {
 
 /**
  * The bill's summary, who introduced it and when, its analysis date, bill
- * text, the saved report its review approved, and tracker page. Its
+ * text, the saved report its review approved, and tracker page (while the
+ * tracker's pages load: BILL_TRACKER_LIVE). Its
  * validation verdict lives in Validation.
  */
 function BillOverviewLead({ bill }: { bill: TrackedBill }) {
   const billTextUrl = bill.billTextUrl ?? bill.sourceUrl ?? bill.legiscanUrl;
   const introduced = introducedLine(bill);
   const approvedReport = approvedReportHref(bill.appReportUrl);
+  const trackerUrl = BILL_TRACKER_LIVE ? bill.trackerUrl : undefined;
   return (
     <Stack style={{ gap: spacing.sm }}>
       {bill.summary && (
@@ -73,7 +79,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
         </Text>
       )}
       {introduced && <Caption>{introduced}</Caption>}
-      {(bill.date || billTextUrl || approvedReport || bill.trackerUrl) && (
+      {(bill.date || billTextUrl || approvedReport || trackerUrl) && (
         <Stack
           style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}
         >
@@ -117,7 +123,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
               Approved report
             </a>
           )}
-          {bill.trackerUrl && <BillTrackerLink href={bill.trackerUrl} />}
+          {trackerUrl && <BillTrackerLink href={trackerUrl} />}
         </Stack>
       )}
     </Stack>
@@ -345,7 +351,7 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
         isError={feed.isError}
         isConfigured={feed.isConfigured}
         onRetry={feed.retry}
-        trackerUrl={billId ? trackerUrlForBillId(billId) : undefined}
+        trackerUrl={BILL_TRACKER_LIVE && billId ? trackerUrlForBillId(billId) : undefined}
       />
     );
   }

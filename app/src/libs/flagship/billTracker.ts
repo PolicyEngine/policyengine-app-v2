@@ -14,6 +14,16 @@ import { WEBSITE_URL } from '@/constants';
 /** Where policyengine.org serves the tracker (its BASE_PATH). */
 export const BILL_TRACKER_URL = `${WEBSITE_URL}/us/bill-tracker`;
 
+/**
+ * Whether the tracker's pages load. As of 30 December 2026 they don't: the
+ * tracker's Modal app, which policyengine.org serves at /us/bill-tracker, is
+ * not deployed, so every tracker page returns a 404. While this is false,
+ * App v3 links to none of them: no "Bill tracker" button, and no tracker link
+ * on a bill's report. Set it back to true once
+ * https://www.policyengine.org/us/bill-tracker loads again.
+ */
+export const BILL_TRACKER_LIVE = false;
+
 /** The research row fields the tracker's routes and labels read. */
 export interface TrackerResearchRow {
   id: string;

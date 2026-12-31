@@ -41,6 +41,16 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v1',
 }));
 
+/** Whether the tracker's pages load (BILL_TRACKER_LIVE); each test starts with them up. */
+const tracker = vi.hoisted(() => ({ live: true }));
+
+vi.mock('@/libs/flagship/billTracker', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/billTracker')>()),
+  get BILL_TRACKER_LIVE() {
+    return tracker.live;
+  },
+}));
+
 const mockFindMine = vi.fn();
 const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
@@ -307,6 +317,7 @@ async function chooseFilter(
 describe('ReformsPage', () => {
   afterEach(() => {
     store.dispatch(clearMetadata());
+    tracker.live = true;
   });
 
   beforeEach(() => {
@@ -388,6 +399,14 @@ describe('ReformsPage', () => {
     const link = await screen.findByRole('link', { name: /bill tracker/i });
     expect(link).toHaveAttribute('href', 'https://policyengine.org/us/bill-tracker');
     expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  test('given the tracker is down then the US header has no bill tracker link', async () => {
+    tracker.live = false;
+    renderReforms();
+
+    expect(await screen.findByRole('button', { name: /new reform/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /bill tracker/i })).not.toBeInTheDocument();
   });
 
   test('given UK reforms then the header has no bill tracker link', async () => {
