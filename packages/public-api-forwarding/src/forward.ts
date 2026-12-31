@@ -62,6 +62,16 @@ export interface ForwardOptions {
    * search file. Every other request is forwarded as when this is omitted.
    */
   readonly passGzipBody?: boolean;
+  /**
+   * Test of option A (F5 · 20): a GET or HEAD without a body asks the
+   * Public API for gzip, whatever the browser accepts, and reads the answer
+   * undecoded. A successful gzip answer's bytes go to the browser as a
+   * file, Content-Type application/gzip with no Content-Encoding, for the
+   * browser to decompress itself; a successful answer that isn't gzip is
+   * refused (502). An error's gzip body is decoded here, so the browser can
+   * read it as JSON.
+   */
+  readonly gzipBodyAsFile?: boolean;
   /** How long to wait for the Public API's response headers. */
   readonly responseHeadersTimeoutMilliseconds?: number;
   /** Headers added to every response, such as CORS headers. */
@@ -278,9 +288,16 @@ function undecodedReadMethod(
 ): "GET" | "HEAD" | null {
   const { method } = publicApiRequest;
   if (
-    forwardOptions.passGzipBody !== true ||
     (method !== "GET" && method !== "HEAD") ||
-    publicApiRequest.body !== undefined ||
+    publicApiRequest.body !== undefined
+  ) {
+    return null;
+  }
+  if (forwardOptions.gzipBodyAsFile === true) {
+    return method;
+  }
+  if (
+    forwardOptions.passGzipBody !== true ||
     !acceptsGzip(forwardOptions.incomingRequest.headers.get("accept-encoding"))
   ) {
     return null;
@@ -423,7 +440,9 @@ async function browserResponse(
       headers.set(headerName, value);
     }
   }
-  if (bodyIsUndecoded) {
+  const sendsGzipFile =
+    bodyIsUndecoded && forwardOptions.gzipBodyAsFile === true;
+  if (bodyIsUndecoded && !sendsGzipFile) {
     // The answer depends on whether the browser accepts gzip.
     headers.append("Vary", "Accept-Encoding");
   }
@@ -456,8 +475,28 @@ async function browserResponse(
     statusCode === 204 ||
     statusCode === 304 ||
     publicApiRequest.method === "HEAD";
+  let body = hasNoBody ? null : upstream.body;
   if (hasNoBody) {
     await discardBody(upstream);
+  } else if (sendsGzipFile) {
+    const isGzip =
+      upstream.headers.get("content-encoding")?.trim().toLowerCase() === "gzip";
+    if (statusCode < 300) {
+      if (!isGzip) {
+        await discardBody(upstream);
+        logger.error(
+          `The Public API answered ${publicApiRequest.method} ${publicApiRequest.path} without gzip.`,
+        );
+        return errorResponse(
+          502,
+          "The Public API didn't send the file gzip-compressed.",
+          extraHeaders,
+        );
+      }
+      headers.set("Content-Type", "application/gzip");
+    } else if (isGzip && upstream.body !== null) {
+      body = upstream.body.pipeThrough(new DecompressionStream("gzip"));
+    }
   } else if (bodyIsUndecoded) {
     for (const headerName of UNDECODED_BODY_HEADERS) {
       const value = upstream.headers.get(headerName);
@@ -468,7 +507,7 @@ async function browserResponse(
   }
   // Streamed, not buffered: Vercel caps buffered function responses at
   // 4.5 MB, and country metadata is far larger.
-  return new Response(hasNoBody ? null : upstream.body, {
+  return new Response(body, {
     status: statusCode,
     headers,
   });

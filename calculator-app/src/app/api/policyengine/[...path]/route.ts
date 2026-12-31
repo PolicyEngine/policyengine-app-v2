@@ -39,6 +39,8 @@ import {
 import { calculatorPublicApi } from "../../calculatorPublicApi";
 
 export const runtime = "nodejs";
+
+const GZIP_FILE_PARAMETER = "encoding";
 export const dynamic = "force-dynamic";
 // A household calculation, or any answer from a starting Public API
 // instance, can take minutes. The route may run for 800 s, Vercel Pro's
@@ -196,18 +198,29 @@ async function forwardAllowedOperation(request: Request): Promise<Response> {
     return body;
   }
 
+  // Test of option A (F5 · 20): "encoding=gzip" asks for the search file's
+  // gzip bytes as a file; the parameter isn't sent to API v2.
+  const sendsGzipFile =
+    operation.passesGzipBody === true &&
+    requestUrl.searchParams.get(GZIP_FILE_PARAMETER) === "gzip";
+  let query = requestUrl.search ? requestUrl.searchParams : undefined;
+  if (sendsGzipFile) {
+    query = new URLSearchParams(requestUrl.searchParams);
+    query.delete(GZIP_FILE_PARAMETER);
+  }
+
   return calculatorPublicApi.forward(
     {
       method: request.method as (typeof FORWARDED_METHODS)[number],
       path: publicApiPath,
-      query: requestUrl.search ? requestUrl.searchParams : undefined,
+      query,
       body,
     },
     {
       incomingRequest: request,
       responseHeaders: corsHeaders,
       cacheControl: CACHE_CONTROL[operation.cache],
-      passGzipBody: operation.passesGzipBody,
+      gzipBodyAsFile: sendsGzipFile,
       responseHeadersTimeoutMilliseconds: PUBLIC_API_WAIT_MILLISECONDS,
     },
   );
