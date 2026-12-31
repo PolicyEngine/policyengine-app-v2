@@ -207,6 +207,7 @@ async function forwardAllowedOperation(request: Request): Promise<Response> {
       incomingRequest: request,
       responseHeaders: corsHeaders,
       cacheControl: CACHE_CONTROL[operation.cache],
+      passGzipBody: operation.passesGzipBody,
       responseHeadersTimeoutMilliseconds: PUBLIC_API_WAIT_MILLISECONDS,
     },
   );

@@ -1,9 +1,10 @@
 // Sends one request to the Public API on behalf of a browser, from a route
 // handler, and streams the answer back.
 //
-// Uses only Web-standard Request, Response and fetch, so the module works in
-// any Next.js route handler and in calculator-app files that app/'s
-// TypeScript program also checks.
+// Uses Web-standard Request, Response and fetch, and Node's own HTTP client
+// only to read an answer undecoded (undecodedRead.ts), so the module works
+// in any Next.js route handler on the Node.js runtime and in calculator-app
+// files that app/'s TypeScript program also checks.
 
 import {
   createAccessTokenProvider,
@@ -14,6 +15,7 @@ import {
 import { isJsonMediaType } from "./mediaType";
 import { errorResponse } from "./responses";
 import { readPublicApiSettings, type EnvironmentVariables } from "./settings";
+import { readUndecoded } from "./undecodedRead";
 
 export type PublicApiMethod =
   | "GET"
@@ -50,6 +52,16 @@ export interface ForwardOptions {
    * and every answer when this is omitted, gets "no-store".
    */
   readonly cacheControl?: string;
+  /**
+   * When true, a GET or HEAD without a body, from a browser whose
+   * Accept-Encoding accepts gzip, asks the Public API for gzip and reads its
+   * answer undecoded: the browser gets the Public API's bytes unchanged,
+   * with their Content-Encoding and Content-Length, and the answer adds
+   * Accept-Encoding to its Vary. Vercel's CDN keeps no answer over 10 MB, so
+   * this lets it keep one that is larger only once decoded, such as the
+   * search file. Every other request is forwarded as when this is omitted.
+   */
+  readonly passGzipBody?: boolean;
   /** How long to wait for the Public API's response headers. */
   readonly responseHeadersTimeoutMilliseconds?: number;
   /** Headers added to every response, such as CORS headers. */
@@ -203,7 +215,9 @@ export const DASHBOARD_NAME_HEADER = "PolicyEngine-Dashboard";
 
 // The only Public API response headers a browser sees. Content-Encoding and
 // Content-Length are left out on purpose: fetch has already decompressed the
-// body, so the Public API's values no longer describe it.
+// body, so the Public API's values no longer describe it. An answer read
+// undecoded (ForwardOptions.passGzipBody) passes them too
+// (UNDECODED_BODY_HEADERS).
 // X-Content-Type-Options (nosniff) and Content-Security-Policy are passed on
 // for every answer. API v2 sends them with a published report's picture, so
 // that a browser uses its bytes only as an image of its stated type: never as
@@ -219,6 +233,60 @@ const FORWARDED_RESPONSE_HEADERS = [
   "x-policyengine-request-id",
   "x-policyengine-observability-id",
 ] as const;
+
+// The headers that describe an undecoded body's bytes, passed with them.
+const UNDECODED_BODY_HEADERS = ["content-encoding", "content-length"] as const;
+
+/**
+ * Whether an Accept-Encoding header accepts gzip: "gzip", "x-gzip" or "*"
+ * with a quality above 0 (RFC 9110, section 12.5.3), where "*" counts only
+ * when gzip isn't listed itself.
+ */
+export function acceptsGzip(acceptEncoding: string | null): boolean {
+  if (acceptEncoding === null) {
+    return false;
+  }
+  let gzipQuality: number | undefined;
+  let anyCodingQuality: number | undefined;
+  for (const item of acceptEncoding.split(",")) {
+    const [codingText, ...parameters] = item.split(";");
+    const coding = codingText.trim().toLowerCase();
+    let quality = 1;
+    for (const parameter of parameters) {
+      const [parameterName, parameterValue = ""] = parameter.split("=");
+      if (parameterName.trim().toLowerCase() === "q") {
+        const parsedQuality = Number(parameterValue.trim());
+        quality = Number.isFinite(parsedQuality) ? parsedQuality : 0;
+      }
+    }
+    if (coding === "gzip" || coding === "x-gzip") {
+      gzipQuality = Math.max(gzipQuality ?? 0, quality);
+    } else if (coding === "*") {
+      anyCodingQuality = quality;
+    }
+  }
+  return (gzipQuality ?? anyCodingQuality ?? 0) > 0;
+}
+
+/**
+ * The method to read the Public API's answer undecoded with, or null when
+ * the request is forwarded with fetch, decoded (ForwardOptions.passGzipBody).
+ */
+function undecodedReadMethod(
+  publicApiRequest: PublicApiRequest,
+  forwardOptions: ForwardOptions,
+): "GET" | "HEAD" | null {
+  const { method } = publicApiRequest;
+  if (
+    forwardOptions.passGzipBody !== true ||
+    (method !== "GET" && method !== "HEAD") ||
+    publicApiRequest.body !== undefined ||
+    !acceptsGzip(forwardOptions.incomingRequest.headers.get("accept-encoding"))
+  ) {
+    return null;
+  }
+  return method;
+}
 
 /** The Content-Type a request body is sent with, if it has one. */
 function bodyContentType(body: PublicApiRequest["body"]): string | undefined {
@@ -316,11 +384,16 @@ async function discardBody(response: Response): Promise<void> {
   }
 }
 
+/**
+ * The browser's answer. `bodyIsUndecoded` says that `upstream` was read
+ * undecoded, so its body is the Public API's bytes as they were sent.
+ */
 async function browserResponse(
   upstream: Response,
   publicApiRequest: PublicApiRequest,
   forwardOptions: ForwardOptions,
   logger: ForwardingLogger,
+  bodyIsUndecoded: boolean,
 ): Promise<Response> {
   const statusCode = upstream.status;
   const extraHeaders = forwardOptions.responseHeaders;
@@ -349,6 +422,10 @@ async function browserResponse(
     if (value !== null) {
       headers.set(headerName, value);
     }
+  }
+  if (bodyIsUndecoded) {
+    // The answer depends on whether the browser accepts gzip.
+    headers.append("Vary", "Accept-Encoding");
   }
 
   // Errors from in front of the Public API, such as the load balancer's or
@@ -381,6 +458,13 @@ async function browserResponse(
     publicApiRequest.method === "HEAD";
   if (hasNoBody) {
     await discardBody(upstream);
+  } else if (bodyIsUndecoded) {
+    for (const headerName of UNDECODED_BODY_HEADERS) {
+      const value = upstream.headers.get(headerName);
+      if (value !== null) {
+        headers.set(headerName, value);
+      }
+    }
   }
   // Streamed, not buffered: Vercel caps buffered function responses at
   // 4.5 MB, and country metadata is far larger.
@@ -521,26 +605,42 @@ export function createPublicApiForwarder(
       );
     }
 
+    const headers = upstreamHeaders(
+      incomingRequest,
+      publicApiRequest,
+      serverToken,
+      forwarderOptions.callerName,
+      forwarderOptions.clientAddress(incomingRequest),
+      forwardOptions.dashboardName,
+    );
+    const undecodedMethod = undecodedReadMethod(
+      publicApiRequest,
+      forwardOptions,
+    );
     let upstream: Response;
     try {
-      upstream = await fetchImplementation(upstreamUrl, {
-        method: publicApiRequest.method,
-        headers: upstreamHeaders(
-          incomingRequest,
-          publicApiRequest,
-          serverToken,
-          forwarderOptions.callerName,
-          forwarderOptions.clientAddress(incomingRequest),
-          forwardOptions.dashboardName,
-        ),
-        body: bodyToSend(publicApiRequest.body),
-        signal: abortController.signal,
-        // Never followed: a redirect would carry the server credential.
-        redirect: "manual",
-        // Next.js would otherwise decide for itself whether to keep the
-        // answer in its data cache.
-        cache: "no-store",
-      });
+      if (undecodedMethod !== null) {
+        headers.set("Accept-Encoding", "gzip");
+        // Node's HTTP client never follows a redirect, so a redirect can't
+        // carry the server credential, and nothing caches its answer.
+        upstream = await readUndecoded(upstreamUrl, {
+          method: undecodedMethod,
+          headers,
+          signal: abortController.signal,
+        });
+      } else {
+        upstream = await fetchImplementation(upstreamUrl, {
+          method: publicApiRequest.method,
+          headers,
+          body: bodyToSend(publicApiRequest.body),
+          signal: abortController.signal,
+          // Never followed: a redirect would carry the server credential.
+          redirect: "manual",
+          // Next.js would otherwise decide for itself whether to keep the
+          // answer in its data cache.
+          cache: "no-store",
+        });
+      }
     } catch (error) {
       incomingRequest.signal.removeEventListener(
         "abort",
@@ -578,7 +678,13 @@ export function createPublicApiForwarder(
     }
 
     warnIfCredentialRefused(publicApiRequest, serverToken, upstream);
-    return browserResponse(upstream, publicApiRequest, forwardOptions, logger);
+    return browserResponse(
+      upstream,
+      publicApiRequest,
+      forwardOptions,
+      logger,
+      undecodedMethod !== null,
+    );
   }
 
   async function fetchFromServer(

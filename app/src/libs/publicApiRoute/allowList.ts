@@ -34,6 +34,13 @@ export interface AllowedOperation {
   readonly pathPattern: RegExp;
   readonly cache: CachePolicy;
   readonly body: RequestBody;
+  /**
+   * Pass API v2's gzip bytes unchanged to a browser that accepts gzip
+   * (the forwarding package's passGzipBody). Set only for the search file:
+   * 23.6 MB decoded for .py 6.25.3 and about 1 MB as gzip, and Vercel's CDN
+   * keeps no answer over 10 MB, so only its gzip bytes fit.
+   */
+  readonly passesGzipBody?: boolean;
 }
 
 export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = {
@@ -141,7 +148,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   ),
   operation('catalog variables', ['GET'], '/v2/model-catalog/variables', 'catalog'),
   operation('parameter children', ['GET'], '/v2/parameters/children', 'catalog'),
-  operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
+  {
+    ...operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
+    passesGzipBody: true,
+  },
 
   // v2 policies (api/reformStore.ts).
   operation('v2 policy creation', ['POST'], '/v2/policies'),
