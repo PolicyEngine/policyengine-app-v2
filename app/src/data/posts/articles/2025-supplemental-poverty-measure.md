@@ -137,17 +137,17 @@ We recomputed the 2025 rates with the national thresholds held at their 2024 val
     {"key": "published_2025", "name": "2025", "kind": "level", "legend": "Published rate", "color": "primary"}
   ],
   "data": [
-    {"group": "All people", "y2024_census": 13.0, "resources_step": -0.6911, "threshold_step": 0.8028, "published_2025": 13.1117},
-    {"group": "Under 18", "y2024_census": 13.5, "resources_step": -1.194, "threshold_step": 1.0853, "published_2025": 13.3913},
-    {"group": "18 to 64", "y2024_census": 12.2, "resources_step": -0.6518, "threshold_step": 0.7291, "published_2025": 12.2773},
-    {"group": "65 and over", "y2024_census": 15.1, "resources_step": -0.4399, "threshold_step": 0.7178, "published_2025": 15.3779}
+    {"group": "All people", "y2024_census": 13.04, "resources_step": -0.7311, "threshold_step": 0.8028, "published_2025": 13.1117},
+    {"group": "Under 18", "y2024_census": 13.46, "resources_step": -1.154, "threshold_step": 1.0853, "published_2025": 13.3913},
+    {"group": "18 to 64", "y2024_census": 12.23, "resources_step": -0.6818, "threshold_step": 0.7291, "published_2025": 12.2773},
+    {"group": "65 and over", "y2024_census": 15.13, "resources_step": -0.4699, "threshold_step": 0.7178, "published_2025": 15.3779}
   ],
   "format": {"decimals": 1},
-  "source": "Source: U.S. Census Bureau, P60-290 (2024 rates, restated on Vintage 2025 controls); PolicyEngine recomputation from the 2026 CPS ASEC public-use file for the 2025 rates. Labels rounded to one decimal; steps computed from unrounded rates."
+  "source": "Source: U.S. Census Bureau, P60-290 Table 5 (2024 rates to two decimals, restated on Vintage 2025 controls); PolicyEngine recomputation from the 2026 CPS ASEC public-use file for the 2025 rates. Steps computed before rounding; labels rounded to one decimal."
 }
 ```
 
-Threshold growth beyond CPI-U accounts for 0.80 points of the 2025 rate for all people, 1.08 points for children, 0.73 for people 18 to 64 and 0.72 for people 65 and over. On the anchored basis, SPM poverty fell from 13.0 percent in 2024 to 12.3 in 2025, and child poverty fell from 13.5 to 12.3. The youngest children carry the largest effect: 1.23 points (±0.20) for children under 4 and 1.20 (±0.17) for children under 6, against 1.03 (±0.12) for ages 6 to 17 and 0.75 (±0.10) for people 75 and over.
+Threshold growth beyond CPI-U accounts for 0.80 points of the 2025 rate for all people, 1.09 points for children, 0.73 for people 18 to 64 and 0.72 for people 65 and over. On the anchored basis, SPM poverty fell from 13.0 percent in 2024 to 12.3 in 2025, and child poverty fell from 13.5 to 12.3. The youngest children carry the largest effect: 1.23 points (±0.20) for children under 4 and 1.20 (±0.17) for children under 6, against 1.03 (±0.12) for ages 6 to 17 and 0.75 (±0.10) for people 75 and over.
 
 The renter threshold rose 6.3 percent, the most of the three tenure groups, and the renter poverty rate is 23.96 percent as published against 22.13 anchored. Owners without a mortgage, whose threshold rose 4.4 percent, go from 11.89 to 11.49. Owners with a mortgage go from 6.00 to 5.67.
 
