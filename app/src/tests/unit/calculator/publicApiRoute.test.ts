@@ -223,6 +223,37 @@ describe('calculator /api/policyengine/{Public API path}', () => {
     );
   });
 
+  test("given a search file read that names its version and format then the browser may keep it a day and only Vercel's CDN gets the hour", async () => {
+    // When
+    const response = await publicApiRoute.GET(
+      routeRequest('/v2/parameters/search-file?country_id=us&policyengine_version=6.25.3&format=2')
+    );
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.OK);
+    expect(response.headers.get('cache-control')).toBe('public, max-age=86400');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
+      'max-age=3600, stale-while-revalidate=86400'
+    );
+  });
+
+  test('given a failed catalog read that names its version then no cache may keep it', async () => {
+    // Given
+    fetchMock.mockImplementation(async () =>
+      Response.json({ status: 'error', message: 'No such version' }, { status: 404 })
+    );
+
+    // When
+    const response = await publicApiRoute.GET(
+      routeRequest('/v2/model-catalog/variables?country_id=us&policyengine_version=6.25.3')
+    );
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.NOT_FOUND);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+  });
+
   test('given country metadata then only browsers keep it, for an hour', async () => {
     // When
     const response = await publicApiRoute.GET(routeRequest('/us/metadata'));

@@ -2,11 +2,32 @@ import { describe, expect, test } from 'vitest';
 import {
   ALLOWED_OPERATIONS,
   CACHE_CONTROL,
+  catalogCacheHeaders,
   FORWARDED_METHODS,
   matchAllowedOperation,
 } from '@/libs/publicApiRoute/allowList';
 
 const SAVED_RECORD_ID = '3f2c8b62-4a43-4d4f-9a5c-0d1b8ad8b7e1';
+const CATALOG_VERSION = '6.25.3';
+
+// The six catalog reads, each naming its .py version, and the search file
+// also its format.
+const VERSION_NAMED_CATALOG_READS = [
+  `/v2/model-catalog?country_id=us&policyengine_version=${CATALOG_VERSION}`,
+  `/v2/model-catalog/parameters?country_id=us&policyengine_version=${CATALOG_VERSION}&name=gov.irs.credits.ctc.amount.base&name=gov.irs.income.bracket.rates.1`,
+  `/v2/model-catalog/dynamic-parameters?country_id=us&policyengine_version=${CATALOG_VERSION}`,
+  `/v2/model-catalog/variables?country_id=uk&policyengine_version=${CATALOG_VERSION}`,
+  `/v2/parameters/children?country_id=us&parent_path=gov&policyengine_version=${CATALOG_VERSION}`,
+  `/v2/parameters/search-file?country_id=us&policyengine_version=${CATALOG_VERSION}&format=2`,
+];
+
+/** The cache headers the route gives a GET of this path and query. */
+function cacheHeadersFor(pathAndQuery: string) {
+  const requestUrl = new URL(pathAndQuery, 'https://app.policyengine.org');
+  const operation = matchAllowedOperation('GET', requestUrl.pathname);
+  expect(operation).not.toBeNull();
+  return catalogCacheHeaders(operation!, requestUrl.searchParams);
+}
 
 // Every operation the calculator sends to the Public API, by the module
 // that sends it (app/src/api/), with the allow-list entry that covers it.
@@ -303,6 +324,76 @@ describe('CACHE_CONTROL', () => {
 
     // Then
     expect(CACHE_CONTROL[operation!.cache]).toBe('public, max-age=300');
+  });
+
+  test("given a catalog read that names its version then the browser keeps it a day and Vercel's CDN an hour", () => {
+    // When
+    const headersByRead = Object.fromEntries(
+      VERSION_NAMED_CATALOG_READS.map((read) => [read, cacheHeadersFor(read)])
+    );
+
+    // Then
+    expect(headersByRead).toEqual(
+      Object.fromEntries(
+        VERSION_NAMED_CATALOG_READS.map((read) => [
+          read,
+          {
+            cacheControl: 'public, max-age=86400',
+            vercelCdnCacheControl: 'max-age=3600, stale-while-revalidate=86400',
+          },
+        ])
+      )
+    );
+  });
+
+  test("given a search file read that names its version but not its format then today's rule applies", () => {
+    // When
+    const headers = cacheHeadersFor(
+      `/v2/parameters/search-file?country_id=us&policyengine_version=${CATALOG_VERSION}`
+    );
+
+    // Then
+    expect(headers).toEqual({ cacheControl: 's-maxage=3600, stale-while-revalidate=86400' });
+  });
+
+  test("given a catalog read of the running version then today's rule applies", () => {
+    // Given
+    const runningVersionReads = [
+      '/v2/model-catalog?country_id=us',
+      '/v2/model-catalog/parameters?country_id=us&name=gov.irs.credits.ctc.amount.base',
+      '/v2/model-catalog/dynamic-parameters?country_id=us',
+      '/v2/model-catalog/variables?country_id=uk',
+      '/v2/parameters/children?country_id=us&parent_path=gov',
+      '/v2/parameters/search-file?country_id=us&format=2',
+      '/v2/model-catalog?country_id=us&policyengine_version=',
+    ];
+
+    // When
+    const headersByRead = Object.fromEntries(
+      runningVersionReads.map((read) => [read, cacheHeadersFor(read)])
+    );
+
+    // Then
+    expect(headersByRead).toEqual(
+      Object.fromEntries(
+        runningVersionReads.map((read) => [
+          read,
+          { cacheControl: 's-maxage=3600, stale-while-revalidate=86400' },
+        ])
+      )
+    );
+  });
+
+  test('given a read that is not a catalog read then naming a version leaves its own rule', () => {
+    // When
+    const metadataHeaders = cacheHeadersFor(`/us/metadata?policyengine_version=${CATALOG_VERSION}`);
+    const savedReportHeaders = cacheHeadersFor(
+      `/v2/user-reports?policyengine_version=${CATALOG_VERSION}`
+    );
+
+    // Then
+    expect(metadataHeaders).toEqual({ cacheControl: 'max-age=3600' });
+    expect(savedReportHeaders).toEqual({ cacheControl: undefined });
   });
 });
 

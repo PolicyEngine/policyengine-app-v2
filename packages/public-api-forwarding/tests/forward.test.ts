@@ -274,6 +274,75 @@ describe("createPublicApiForwarder", () => {
     });
   });
 
+  test("given a Vercel CDN rule then a 200 and a 304 carry it in Vercel-CDN-Cache-Control and an error carries none", async () => {
+    // Given
+    const vercelCdnCacheControl = "max-age=3600, stale-while-revalidate=86400";
+    const answers: ReadonlyArray<[string, () => Response]> = [
+      ["200", () => jsonResponse(CALCULATION_RESULT)],
+      [
+        "304",
+        () =>
+          new Response(null, {
+            status: 304,
+            headers: { ETag: '"catalog-version"' },
+          }),
+      ],
+      [
+        "JSON error",
+        () =>
+          jsonResponse({ status: "error", message: "No such version" }, 404),
+      ],
+      [
+        "non-JSON error",
+        () =>
+          new Response("<html>Unavailable</html>", {
+            status: 503,
+            headers: { "Content-Type": "text/html" },
+          }),
+      ],
+    ];
+
+    // When
+    const headersByAnswer = Object.fromEntries(
+      await Promise.all(
+        answers.map(async ([answerName, publicApiAnswer]) => {
+          const { forwarder } = forwarderWith({ publicApiAnswer });
+          const response = await forwarder.forward(METADATA_REQUEST, {
+            incomingRequest: browserRequest(),
+            cacheControl: "public, max-age=86400",
+            vercelCdnCacheControl,
+          });
+          return [
+            answerName,
+            {
+              cacheControl: response.headers.get("cache-control"),
+              vercelCdnCacheControl: response.headers.get(
+                "vercel-cdn-cache-control",
+              ),
+            },
+          ] as const;
+        }),
+      ),
+    );
+
+    // Then
+    expect(headersByAnswer).toEqual({
+      "200": {
+        cacheControl: "public, max-age=86400",
+        vercelCdnCacheControl,
+      },
+      "304": {
+        cacheControl: "public, max-age=86400",
+        vercelCdnCacheControl,
+      },
+      "JSON error": { cacheControl: "no-store", vercelCdnCacheControl: null },
+      "non-JSON error": {
+        cacheControl: "no-store",
+        vercelCdnCacheControl: null,
+      },
+    });
+  });
+
   test("given a non-JSON error from in front of the Public API then it answers JSON with the same status", async () => {
     // Given
     const { forwarder } = forwarderWith({

@@ -28,7 +28,7 @@ import {
 } from "@/libs/flagship/publishedReportImage";
 
 import {
-  CACHE_CONTROL,
+  catalogCacheHeaders,
   FORWARDED_METHODS,
   GZIP_FILE_QUERY,
   PUBLIC_API_WAIT_MILLISECONDS,
@@ -225,7 +225,7 @@ async function forwardAllowedOperation(request: Request): Promise<Response> {
     {
       incomingRequest: request,
       responseHeaders: corsHeaders,
-      cacheControl: CACHE_CONTROL[operation.cache],
+      ...catalogCacheHeaders(operation, requestUrl.searchParams),
       responseHeadersTimeoutMilliseconds: PUBLIC_API_WAIT_MILLISECONDS,
       gzipBodyAsFile: operation.sendsGzipFile === true,
     },

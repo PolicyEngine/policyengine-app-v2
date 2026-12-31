@@ -25,7 +25,7 @@ describe('fetchParameterSearchFile', () => {
     // Then
     const request = fetchMock.mock.calls[0][0] as Request;
     expect(request.url).toBe(
-      `${TEST_API_BASE}/v2/parameters/search-file?country_id=us&policyengine_version=${TEST_POLICYENGINE_VERSION}`
+      `${TEST_API_BASE}/v2/parameters/search-file?country_id=us&policyengine_version=${TEST_POLICYENGINE_VERSION}&format=2`
     );
     expect(file).toEqual(US_SEARCH_FILE);
   });

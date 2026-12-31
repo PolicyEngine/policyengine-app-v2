@@ -54,6 +54,14 @@ export interface ForwardOptions {
    */
   readonly cacheControl?: string;
   /**
+   * Vercel-CDN-Cache-Control for a successful (2xx) or 304 answer: how long
+   * Vercel's CDN may keep it. Vercel reads this header and doesn't pass it
+   * on, so it lets the CDN keep an answer on a different rule from the
+   * browser's Cache-Control. Every other answer, and every answer when this
+   * is omitted, gets no such header.
+   */
+  readonly vercelCdnCacheControl?: string;
+  /**
    * When true, a GET or HEAD without a body asks API v2 for gzip, whatever
    * the browser accepts, and reads the answer undecoded (Node's fetch would
    * decode it). A successful answer's gzip bytes go to the browser unchanged
@@ -418,6 +426,14 @@ async function browserResponse(
       ? forwardOptions.cacheControl
       : "no-store",
   );
+  if (isCacheable && forwardOptions.vercelCdnCacheControl) {
+    headers.set(
+      "Vercel-CDN-Cache-Control",
+      forwardOptions.vercelCdnCacheControl,
+    );
+  } else {
+    headers.delete("Vercel-CDN-Cache-Control");
+  }
 
   const hasNoBody =
     statusCode === 204 ||

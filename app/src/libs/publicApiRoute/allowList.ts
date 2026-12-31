@@ -9,9 +9,11 @@
  * Path segments are letters, digits, "-" and "_" only, so an encoded slash,
  * a dot segment or a query can never widen a match.
  *
- * Imports only the route's prefix, so both the route (in calculator-app)
- * and its tests (in app) can load it.
+ * Imports only the route's prefix, and the forwarding package's types, so
+ * both the route (in calculator-app) and its tests (in app) can load it.
  */
+
+import type { ForwardOptions } from '@policyengine/public-api-forwarding';
 
 export { GZIP_FILE_QUERY, PUBLIC_API_ROUTE_PREFIX } from './sameOriginRoute';
 
@@ -35,6 +37,13 @@ export interface AllowedOperation {
   readonly cache: CachePolicy;
   readonly body: RequestBody;
   /**
+   * The query parameter that names the file format of a catalog answer
+   * whose format can change for a .py version API v2 already holds (only
+   * the search file's). Such an answer gets the day-long browser cache only
+   * when the query names its format too (catalogCacheHeaders).
+   */
+  readonly formatParameter?: string;
+  /**
    * The route answers the operation only as API v2's gzip bytes sent as a
    * file (the forwarding package's `gzipBodyAsFile`), and only to a query
    * holding `GZIP_FILE_QUERY` (`encoding=gzip`); any other query gets 400.
@@ -44,10 +53,19 @@ export interface AllowedOperation {
   readonly sendsGzipFile?: boolean;
 }
 
+/**
+ * The Cache-Control of each policy's successful answers. A catalog read that
+ * names its .py version gets VERSION_NAMED_CATALOG_CACHE instead
+ * (catalogCacheHeaders).
+ */
 export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = {
   // Undefined: the forwarding package answers "no-store".
   never: undefined,
-  // Catalog reads are the same for everyone and small enough for the CDN.
+  // Catalog reads that don't name their .py version (or, for the search
+  // file, its format) are the same for everyone, so Vercel's CDN may keep
+  // them (it keeps nothing over 10 MB, such as the search file). Without a
+  // version they answer the running one, which changes when API v1 deploys
+  // a new .py version, so browsers don't keep them.
   catalog: 's-maxage=3600, stale-while-revalidate=86400',
   // Country metadata is too large for the CDN; browsers keep it an hour.
   metadata: 'max-age=3600',
@@ -56,6 +74,64 @@ export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = 
   // minutes.
   image: 'public, max-age=300',
 };
+
+/**
+ * The cache rules of a catalog read whose query names its .py version
+ * (policyengine_version), and, for an operation with a formatParameter, its
+ * file format: the browser keeps it a day, and Vercel's CDN an hour, through
+ * Vercel-CDN-Cache-Control, which Vercel reads and doesn't pass on.
+ *
+ * API v2 lets a client keep an answer that names its version for a day
+ * (EXPLICIT_VERSION_MAX_AGE_SECONDS in policyengine-api), and none of the
+ * six catalog operations reads by UTC day: only /v2/parameter-values and
+ * /v2/dynamic-parameter-values with current=true do, and this route
+ * doesn't forward them. A new .py version, or a new search file format,
+ * gets a new address.
+ *
+ * API v2 can still change what a version-named answer holds at the same
+ * address (a new field, or a correction to a published version). Vercel's
+ * CDN keeps its copy fresh for an hour, then may serve it once more, up to
+ * a day later, while it reads a new one (stale-while-revalidate). A
+ * browser counts its day from when the CDN stored the copy, since the CDN
+ * sends its Age header, so no browser keeps an old copy more than 25 hours
+ * after the change. So app v3 code that reads a field an API v2 change
+ * adds to such an answer either handles the field being absent or merges
+ * at least 25 hours after that API v2 change deploys.
+ */
+export const VERSION_NAMED_CATALOG_CACHE = {
+  browser: 'public, max-age=86400',
+  vercelCdn: 'max-age=3600, stale-while-revalidate=86400',
+} as const;
+
+/**
+ * The cache headers the route gives an operation's successful answers, as
+ * the forwarding package's options name them: cacheControl (undefined means
+ * "no-store") and, only for a version-named catalog read,
+ * vercelCdnCacheControl.
+ */
+export type CacheHeaders = Pick<ForwardOptions, 'cacheControl' | 'vercelCdnCacheControl'>;
+
+/**
+ * The cache headers for a request to an operation: VERSION_NAMED_CATALOG_CACHE
+ * for a catalog read whose query names its .py version and, if the operation
+ * has a formatParameter, its format; otherwise the operation's own
+ * CACHE_CONTROL rule.
+ */
+export function catalogCacheHeaders(
+  operation: AllowedOperation,
+  query: URLSearchParams
+): CacheHeaders {
+  const namesVersion = Boolean(query.get('policyengine_version'));
+  const namesFormat =
+    operation.formatParameter === undefined || Boolean(query.get(operation.formatParameter));
+  if (operation.cache === 'catalog' && namesVersion && namesFormat) {
+    return {
+      cacheControl: VERSION_NAMED_CATALOG_CACHE.browser,
+      vercelCdnCacheControl: VERSION_NAMED_CATALOG_CACHE.vercelCdn,
+    };
+  }
+  return { cacheControl: CACHE_CONTROL[operation.cache] };
+}
 
 const COUNTRY = '(?:us|uk)';
 /** The v1 routes' integer IDs. */
@@ -90,9 +166,10 @@ function operation(
   methods: readonly ForwardedMethod[],
   pathPattern: string,
   cache: CachePolicy = 'never',
-  body: RequestBody = 'json'
+  body: RequestBody = 'json',
+  formatParameter?: string
 ): AllowedOperation {
-  return { name, methods, pathPattern: exactPath(pathPattern), cache, body };
+  return { name, methods, pathPattern: exactPath(pathPattern), cache, body, formatParameter };
 }
 
 /**
@@ -149,8 +226,17 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   ),
   operation('catalog variables', ['GET'], '/v2/model-catalog/variables', 'catalog'),
   operation('parameter children', ['GET'], '/v2/parameters/children', 'catalog'),
+  // API v2 can write a version's search file again in a new format, so its
+  // address names the format too (api/publicApi/searchFile.ts).
   {
-    ...operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
+    ...operation(
+      'parameter search file',
+      ['GET'],
+      '/v2/parameters/search-file',
+      'catalog',
+      'json',
+      'format'
+    ),
     sendsGzipFile: true,
   },
 
