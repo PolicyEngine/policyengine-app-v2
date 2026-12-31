@@ -324,3 +324,73 @@ export function buildFederalCtcParameterCollection(): ParameterMetadataCollectio
   }
   return parameters;
 }
+
+/**
+ * A collection whose entries each join two names in `buildConceptClusters`:
+ * an entry's last path segment gives the first name and its label the
+ * second, and the entries join them in the order of `pairs`.
+ */
+function collectionJoiningNames(
+  pairs: ReadonlyArray<readonly [string, string]>
+): ParameterMetadataCollection {
+  const parameters: ParameterMetadataCollection = {};
+  pairs.forEach(([segmentName, labelName], position) => {
+    const path = `gov.example.pair_${position}.${segmentName.replaceAll(' ', '_')}`;
+    parameters[path] = leaf(path, labelName);
+  });
+  return parameters;
+}
+
+/** Pairs that join `<word> <first>` to `<word> <first + 1>`, and so on up to `<word> <last>`. */
+function chainOfNames(word: string, first: number, last: number): Array<[string, string]> {
+  const pairs: Array<[string, string]> = [];
+  for (let number = first; number < last; number += 1) {
+    pairs.push([`${word} ${number}`, `${word} ${number + 1}`]);
+  }
+  return pairs;
+}
+
+/**
+ * Ten groups of names, from `two 1`-`two 2` to `eleven 1`-`eleven 11`, each
+ * grown by joining the group to a name it hasn't met yet: the order in which
+ * hanging the first group's root under the second's builds long chains of
+ * parents. The groups' first pairs come in a different order from their
+ * sizes. The "ten" and "nine" groups each grow as two chains that a last
+ * pair joins: in "ten" the first name's group is the smaller of the two, in
+ * "nine" the larger, and both chains' later names come after other groups'.
+ */
+export function buildChainedNamesParameterCollection(): ParameterMetadataCollection {
+  return collectionJoiningNames([
+    ...chainOfNames('two', 1, 2),
+    ...chainOfNames('ten', 1, 7),
+    ...chainOfNames('three', 1, 3),
+    ...chainOfNames('eleven', 1, 11),
+    ...chainOfNames('four', 1, 4),
+    ...chainOfNames('nine', 1, 6),
+    ...chainOfNames('five', 1, 5),
+    ...chainOfNames('ten', 8, 10),
+    ['ten 10', 'ten 1'],
+    ...chainOfNames('six', 1, 6),
+    ...chainOfNames('nine', 7, 9),
+    ['nine 1', 'nine 9'],
+    ...chainOfNames('seven', 1, 7),
+    ...chainOfNames('eight', 1, 8),
+  ]);
+}
+
+/** How many pairs `buildLongChainParameterCollection` joins one after another. */
+export const LONG_CHAIN_PAIR_COUNT = 20_000;
+
+/**
+ * Entries `gov.example.key_<n>` labelled `Key <n + 1>`, for n from 0 to
+ * LONG_CHAIN_PAIR_COUNT - 1: each joins the name `key <n + 1>` to the group
+ * that `key 0` to `key <n>` already form, so the names make one group.
+ */
+export function buildLongChainParameterCollection(): ParameterMetadataCollection {
+  const parameters: ParameterMetadataCollection = {};
+  for (let number = 0; number < LONG_CHAIN_PAIR_COUNT; number += 1) {
+    const path = `gov.example.key_${number}`;
+    parameters[path] = leaf(path, `Key ${number + 1}`);
+  }
+  return parameters;
+}

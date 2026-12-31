@@ -14,10 +14,12 @@ import {
   searchParameters,
 } from '@/libs/parameterSearch';
 import {
+  buildChainedNamesParameterCollection,
   buildCrowdedStateParameterCollection,
   buildFederalCtcParameterCollection,
   buildJurisdictionParameterCollection,
   buildLargeParameterCollection,
+  buildLongChainParameterCollection,
   buildSearchQualityParameterCollection,
   CODE_ONLY_STATE,
   CONTRIB_LOCAL_PATH,
@@ -446,6 +448,44 @@ describe('derived concept clusters', () => {
       stateScope: 'all',
     });
     expect(results.some((r) => r.isContrib)).toBe(true);
+  });
+
+  test('given names that join one after another into a chain then each group and its order are as before', () => {
+    // Given
+    const chainedNames = buildChainedNamesParameterCollection();
+
+    // When
+    const groups = buildConceptClusters(chainedNames);
+
+    // Then
+    // Groups come in the order their first names were met, each listing its
+    // names in that order; the 11-name group is over the limit and left out.
+    expect(groups).toEqual([
+      ['two 1', 'two 2'],
+      ['ten 1', 'ten 2', 'ten 3', 'ten 4', 'ten 5', 'ten 6', 'ten 7', 'ten 8', 'ten 9', 'ten 10'],
+      ['three 1', 'three 2', 'three 3'],
+      ['four 1', 'four 2', 'four 3', 'four 4'],
+      ['nine 1', 'nine 2', 'nine 3', 'nine 4', 'nine 5', 'nine 6', 'nine 7', 'nine 8', 'nine 9'],
+      ['five 1', 'five 2', 'five 3', 'five 4', 'five 5'],
+      ['six 1', 'six 2', 'six 3', 'six 4', 'six 5', 'six 6'],
+      ['seven 1', 'seven 2', 'seven 3', 'seven 4', 'seven 5', 'seven 6', 'seven 7'],
+      ['eight 1', 'eight 2', 'eight 3', 'eight 4', 'eight 5', 'eight 6', 'eight 7', 'eight 8'],
+    ]);
+  });
+
+  test('given 20,000 names joined one after another then grouping them takes under a second', () => {
+    // Given
+    const longChain = buildLongChainParameterCollection();
+
+    // When
+    const started = performance.now();
+    const groups = buildConceptClusters(longChain);
+    const elapsed = performance.now() - started;
+
+    // Then
+    // One group of 20,001 names, more than a group may hold.
+    expect(groups).toEqual([]);
+    expect(elapsed).toBeLessThan(1000);
   });
 });
 
