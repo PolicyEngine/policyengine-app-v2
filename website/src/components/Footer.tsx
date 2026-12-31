@@ -82,7 +82,7 @@ function submitToMailchimp(email: string): Promise<SubscriptionResult> {
 const PolicyEngineLogo = "/assets/logos/policyengine/white.svg";
 
 const getContactLinks = (countryId: string) => ({
-  about: `/${countryId}/team`,
+  about: `/${countryId}/about`,
   donate: `/${countryId}/donate`,
   devTools: `/${countryId}/dev-tools`,
   privacy: `/${countryId}/privacy`,

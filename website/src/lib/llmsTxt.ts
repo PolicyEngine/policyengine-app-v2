@@ -527,12 +527,20 @@ ${recent.join("\n")}
 - [All research](${SITE_URL}/llms-full.txt): Full text of all ${posts.length} PolicyEngine research articles
 - [Research library](${SITE_URL}/us/research): Browse and search research on the website
 
+## About
+
+- [About PolicyEngine](${SITE_URL}/us/about): Who we are, legal status, funders, licence and how to cite us (UK at ${SITE_URL}/uk/about)
+
 ## Documentation
 
 - [US household API](${SITE_URL}/us/api): Documentation for the PolicyEngine household API for US households
 - [UK household API](${SITE_URL}/uk/api): Documentation for the PolicyEngine household API for UK households
 - [Python package](${SITE_URL}/us/python): Documentation for the policyengine Python package, with US examples (UK examples at ${SITE_URL}/uk/python)
-- [Model documentation](${SITE_URL}/us/model): The rules, parameters, variables and data behind PolicyEngine's US model (UK at ${SITE_URL}/uk/model)
+- [How it works](${SITE_URL}/us/model): How PolicyEngine turns tax and benefit law into an estimate (UK at ${SITE_URL}/uk/model)
+- [What we cover](${SITE_URL}/us/model/rules/coverage): Every tax and benefit program the US calculator covers, by state, with what is missing (UK at ${SITE_URL}/uk/model/rules/coverage)
+- [Data](${SITE_URL}/us/model/data/pipeline): The household data behind US estimates (UK at ${SITE_URL}/uk/model/data/pipeline)
+- [Assumptions](${SITE_URL}/us/model/behavioral): What a US estimate includes by default and what it leaves out (UK at ${SITE_URL}/uk/model/behavioral)
+- [Checks and limits](${SITE_URL}/us/model/data/validation): How US results compare with other sources (UK at ${SITE_URL}/uk/model/data/validation)
 - [AI agent skills](${SITE_URL}/us/ai-agents): Policy analysis with AI agents and PolicyEngine
 
 ## Contact

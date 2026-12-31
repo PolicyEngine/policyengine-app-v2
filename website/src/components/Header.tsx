@@ -790,52 +790,38 @@ export default function Header() {
       hasDropdown: true,
       dropdownItems: [
         {
-          label: "Rules",
-          href: `/${countryId}/model/rules`,
+          label: "How it works",
+          href: `/${countryId}/model`,
           external: true,
-          children: [
-            {
-              label: "Coverage",
-              href: `/${countryId}/model/rules/coverage`,
-              external: true,
-            },
-            {
-              label: "Parameters",
-              href: `/${countryId}/model/rules/parameters`,
-              external: true,
-            },
-            {
-              label: "Variables",
-              href: `/${countryId}/model/rules/variables`,
-              external: true,
-            },
-          ],
+        },
+        {
+          label: "What we cover",
+          href: `/${countryId}/model/rules/coverage`,
+          external: true,
         },
         {
           label: "Data",
-          href: `/${countryId}/model/data`,
+          href: `/${countryId}/model/data/pipeline`,
           external: true,
-          children: [
-            {
-              label: "Pipeline",
-              href: `/${countryId}/model/data/pipeline`,
-              external: true,
-            },
-            {
-              label: "Calibration",
-              href: `/${countryId}/model/data/calibration`,
-              external: true,
-            },
-            {
-              label: "Validation",
-              href: `/${countryId}/model/data/validation`,
-              external: true,
-            },
-          ],
         },
         {
-          label: "Behavioral responses",
+          label: "Assumptions",
           href: `/${countryId}/model/behavioral`,
+          external: true,
+        },
+        {
+          label: "Checks and limits",
+          href: `/${countryId}/model/data/validation`,
+          external: true,
+        },
+        {
+          label: "Parameters",
+          href: `/${countryId}/model/rules/parameters`,
+          external: true,
+        },
+        {
+          label: "Variables",
+          href: `/${countryId}/model/rules/variables`,
           external: true,
         },
       ],
@@ -856,6 +842,7 @@ export default function Header() {
       label: "About",
       hasDropdown: true,
       dropdownItems: [
+        { label: "About PolicyEngine", href: `/${countryId}/about` },
         { label: "Team", href: `/${countryId}/team` },
         { label: "Who uses PolicyEngine", href: `/${countryId}/users` },
         { label: "Supporters", href: `/${countryId}/supporters` },
