@@ -72,6 +72,37 @@ export function povertyMeasureWords(
   return (countryId === 'uk' ? UK_MEASURES : US_MEASURES)[measure];
 }
 
+/** What the figures that stand alone, outside the poverty chart, say of the measure sent as `poverty`. */
+export interface PovertyFigureWords {
+  /** The label of the overview's figure, the change in the child poverty rate. */
+  childHeadline: string;
+  /** The names of the rows of a report over several years. */
+  everyone: string;
+  children: string;
+  /** What those rows' figures mean, under their names. */
+  rowNote: string;
+}
+
+const US_FIGURES: PovertyFigureWords = {
+  childHeadline: 'Child poverty · relative change',
+  everyone: 'Poverty',
+  children: 'Child poverty',
+  rowNote: 'relative change',
+};
+
+// "Percentage change", because "relative" is the measure's name here.
+const UK_FIGURES: PovertyFigureWords = {
+  childHeadline: 'Child poverty (relative, before housing costs) · percentage change',
+  everyone: 'Relative poverty',
+  children: 'Relative child poverty',
+  rowNote: 'before housing costs · percentage change',
+};
+
+/** The country's words for poverty figures outside the poverty chart. */
+export function povertyFigureWords(countryId: string): PovertyFigureWords {
+  return countryId === 'uk' ? UK_FIGURES : US_FIGURES;
+}
+
 /** The name of a poverty chart's downloaded file, without its ending, such as "deep-poverty-impact-by-age". */
 export function povertyImpactFilename(
   countryId: string,
