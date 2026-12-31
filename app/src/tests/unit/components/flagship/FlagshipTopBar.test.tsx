@@ -262,6 +262,27 @@ describe('FlagshipTopBar', () => {
     expect(draftButton.style.background).toBe('');
   });
 
+  test('given a draft away from Build then the bar leaves room for the account menu on narrow screens', () => {
+    // Given
+    startDraftWithOneChange('us');
+    mockPathname = '/us/reforms';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then: the sections fold into the menu until the whole bar fits, ...
+    expect(screen.getByRole('navigation', { name: 'Primary' })).toHaveClass(
+      'tw:hidden',
+      'tw:md:flex'
+    );
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveClass('tw:md:hidden');
+    // ... and the Draft button shortens to its count on a phone, keeping its full name
+    const draftButton = screen.getByRole('button', { name: 'Draft · 1 parameter' });
+    expect(within(draftButton).getByText('Draft ·')).toHaveClass('tw:max-xs:hidden');
+    expect(draftButton).toHaveClass('tw:max-[349px]:hidden');
+    expect(draftButton.style.display).toBe('');
+  });
+
   describe('the Build item', () => {
     test.each(BUILD_ITEMS)(
       'given Build open with a draft then pressing Build in %s clears the draft',

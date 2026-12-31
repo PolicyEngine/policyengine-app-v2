@@ -77,10 +77,10 @@ const BUILD_PAGE_PATH = /^\/[^/]+\/build\/?$/;
  * The flagship shell's navigation: brand, then the sections (Build,
  * Reforms, saved households and, in the US, Tracked bills) and the website
  * links as one group, in one slim bar across the top. A few destinations do
- * not earn a sidebar's width. On a phone the sections and the links fold
- * into one menu, so the bar keeps room for the brand, the draft, the country
- * selector and the account menu. The country selector sits after the
- * sections, and just before a phone's menu button.
+ * not earn a sidebar's width. On a phone and an upright tablet the sections
+ * and the links fold into one menu, so the bar keeps room for the brand, the
+ * draft, the country selector and the account menu. The country selector sits
+ * after the sections, and just before the folded menu's button.
  */
 export default function FlagshipTopBar() {
   const nav = useAppNavigate();
@@ -161,8 +161,9 @@ export default function FlagshipTopBar() {
     >
       <FlagshipBrand className="tw:max-sm:h-10" style={{ padding: 0, flexShrink: 0 }} />
 
-      {/* On a phone the sections are in the menu at the end of the bar. */}
-      <nav aria-label="Primary" className="tw:hidden tw:items-center tw:gap-1 tw:sm:flex">
+      {/* Below md the sections are in the menu at the end of the bar: with a
+          draft open, the whole bar needs about 1,000px. */}
+      <nav aria-label="Primary" className="tw:hidden tw:items-center tw:gap-1 tw:md:flex">
         {navItems.map(({ slug, label, icon: Icon }) => {
           const active = isActive(slug);
           return (
@@ -236,11 +237,11 @@ export default function FlagshipTopBar() {
             type="button"
             onClick={() => nav.push(`/${countryId}/build`)}
             aria-label={`Draft · ${draftCount} ${parameterWord}`}
-            // A finger's height on a phone, where the count stands alone.
+            // A finger's height on a phone, where the count stands alone. The
+            // narrowest phones have no room for it: their menu's Build opens the draft.
             // Its resting background is a class, as an inline one would override the hover class.
-            className="tw:h-[30px] tw:cursor-pointer tw:whitespace-nowrap tw:bg-primary-50 tw:hover:bg-primary-100 tw:max-sm:h-10"
+            className="tw:flex tw:h-[30px] tw:cursor-pointer tw:whitespace-nowrap tw:bg-primary-50 tw:hover:bg-primary-100 tw:max-sm:h-10 tw:max-[349px]:hidden"
             style={{
-              display: 'flex',
               alignItems: 'center',
               gap: spacing.xs,
               padding: `0 ${spacing.md}`,
@@ -253,7 +254,10 @@ export default function FlagshipTopBar() {
             }}
           >
             <IconFilePencil size={15} aria-hidden />
-            Draft · {draftCount}
+            <span>
+              <span className="tw:max-xs:hidden">Draft · </span>
+              {draftCount}
+            </span>
             <span className="tw:max-sm:hidden"> {parameterWord}</span>
           </button>
         )}
@@ -262,13 +266,13 @@ export default function FlagshipTopBar() {
             as large as the menu button beside it (40px). */}
         <CountrySelector triggerClassName="tw:size-[34px] tw:max-sm:size-10" />
 
-        {/* A phone's one menu: the sections, then the website links as in More. */}
+        {/* The folded menu: the sections, then the website links as in More. */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               aria-label="Menu"
-              className="tw:flex tw:size-10 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:text-gray-700 tw:hover:bg-gray-100 tw:sm:hidden"
+              className="tw:flex tw:size-10 tw:shrink-0 tw:cursor-pointer tw:items-center tw:justify-center tw:text-gray-700 tw:hover:bg-gray-100 tw:md:hidden"
               style={{ border: 'none', borderRadius: spacing.radius.container }}
             >
               <IconMenu2 size={20} />
