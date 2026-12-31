@@ -32,9 +32,16 @@ import {
   reformFromToolInput,
 } from '@/libs/flagship/chatDraftBridge';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
-import { ParameterSearchEntry, searchParameters } from '@/libs/parameterSearch';
+import {
+  createParameterSearchIndex,
+  ParameterSearchEntry,
+  searchParameters,
+} from '@/libs/parameterSearch';
 import { RootState } from '@/store';
 import { formatValue, getCurrentValue, parseValueFromQuestion } from '@/utils/parameterValues';
+
+/** Nothing to search until the catalog is in. */
+const NO_INDEX = createParameterSearchIndex([]);
 
 const EXAMPLES: Record<string, string[]> = {
   uk: [
@@ -170,9 +177,10 @@ export default function AskPage() {
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const draft = useDraftReform();
-  // From the whole metadata on the v1 routes, the search file on v2.
-  const catalog = useV3SearchCatalog();
-  const index = catalog.index;
+  // From the whole metadata on the v1 routes, the search file on v2. Ask
+  // searches on the page, so its catalog and index are built on the page.
+  const catalog = useV3SearchCatalog({ onMainThread: true });
+  const index = catalog.searcher.kind === 'index' ? catalog.searcher.index : NO_INDEX;
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const store = useStore<RootState>();
   const loadParameters = useLoadV3Parameters();

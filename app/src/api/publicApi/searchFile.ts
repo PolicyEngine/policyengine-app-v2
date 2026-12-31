@@ -5,6 +5,7 @@ import {
   type PublicApiClient,
 } from '@/api/publicApi/client';
 import type { components } from '@/api/publicApi/schema';
+import { SUPPORTED_SEARCH_FILE_FORMAT } from './searchFileFormat';
 
 /**
  * One catalog version's parameter search file (`GET /v2/parameters/search-file`):
@@ -22,23 +23,24 @@ export type ParameterSearchFile = components['schemas']['MetadataParameterSearch
 export type ParameterSearchFileParameter =
   components['schemas']['MetadataParameterSearchFileParameter'];
 
-/**
- * The file format this app reads; a later format needs code that reads it.
- * Format 1, which also listed model assumptions, is no longer served.
- */
-export const SUPPORTED_SEARCH_FILE_FORMAT = 2;
+/** The file format this app reads (defined in `searchFileFormat.ts`, which the search worker reads). */
+export { SUPPORTED_SEARCH_FILE_FORMAT };
 
 /**
- * The search file for a catalog version. Naming the version lets the
- * browser keep the response (the API marks a named version's file as
- * long-lived, and it arrives gzip-encoded).
+ * The search file for a catalog version, as the bytes of its body (JSON).
+ * Naming the version lets the browser keep the response (the API marks a
+ * named version's file as long-lived, and it arrives gzip-encoded). The page
+ * keeps the bytes; the search worker parses them and checks their format
+ * (`parseV2SearchFile`), so the page never holds the parsed file. Reading
+ * the body as bytes changes only how the answer is read: the request is
+ * the same.
  */
-export async function fetchParameterSearchFile(
+export async function fetchParameterSearchFileBytes(
   countryId: string,
   policyengineVersion: string,
   client: PublicApiClient = createPublicApiClient()
-): Promise<ParameterSearchFile> {
-  const file = await requireBody(
+): Promise<ArrayBuffer> {
+  return requireBody(
     client.GET('/v2/parameters/search-file', {
       params: {
         query: {
@@ -46,12 +48,7 @@ export async function fetchParameterSearchFile(
           policyengine_version: policyengineVersion,
         },
       },
+      parseAs: 'arrayBuffer',
     })
   );
-  if (file.format !== SUPPORTED_SEARCH_FILE_FORMAT) {
-    throw new Error(
-      `The Public API sent search file format ${file.format}; this app reads format ${SUPPORTED_SEARCH_FILE_FORMAT}.`
-    );
-  }
-  return file;
 }

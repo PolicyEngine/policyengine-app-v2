@@ -32,15 +32,21 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v2',
 }));
 
-/** Records, for each search index built, whether a mock worker's handler built it. */
-const indexBuiltInWorker: boolean[] = [];
+/**
+ * Records, for each search index built, whether a mock worker's handler built it. Hoisted with
+ * the mock, because modules build an index when they load, before this file's own declarations run.
+ */
+const indexBuilds = vi.hoisted(() => ({
+  inWorker: [] as boolean[],
+  isHandlerRunning: (): boolean => false,
+}));
 vi.mock('@/libs/parameterSearch', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/libs/parameterSearch')>();
   return {
     ...actual,
     createParameterSearchIndex: vi.fn(
       (...args: Parameters<typeof actual.createParameterSearchIndex>) => {
-        indexBuiltInWorker.push(MockSearchWorker.handlerRunning);
+        indexBuilds.inWorker.push(indexBuilds.isHandlerRunning());
         return actual.createParameterSearchIndex(...args);
       }
     ),
@@ -130,7 +136,8 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     MockSearchWorker.reset();
     MockSearchWorker.runsRealHandler = true;
     vi.stubGlobal('Worker', MockSearchWorker);
-    indexBuiltInWorker.length = 0;
+    indexBuilds.isHandlerRunning = () => MockSearchWorker.handlerRunning;
+    indexBuilds.inWorker.length = 0;
   });
 
   afterEach(() => {
@@ -163,10 +170,10 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     // When
     const { result } = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper() });
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    await waitFor(() => expect(indexBuiltInWorker).toHaveLength(1));
+    await waitFor(() => expect(indexBuilds.inWorker).toHaveLength(1));
 
     // Then: the one index is the worker's
-    expect(indexBuiltInWorker).toEqual([true]);
+    expect(indexBuilds.inWorker).toEqual([true]);
     expect(result.current.searcher.kind).toBe('worker');
   });
 

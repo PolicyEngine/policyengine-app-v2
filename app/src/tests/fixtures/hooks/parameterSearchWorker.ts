@@ -24,12 +24,13 @@ export class MockSearchWorker {
   onmessage: ((event: MessageEvent<SearchWorkerMessage>) => void) | null = null;
   onerror: (() => void) | null = null;
   terminated = false;
-  postMessage = vi.fn((message: SearchWorkerRequest, transfer?: Transferable[]) => {
+  /** Typed loosely, so a test can read any request's fields from `mock.calls`. */
+  postMessage = vi.fn((message: any, transfer?: Transferable[]) => {
     if (!this.handle || this.terminated) {
       return;
     }
     const handle = this.handle;
-    const received = structuredClone(message, { transfer: transfer ?? [] });
+    const received: SearchWorkerRequest = structuredClone(message, { transfer: transfer ?? [] });
     void Promise.resolve().then(() => {
       if (this.terminated) {
         return;

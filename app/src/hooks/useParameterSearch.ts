@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { SearchCatalogWorker } from '@/libs/flagship/searchCatalogWorker';
 import {
   matchesFilters,
   searchParametersWidening,
@@ -6,32 +7,46 @@ import {
   type ParameterSearchFilters,
   type ParameterSearchIndex,
 } from '@/libs/parameterSearch';
-import type { SearchWorkerRequest, SearchWorkerResponse } from '@/libs/parameterSearch.worker';
+import type { SearchWorkerMessage, SearchWorkerRequest } from '@/libs/parameterSearchWorkerHandler';
 import { snapshotUsageCounts } from '@/libs/searchPriors';
+
+/**
+ * What a search box searches: an index on the page (copied to a worker of
+ * the hook's own when the search runs in the background), or Build's
+ * catalog worker, which holds the catalog's one index.
+ */
+export type ParameterSearcher =
+  | { kind: 'index'; index: ParameterSearchIndex }
+  | { kind: 'worker'; worker: SearchCatalogWorker };
 
 /** Keep full-index fuzzy matching off the typing/painting thread. */
 export function useParameterSearch(
-  index: ParameterSearchIndex,
+  searcher: ParameterSearcher,
   query: string,
   filters: ParameterSearchFilters,
   limit: number,
   background: boolean
 ) {
+  const index = searcher.kind === 'index' ? searcher.index : null;
+  const catalogWorker = searcher.kind === 'worker' ? searcher.worker : null;
   const [failed, setFailed] = useState(false);
-  const asynchronous = background && typeof Worker !== 'undefined' && !failed;
+  // An index on the page goes to a worker of the hook's own; Build's catalog
+  // worker answers by itself (and falls back to the page itself if it fails).
+  const ownWorker = index !== null && background && typeof Worker !== 'undefined' && !failed;
+  const asynchronous = catalogWorker !== null || ownWorker;
   const worker = useRef<Worker | null>(null);
   const requestId = useRef(0);
   const lastPostedQuery = useRef<string | null>(null);
   const [result, setResult] = useState<{
     query: string;
     filters: ParameterSearchFilters;
-    index: ParameterSearchIndex;
+    searcher: ParameterSearcher;
     entries: ParameterSearchEntry[];
     widenedFilters: ParameterSearchFilters | null;
   } | null>(null);
 
   useEffect(() => {
-    if (!asynchronous) {
+    if (!ownWorker || index === null) {
       return;
     }
     try {
@@ -55,34 +70,57 @@ export function useParameterSearch(
     } catch {
       setFailed(true);
     }
-  }, [index, asynchronous]);
+  }, [index, ownWorker]);
 
   useEffect(() => {
     const id = ++requestId.current;
-    if (!asynchronous || !worker.current) {
+    if (!asynchronous) {
       return;
     }
-    const instance = worker.current;
-    instance.onmessage = ({ data }: MessageEvent<SearchWorkerResponse>) => {
-      if (data.id === requestId.current) {
-        setResult({
-          query,
-          filters,
-          index,
-          entries: data.entries,
-          widenedFilters: data.widenedFilters ?? null,
-        });
+    const answer = (entries: ParameterSearchEntry[], widenedFilters?: ParameterSearchFilters) => {
+      if (id === requestId.current) {
+        setResult({ query, filters, searcher, entries, widenedFilters: widenedFilters ?? null });
       }
     };
+    const instance = catalogWorker ? null : worker.current;
+    if (!catalogWorker && !instance) {
+      return;
+    }
+    if (instance) {
+      instance.onmessage = ({ data }: MessageEvent<SearchWorkerMessage>) => {
+        // A late answer to an older search carries that search's id.
+        if (!('type' in data) && data.id === id) {
+          answer(data.entries, data.widenedFilters);
+        }
+      };
+    }
     // Coalesce rapid keystrokes instead of queueing expensive obsolete
     // queries; a filter change on the same query is one click, so it goes
     // straight away.
     const delay = query === lastPostedQuery.current ? 0 : 80;
+    let current = true;
     const timer = setTimeout(() => {
       lastPostedQuery.current = query;
-      instance.postMessage({
+      const usageCounts = snapshotUsageCounts();
+      if (catalogWorker) {
+        // `answer` drops the reply to a search that a newer one has replaced.
+        void catalogWorker.search({ query, filters, limit, usageCounts }).then(
+          (reply) => {
+            if (current) {
+              answer(reply.entries, reply.widenedFilters);
+            }
+          },
+          () => {
+            if (current) {
+              answer([]);
+            }
+          }
+        );
+        return;
+      }
+      instance?.postMessage({
         type: 'search',
-        usageCounts: snapshotUsageCounts(),
+        usageCounts,
         id,
         query,
         filters,
@@ -90,13 +128,19 @@ export function useParameterSearch(
       } satisfies SearchWorkerRequest);
     }, delay);
     return () => {
+      current = false;
       clearTimeout(timer);
-      instance.onmessage = null;
+      if (instance) {
+        instance.onmessage = null;
+      }
     };
-  }, [index, query, filters, limit, asynchronous]);
+  }, [searcher, catalogWorker, query, filters, limit, asynchronous]);
 
   const synchronous = useMemo(
-    () => (asynchronous ? null : searchParametersWidening(index, query, limit, filters)),
+    () =>
+      asynchronous || index === null
+        ? null
+        : searchParametersWidening(index, query, limit, filters),
     [asynchronous, index, query, limit, filters]
   );
   const empty = query.trim().length < 2;
@@ -110,7 +154,7 @@ export function useParameterSearch(
     asynchronous &&
     result &&
     result.query === query &&
-    result.index === index &&
+    result.searcher === searcher &&
     result.filters !== filters
       ? result.entries.filter((entry) => matchesFilters(entry, filters))
       : null;
@@ -118,7 +162,7 @@ export function useParameterSearch(
   const pending =
     !empty &&
     asynchronous &&
-    (result?.query !== query || result?.filters !== filters || result?.index !== index);
+    (result?.query !== query || result?.filters !== filters || result?.searcher !== searcher);
 
   let entries: ParameterSearchEntry[];
   let widenedFilters: ParameterSearchFilters | null;
