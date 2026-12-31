@@ -30,6 +30,7 @@ import {
 import {
   CACHE_CONTROL,
   FORWARDED_METHODS,
+  GZIP_FILE_QUERY,
   PUBLIC_API_WAIT_MILLISECONDS,
   PUBLIC_API_ROUTE_PREFIX,
   matchAllowedOperation,
@@ -191,6 +192,24 @@ async function forwardAllowedOperation(request: Request): Promise<Response> {
     return errorResponse(404, "Unknown route.", corsHeaders);
   }
 
+  let query = requestUrl.search ? requestUrl.searchParams : undefined;
+  if (operation.sendsGzipFile === true) {
+    // Only the gzip file is sent: the decoded file is too large for Vercel's
+    // CDN. Nothing is sent to API v2 for another query.
+    if (
+      requestUrl.searchParams.get(GZIP_FILE_QUERY.name) !==
+      GZIP_FILE_QUERY.value
+    ) {
+      return errorResponse(
+        400,
+        `Read the search file with ${GZIP_FILE_QUERY.name}=${GZIP_FILE_QUERY.value}.`,
+        corsHeaders,
+      );
+    }
+    query = new URLSearchParams(requestUrl.searchParams);
+    query.delete(GZIP_FILE_QUERY.name);
+  }
+
   const body = await requestBody(request, operation, corsHeaders);
   if (body instanceof Response) {
     return body;
@@ -200,7 +219,7 @@ async function forwardAllowedOperation(request: Request): Promise<Response> {
     {
       method: request.method as (typeof FORWARDED_METHODS)[number],
       path: publicApiPath,
-      query: requestUrl.search ? requestUrl.searchParams : undefined,
+      query,
       body,
     },
     {
@@ -208,6 +227,7 @@ async function forwardAllowedOperation(request: Request): Promise<Response> {
       responseHeaders: corsHeaders,
       cacheControl: CACHE_CONTROL[operation.cache],
       responseHeadersTimeoutMilliseconds: PUBLIC_API_WAIT_MILLISECONDS,
+      gzipBodyAsFile: operation.sendsGzipFile === true,
     },
   );
 }

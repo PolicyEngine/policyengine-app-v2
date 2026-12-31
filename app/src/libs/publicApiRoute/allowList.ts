@@ -13,7 +13,7 @@
  * and its tests (in app) can load it.
  */
 
-export { PUBLIC_API_ROUTE_PREFIX } from './sameOriginRoute';
+export { GZIP_FILE_QUERY, PUBLIC_API_ROUTE_PREFIX } from './sameOriginRoute';
 
 export type ForwardedMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -34,6 +34,14 @@ export interface AllowedOperation {
   readonly pathPattern: RegExp;
   readonly cache: CachePolicy;
   readonly body: RequestBody;
+  /**
+   * The route answers the operation only as API v2's gzip bytes sent as a
+   * file (the forwarding package's `gzipBodyAsFile`), and only to a query
+   * holding `GZIP_FILE_QUERY` (`encoding=gzip`); any other query gets 400.
+   * Vercel's CDN keeps no answer over 10 MB, and the search file is 23.6 MB
+   * decoded for .py 6.25.3 and about 1 MB as gzip.
+   */
+  readonly sendsGzipFile?: boolean;
 }
 
 export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = {
@@ -141,7 +149,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   ),
   operation('catalog variables', ['GET'], '/v2/model-catalog/variables', 'catalog'),
   operation('parameter children', ['GET'], '/v2/parameters/children', 'catalog'),
-  operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
+  {
+    ...operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
+    sendsGzipFile: true,
+  },
 
   // v2 policies (api/reformStore.ts).
   operation('v2 policy creation', ['POST'], '/v2/policies'),
