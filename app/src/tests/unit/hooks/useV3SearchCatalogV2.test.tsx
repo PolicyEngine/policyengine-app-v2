@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   useV3SearchCatalog,
   useV3SearchFileInBackground,
+  v2SearchCatalogKey,
   v2SearchFileBytesKey,
 } from '@/hooks/useV3SearchCatalog';
 import { terminateSearchCatalogWorkers } from '@/libs/flagship/searchCatalogWorker';
@@ -202,5 +203,28 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     expect(transfer![0]).not.toBe(keptBytes);
     expect(queryClient.getQueryData(bytesKey)).toBe(keptBytes);
     expect(keptBytes.byteLength).toBe(searchFileByteLength(US_SEARCH_FILE));
+  });
+
+  test("given Build's catalog then the app's query normalizer skips it and the kept bytes", async () => {
+    // Given
+    const queryClient = testQueryClient();
+
+    // When
+    const { result } = renderHook(() => useV3SearchCatalog(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    // Then: @normy/react-query, which the app wraps the query client in, walks every
+    // object in a query's data unless its meta says `normalize: false`
+    const queryCache = queryClient.getQueryCache();
+    const catalogQuery = queryCache.find({
+      queryKey: v2SearchCatalogKey('us', TEST_POLICYENGINE_VERSION),
+    });
+    const bytesQuery = queryCache.find({
+      queryKey: v2SearchFileBytesKey('us', TEST_POLICYENGINE_VERSION),
+    });
+    expect(catalogQuery?.meta?.normalize).toBe(false);
+    expect(bytesQuery?.meta?.normalize).toBe(false);
   });
 });
