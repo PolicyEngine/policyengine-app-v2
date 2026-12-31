@@ -71,12 +71,15 @@ export function v2SearchFileBytesKey(
   return ['v2-parameter-search-file-bytes', countryId, policyengineVersion] as const;
 }
 
+/** The first part of every key of Build's search catalogs. */
+const SEARCH_CATALOG_KEY_NAME = 'v2-parameter-search-catalog';
+
 /** The query key of Build's search catalogs for a catalog version, of every date. */
 function v2SearchCatalogVersionKey(
   countryId: string,
   policyengineVersion: string | null | undefined
 ) {
-  return ['v2-parameter-search-catalog', countryId, policyengineVersion] as const;
+  return [SEARCH_CATALOG_KEY_NAME, countryId, policyengineVersion] as const;
 }
 
 /**
@@ -131,13 +134,27 @@ interface V2WorkerCatalog {
 }
 
 /**
+ * The date of a country's Build catalog that a component on the page still
+ * reads, if there is one.
+ */
+function shownCatalogDate(queryClient: QueryClient, countryId: string): string | null {
+  const shown = queryClient
+    .getQueryCache()
+    .findAll({ queryKey: [SEARCH_CATALOG_KEY_NAME, countryId] })
+    .find((query) => query.getObserversCount() > 0);
+  const date = shown?.queryKey[3];
+  return typeof date === 'string' ? date : null;
+}
+
+/**
  * Build's catalog on a date: the search worker starts first, so it starts
  * while the bytes are read; the bytes come from the bytes query (the
  * background download's, joined if it is still running, or started), so the
  * page makes one request for the file; the worker gets a copy of them. A
- * catalog of another date that nothing shows any more is dropped. If the
- * bytes can't be read as a search file, they are dropped too, so a retry
- * reads the file again.
+ * catalog of another date that nothing shows any more is dropped. If no
+ * catalog can be built from the bytes (the worker refused them, or both the
+ * worker and the page's own build failed), they are dropped too, so each
+ * retry, React Query's own included, downloads the file again.
  */
 async function buildCatalogInWorker(
   queryClient: QueryClient,
@@ -205,9 +222,10 @@ function useV2SearchCatalog({
   const metadata = useFlagshipMetadataStatus();
   const policyengineVersion = useSelector(selectV2CatalogVersion);
   const queryClient = useQueryClient();
-  // Today's date when this component mounts: a later visit, on another day,
-  // builds that day's catalog.
-  const [catalogDate] = useState(todayIsoDate);
+  // The date of the catalog the page already shows, so every component of
+  // one Build visit reads one catalog, even one that mounts after midnight;
+  // otherwise today's, so a later visit, on another day, builds that day's.
+  const [catalogDate] = useState(() => shownCatalogDate(queryClient, countryId) ?? todayIsoDate());
   // Build: the catalog, built in the search worker from a copy of the bytes.
   const workerQuery = useQuery({
     queryKey: v2SearchCatalogKey(countryId, policyengineVersion, catalogDate),
