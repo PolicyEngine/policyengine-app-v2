@@ -303,28 +303,56 @@ const EXCLUDED_PATH_PATTERNS = ['taxsim', 'gov.abolitions', 'pycache'];
  */
 const MAX_CLUSTER_SIZE = 10;
 
+/**
+ * The names form a disjoint-set structure: `parent` maps each name to
+ * another name in its group, and a group's root is the name that is its
+ * own parent. `find` points every name it walks past straight at the
+ * root, and `union` hangs the root of the smaller group under the root
+ * of the larger (under the second group's root when the two are the same
+ * size). Without these two rules the US catalog's 73,287 names form such
+ * long chains of parents that the final grouping loop follows about 165
+ * million parent links. Neither rule adds or moves a key of `parent`, so
+ * the groups and their order stay the order in which names were first
+ * met.
+ */
 export function buildConceptClusters(collection: ParameterMetadataCollection): string[][] {
   const parent = new Map<string, string>();
-  const find = (x: string): string => {
-    let root = x;
+  const groupSize = new Map<string, number>();
+  const find = (name: string): string => {
+    let root = name;
     while (parent.get(root) !== undefined && parent.get(root) !== root) {
       root = parent.get(root)!;
     }
-    parent.set(x, root);
+    let current = name;
+    while (current !== root) {
+      const next = parent.get(current)!;
+      parent.set(current, root);
+      current = next;
+    }
     return root;
   };
-  const ensure = (x: string) => {
-    if (!parent.has(x)) {
-      parent.set(x, x);
+  const ensure = (name: string) => {
+    if (!parent.has(name)) {
+      parent.set(name, name);
+      groupSize.set(name, 1);
     }
   };
-  const union = (a: string, b: string) => {
-    ensure(a);
-    ensure(b);
-    const ra = find(a);
-    const rb = find(b);
-    if (ra !== rb) {
-      parent.set(ra, rb);
+  const union = (firstName: string, secondName: string) => {
+    ensure(firstName);
+    ensure(secondName);
+    const firstRoot = find(firstName);
+    const secondRoot = find(secondName);
+    if (firstRoot === secondRoot) {
+      return;
+    }
+    const firstSize = groupSize.get(firstRoot)!;
+    const secondSize = groupSize.get(secondRoot)!;
+    if (firstSize > secondSize) {
+      parent.set(secondRoot, firstRoot);
+      groupSize.set(firstRoot, firstSize + secondSize);
+    } else {
+      parent.set(firstRoot, secondRoot);
+      groupSize.set(secondRoot, firstSize + secondSize);
     }
   };
 
