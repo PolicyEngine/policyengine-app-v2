@@ -38,6 +38,39 @@ function catalogAnswerFor(address: URL): Response {
   );
 }
 
+/** Model loads that may end before a test stops a hook that loads without end. */
+const ENDED_LOADS_LIMIT = 3;
+
+/**
+ * Counts the model loads that end, by the store's `loading` going from true
+ * to false, and calls `onTooManyEndedLoads` once more than ENDED_LOADS_LIMIT
+ * have ended.
+ */
+function countEndedLoads(onTooManyEndedLoads: () => void = () => undefined): {
+  endedLoads: () => number;
+  stopCounting: () => void;
+} {
+  let endedLoadCount = 0;
+  let wasLoading = store.getState().metadata.loading;
+  const stopCounting = store.subscribe(() => {
+    const isLoading = store.getState().metadata.loading;
+    if (wasLoading && !isLoading) {
+      endedLoadCount += 1;
+      if (endedLoadCount === ENDED_LOADS_LIMIT + 1) {
+        onTooManyEndedLoads();
+      }
+    }
+    wasLoading = isLoading;
+  });
+  return { endedLoads: () => endedLoadCount, stopCounting };
+}
+
+function waitMilliseconds(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
 function versionsRead(fetchStub: ReturnType<typeof stubPublicApiFetch>): (string | null)[] {
   return requestsTo(fetchStub, MODEL_CATALOG_PATH).map((address) =>
     address.searchParams.get('policyengine_version')
@@ -132,5 +165,69 @@ describe('useFetchMetadata on the v2 routes', () => {
     await waitFor(() => expect(selectV2CatalogVersion(store.getState())).toBe(NEWER_PAGE_VERSION));
     expect(versionsRead(fetchStub)).toEqual([TEST_POLICYENGINE_VERSION, NEWER_PAGE_VERSION]);
     unmount();
+  });
+
+  test('given the model catalog read fails then it is not read again', async () => {
+    // Given: API v2 refuses the model catalog read
+    let modelCatalogReadCount = 0;
+    const fetchStub = stubPublicApiFetch({
+      [MODEL_CATALOG_PATH]: () => {
+        modelCatalogReadCount += 1;
+        return modelCatalogReadCount <= ANSWERED_READS
+          ? jsonResponse({ detail: 'Unavailable' }, 503)
+          : new Promise<Response>(() => {});
+      },
+    });
+    store.dispatch(clearMetadata());
+    const { endedLoads, stopCounting } = countEndedLoads();
+
+    // When
+    const { unmount } = renderHook(() => useFetchMetadata('us', 'v2', TEST_POLICYENGINE_VERSION), {
+      wrapper: storeWrapper,
+    });
+    try {
+      await waitFor(() => expect(endedLoads()).toBeGreaterThan(0));
+      await waitMilliseconds(300);
+    } finally {
+      unmount();
+      stopCounting();
+    }
+
+    // Then
+    expect(versionsRead(fetchStub)).toEqual([TEST_POLICYENGINE_VERSION]);
+    expect(store.getState().metadata.error).not.toBeNull();
+  });
+
+  test('given the page has no version then the model load is tried once', async () => {
+    // Given: a page whose server could not read the version
+    stubPublicApiFetch({});
+    store.dispatch(clearMetadata());
+    let isMounted = true;
+    let stopHook: () => void = () => undefined;
+    // A hook that loads without end never lets a timer run, so it is stopped
+    // from the store's subscriber.
+    const { endedLoads, stopCounting } = countEndedLoads(() => stopHook());
+
+    // When
+    const { unmount } = renderHook(() => useFetchMetadata('us', 'v2', undefined), {
+      wrapper: storeWrapper,
+    });
+    stopHook = () => {
+      if (isMounted) {
+        isMounted = false;
+        unmount();
+      }
+    };
+    try {
+      await waitFor(() => expect(endedLoads()).toBeGreaterThan(0));
+      await waitMilliseconds(300);
+    } finally {
+      stopHook();
+      stopCounting();
+    }
+
+    // Then
+    expect(endedLoads()).toBe(1);
+    expect(store.getState().metadata.error).not.toBeNull();
   });
 });
