@@ -1240,7 +1240,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get a catalog version's parameter search file */
+    /**
+     * Get a catalog version's parameter search file
+     * @description Serves the selected catalog version's parameter search file in the format API v2 publishes. `format`, when given, must be that format, 2, so an address that names it always holds that format; any other value returns 422.
+     */
     get: operations['get_parameter_search_file_v2_parameters_search_file_get'];
     put?: never;
     post?: never;
@@ -16944,6 +16947,7 @@ export interface operations {
         /** @description Supported PolicyEngine country ID */
         country_id: 'us' | 'uk';
         policyengine_version?: string | null;
+        /** @description The search file format the client reads. API v2 refuses a format it doesn't publish, so a client can put the format in the address it caches */
         format?: 2 | null;
       };
       header?: never;

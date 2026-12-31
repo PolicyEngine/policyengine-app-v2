@@ -12790,6 +12790,7 @@
     "/v2/parameters/search-file": {
       "get": {
         "summary": "Get a catalog version's parameter search file",
+        "description": "Serves the selected catalog version's parameter search file in the format API v2 publishes. `format`, when given, must be that format, 2, so an address that names it always holds that format; any other value returns 422.",
         "operationId": "get_parameter_search_file_v2_parameters_search_file_get",
         "parameters": [
           {
@@ -12839,8 +12840,10 @@
                   "type": "null"
                 }
               ],
+              "description": "The search file format the client reads. API v2 refuses a format it doesn't publish, so a client can put the format in the address it caches",
               "title": "Format"
-            }
+            },
+            "description": "The search file format the client reads. API v2 refuses a format it doesn't publish, so a client can put the format in the address it caches"
           }
         ],
         "responses": {
