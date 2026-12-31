@@ -135,6 +135,21 @@ describe('the search file preload of the workspace pages', () => {
     }
   );
 
+  test("given the top bar's prefetch of the page then Build reads no version and preloads nothing", async () => {
+    // Given: the top bar prefetches each of its pages in full, which runs the
+    // page's server component; the browser marks the fetch as it marks a
+    // navigation's
+    vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(TEST_POLICYENGINE_VERSION);
+    requestWithHeaders(CLIENT_NAVIGATION_HEADERS);
+
+    // When
+    await renderRoute(BuildRoute, 'us');
+
+    // Then
+    expect(readRunningPolicyengineVersion).not.toHaveBeenCalled();
+    expect(preload).not.toHaveBeenCalled();
+  });
+
   test('given a request without fetch metadata headers then Build preloads the search file', async () => {
     // Given: a browser or client that sends no Sec-Fetch-Mode header
     vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(TEST_POLICYENGINE_VERSION);
