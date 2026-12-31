@@ -16944,6 +16944,7 @@ export interface operations {
         /** @description Supported PolicyEngine country ID */
         country_id: 'us' | 'uk';
         policyengine_version?: string | null;
+        format?: 2 | null;
       };
       header?: never;
       path?: never;
