@@ -282,6 +282,33 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     expect(requestsTo(fetchStub, SEARCH_FILE_PATH)).toHaveLength(1);
   });
 
+  test("given a Build page open across midnight then a component mounted after midnight shares the page's catalog", async () => {
+    // Given: Build opened late on 2026-12-31 (UTC) and still open
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-31T23:30:00Z'));
+    const queryClient = testQueryClient();
+    const pageCatalog = renderHook(() => useV3SearchCatalog(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(pageCatalog.result.current.status).toBe('ready'));
+
+    // When: another component on the page mounts after midnight
+    vi.setSystemTime(new Date('2027-01-01T00:30:00Z'));
+    const laterComponent = renderHook(() => useV3SearchCatalog(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // Then: it shows the page's catalog at once, and nothing is built again
+    expect(laterComponent.result.current.status).toBe('ready');
+    expect(laterComponent.result.current.entries).toBe(pageCatalog.result.current.entries);
+    const buildDates = MockSearchWorker.instances
+      .flatMap((worker) => worker.postMessage.mock.calls.map(([message]) => message))
+      .filter((message) => message.type === 'build-catalog')
+      .map((message) => message.date);
+    expect(buildDates).toEqual(['2026-12-31']);
+  });
+
   test('given Ask then the page builds the catalog from the bytes and starts no worker', async () => {
     // When
     const { result } = renderHook(() => useV3SearchCatalog({ onMainThread: true }), {
