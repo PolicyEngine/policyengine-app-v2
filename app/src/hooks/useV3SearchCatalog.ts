@@ -76,8 +76,17 @@ export function v2SearchCatalogKey(
   return ['v2-parameter-search-catalog', countryId, policyengineVersion] as const;
 }
 
-/** A catalog version's file never changes, so it is fetched once per session. */
-const SEARCH_FILE_QUERY_OPTIONS = { staleTime: Infinity, gcTime: Infinity } as const;
+/**
+ * A catalog version's file never changes, so it is fetched once per session.
+ * `normalize: false` keeps the calculator app's query normalizer
+ * (`@normy/react-query`) from walking the catalog's tens of thousands of
+ * entries on the main thread when it arrives: they hold no IDs to normalize.
+ */
+const SEARCH_FILE_QUERY_OPTIONS = {
+  staleTime: Infinity,
+  gcTime: Infinity,
+  meta: { normalize: false },
+} as const;
 
 /**
  * The one query that reads a catalog version's search file: its bytes,
