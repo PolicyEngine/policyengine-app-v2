@@ -75,7 +75,7 @@ function rowsFor(countryId: string): Row[] {
     },
     {
       label: 'Inequality (Gini)',
-      note: 'relative change',
+      note: poverty.changeNote,
       cell: (o) => relativeChange(o.inequality?.gini),
     },
   ];

@@ -81,6 +81,8 @@ export interface PovertyFigureWords {
   children: string;
   /** What those rows' figures mean, under their names. */
   rowNote: string;
+  /** The same for the table's other rates, so that it calls a change by one name. */
+  changeNote: string;
 }
 
 const US_FIGURES: PovertyFigureWords = {
@@ -88,6 +90,7 @@ const US_FIGURES: PovertyFigureWords = {
   everyone: 'Poverty',
   children: 'Child poverty',
   rowNote: 'relative change',
+  changeNote: 'relative change',
 };
 
 // "Percentage change", because "relative" is the measure's name here.
@@ -96,6 +99,7 @@ const UK_FIGURES: PovertyFigureWords = {
   everyone: 'Relative poverty',
   children: 'Relative child poverty',
   rowNote: 'before housing costs · percentage change',
+  changeNote: 'percentage change',
 };
 
 /** The country's words for poverty figures outside the poverty chart. */

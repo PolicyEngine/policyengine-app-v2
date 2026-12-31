@@ -75,13 +75,19 @@ describe('AllYearsView', () => {
   });
 
   test.each([
-    ['us', 'Poverty relative change', 'Child poverty relative change'],
+    [
+      'us',
+      'Poverty relative change',
+      'Child poverty relative change',
+      'Inequality (Gini) relative change',
+    ],
     [
       'uk',
       'Relative poverty before housing costs · percentage change',
       'Relative child poverty before housing costs · percentage change',
+      'Inequality (Gini) percentage change',
     ],
-  ])('given a %s window then poverty rows name the measure', (countryId, everyone, children) => {
+  ])('given a %s window then its rows name the measure and the change', (countryId, ...names) => {
     render(
       <AllYearsView
         countryId={countryId}
@@ -94,7 +100,7 @@ describe('AllYearsView', () => {
     const rowNames = screen
       .getAllByRole('rowheader')
       .map((row) => Array.from(row.childNodes, (part) => part.textContent).join(' '));
-    expect(rowNames).toEqual(expect.arrayContaining([everyone, children]));
+    expect(rowNames).toEqual(expect.arrayContaining(names));
   });
 
   test('given a UK window with one year left then the button names its fiscal year', () => {
