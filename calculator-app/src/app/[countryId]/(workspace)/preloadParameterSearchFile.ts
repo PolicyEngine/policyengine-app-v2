@@ -15,13 +15,13 @@ import { readPageRunningPolicyengineVersion } from "../pageRunningPolicyengineVe
  * credentials `same-origin`), so the browser reuses the download. Nothing
  * is preloaded when the server has no version.
  *
- * Only for a request that loads the page's HTML. A client-side navigation
- * or a refresh reads nothing and preloads nothing: the app's scripts
- * already run and read the search file themselves. On a client-side
- * navigation Next.js doesn't render the country layout again, so the page
- * keeps the version it holds, and a new read could name another version
- * and download a file the page doesn't use. (A prefetch of these pages
- * stops at the workspace's loading boundary and doesn't run the page.)
+ * Only for a request that loads the page's HTML. A client-side navigation,
+ * the top bar's prefetch of the page (a full prefetch, which runs this
+ * server component) or a refresh reads nothing and preloads nothing: the
+ * app's scripts already run and read the search file themselves. On a
+ * client-side navigation Next.js doesn't render the country layout again,
+ * so the page keeps the version it holds, and a new read could name another
+ * version and download a file the page doesn't use.
  */
 export async function preloadParameterSearchFile(
   countryId: string,

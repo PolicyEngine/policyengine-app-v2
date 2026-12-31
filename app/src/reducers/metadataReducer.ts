@@ -49,6 +49,22 @@ function requestVersion(request: MetadataRequest): string | undefined {
 }
 
 /**
+ * Whether a load of `countryId` from `routes` is running, so that
+ * fetchMetadataThunk refuses another (its condition).
+ */
+export function isMetadataLoadRunning(
+  metadata: MetadataState,
+  countryId: string,
+  routes: MetadataRoutes
+): boolean {
+  return (
+    metadata.loading &&
+    metadata.currentCountry === countryId &&
+    (metadata.routes ?? 'v1') === routes
+  );
+}
+
+/**
  * Whether the store still holds this load of the v2 model catalog. Parameters
  * and variables loaded on demand join the store only under the load they
  * were asked for: a response for an earlier load, country or catalog version
@@ -112,11 +128,8 @@ export const fetchMetadataThunk = createAsyncThunk<
   {
     // Prevent duplicate fetches (e.g. from React StrictMode double-invoking effects)
     condition: (request, { getState }) => {
-      const { metadata } = getState();
       if (
-        metadata.loading &&
-        metadata.currentCountry === requestCountry(request) &&
-        (metadata.routes ?? 'v1') === requestRoutes(request)
+        isMetadataLoadRunning(getState().metadata, requestCountry(request), requestRoutes(request))
       ) {
         return false;
       }

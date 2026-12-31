@@ -18,25 +18,28 @@ import {
 } from '@/tests/fixtures/hooks/useMetadataMocks';
 
 // Mock must be before imports that use it
-vi.mock('@/reducers/metadataReducer', async (importOriginal) => ({
-  selectV2CatalogVersion: (await importOriginal<typeof import('@/reducers/metadataReducer')>())
-    .selectV2CatalogVersion,
-  fetchMetadataThunk: vi.fn(
-    (request: string | { countryId: string; routes: string; policyengineVersion?: string }) => {
-      const thunk = () => ({ type: 'metadata/fetch/pending', meta: { arg: request } });
-      // Record a v1 request as its country, as before, and a v2 one by its
-      // routes, with the version it names.
-      thunk.country =
-        typeof request === 'string'
-          ? request
-          : `${request.countryId}:v2${request.policyengineVersion ? `@${request.policyengineVersion}` : ''}`;
-      return thunk;
-    }
-  ),
-  metadataRequest: (countryId: string, routes: string, policyengineVersion?: string) =>
-    routes === 'v1' ? countryId : { countryId, routes, policyengineVersion },
-  default: (state = {}) => state,
-}));
+vi.mock('@/reducers/metadataReducer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/reducers/metadataReducer')>();
+  return {
+    isMetadataLoadRunning: original.isMetadataLoadRunning,
+    selectV2CatalogVersion: original.selectV2CatalogVersion,
+    fetchMetadataThunk: vi.fn(
+      (request: string | { countryId: string; routes: string; policyengineVersion?: string }) => {
+        const thunk = () => ({ type: 'metadata/fetch/pending', meta: { arg: request } });
+        // Record a v1 request as its country, as before, and a v2 one by its
+        // routes, with the version it names.
+        thunk.country =
+          typeof request === 'string'
+            ? request
+            : `${request.countryId}:v2${request.policyengineVersion ? `@${request.policyengineVersion}` : ''}`;
+        return thunk;
+      }
+    ),
+    metadataRequest: (countryId: string, routes: string, policyengineVersion?: string) =>
+      routes === 'v1' ? countryId : { countryId, routes, policyengineVersion },
+    default: (state = {}) => state,
+  };
+});
 
 // Track dispatched thunks
 let dispatchedThunks: any[] = [];

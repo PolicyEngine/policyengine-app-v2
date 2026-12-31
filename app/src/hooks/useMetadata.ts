@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   fetchMetadataThunk,
+  isMetadataLoadRunning,
   metadataRequest,
   selectV2CatalogVersion,
 } from '@/reducers/metadataReducer';
@@ -36,9 +37,12 @@ export function useFetchMetadata(
   const metadata = useSelector((state: RootState) => state.metadata);
   const loadedRoutes = metadata.routes ?? 'v1';
   const loadedCatalogVersion = useSelector(selectV2CatalogVersion);
-  // The version this hook last asked for: a model catalog whose answer names
-  // another version is not read again for the same page version.
+  // The version this hook last started a read of: a model catalog whose
+  // answer names another version is not read again for the same page version.
   const requestedCatalogVersion = useRef<string | undefined>(undefined);
+  // While a load of this country runs, the thunk refuses another, so a read
+  // asked for then is not recorded, and is asked for again once that load ends.
+  const loadRunning = isMetadataLoadRunning(metadata, countryId, routes);
 
   useEffect(() => {
     const otherCatalogVersion =
@@ -55,7 +59,9 @@ export function useFetchMetadata(
       loadedRoutes !== routes ||
       otherCatalogVersion
     ) {
-      requestedCatalogVersion.current = policyengineVersion;
+      if (!loadRunning) {
+        requestedCatalogVersion.current = policyengineVersion;
+      }
       dispatch(fetchMetadataThunk(metadataRequest(countryId, routes, policyengineVersion)));
     }
   }, [
@@ -64,6 +70,7 @@ export function useFetchMetadata(
     policyengineVersion,
     loadedRoutes,
     loadedCatalogVersion,
+    loadRunning,
     metadata.currentCountry,
     metadata.version,
     dispatch,
