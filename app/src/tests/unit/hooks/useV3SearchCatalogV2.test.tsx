@@ -90,11 +90,7 @@ describe('useV3SearchCatalog with v3 on the v2 routes', () => {
       expect(searchFileRequests[0].searchParams.get('policyengine_version')).toBe(
         TEST_POLICYENGINE_VERSION
       );
-      const modelCatalogRequests = requestsTo(fetchStub, MODEL_CATALOG_PATH);
-      expect(modelCatalogRequests).toHaveLength(1);
-      expect(modelCatalogRequests[0].searchParams.get('policyengine_version')).toBe(
-        TEST_POLICYENGINE_VERSION
-      );
+      expect(store.getState().metadata.loading).toBe(true);
     });
   });
 

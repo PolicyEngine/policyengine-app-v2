@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { CountryProvider } from '@/contexts/CountryContext';
 import type { V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { CalculatorProviders } from '../../../../../calculator-app/src/app/[countryId]/providers';
 
@@ -22,8 +23,6 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => {
     },
   };
 });
-
-const RUNNING_VERSION = '6.25.3';
 
 function renderCountryPage(pageCatalogVersion: string | null = null) {
   render(
@@ -59,11 +58,11 @@ describe('CalculatorProviders metadata routes', () => {
     routesSetting.value = 'v2';
 
     // When
-    renderCountryPage(RUNNING_VERSION);
+    renderCountryPage(TEST_POLICYENGINE_VERSION);
 
     // Then
     expect(screen.getByText('Country page')).toBeInTheDocument();
-    expect(mockUseFetchMetadata).toHaveBeenLastCalledWith('us', 'v2', RUNNING_VERSION);
+    expect(mockUseFetchMetadata).toHaveBeenLastCalledWith('us', 'v2', TEST_POLICYENGINE_VERSION);
   });
 
   test('given V3_API_ROUTES is v2 and the page has no version then the load names none', () => {

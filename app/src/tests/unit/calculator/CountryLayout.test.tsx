@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { usePageCatalogVersion } from '@/contexts/PageCatalogVersionContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { countryIds } from '@/libs/countries';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import { REMOVED_COUNTRY_IDS } from '@/tests/fixtures/libs/countriesMocks';
 import CountryLayout from '../../../../../calculator-app/src/app/[countryId]/layout';
 import { readRunningPolicyengineVersion } from '../../../../../calculator-app/src/app/api/runningPolicyengineVersion';
@@ -39,8 +40,6 @@ vi.mock('../../../../../calculator-app/src/app/[countryId]/providers', () => ({
 vi.mock('../../../../../calculator-app/src/app/api/runningPolicyengineVersion', () => ({
   readRunningPolicyengineVersion: vi.fn(async () => null),
 }));
-
-const RUNNING_VERSION = '6.25.3';
 
 function CountryProbe() {
   return <p>Country: {useCurrentCountry()}</p>;
@@ -142,7 +141,7 @@ describe('calculator country layout', () => {
 describe('calculator country layout and the running version', () => {
   test("given the server read API v2's running version then the country's pages hold it", async () => {
     // Given
-    vi.mocked(readRunningPolicyengineVersion).mockResolvedValueOnce(RUNNING_VERSION);
+    vi.mocked(readRunningPolicyengineVersion).mockResolvedValueOnce(TEST_POLICYENGINE_VERSION);
 
     // When
     render(
@@ -154,7 +153,9 @@ describe('calculator country layout and the running version', () => {
 
     // Then
     expect(readRunningPolicyengineVersion).toHaveBeenCalledWith('uk');
-    expect(screen.getByText(`Page catalog version: ${RUNNING_VERSION}`)).toBeInTheDocument();
+    expect(
+      screen.getByText(`Page catalog version: ${TEST_POLICYENGINE_VERSION}`)
+    ).toBeInTheDocument();
   });
 
   test("given the server could not read API v2's running version then the country's pages hold none", async () => {

@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { useFetchMetadata } from '@/hooks/useMetadata';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
   mockErrorState,
   mockInitialMetadataState,
@@ -18,19 +19,28 @@ import {
 
 // Mock must be before imports that use it
 vi.mock('@/reducers/metadataReducer', () => ({
-  fetchMetadataThunk: vi.fn((request: string | { countryId: string; routes: string }) => {
-    const thunk = () => ({ type: 'metadata/fetch/pending', meta: { arg: request } });
-    // Record a v1 request as its country, as before, and a v2 one by its routes.
-    thunk.country = typeof request === 'string' ? request : `${request.countryId}:v2`;
-    return thunk;
-  }),
-  metadataRequest: (countryId: string, routes: string) =>
-    routes === 'v1' ? countryId : { countryId, routes },
+  fetchMetadataThunk: vi.fn(
+    (request: string | { countryId: string; routes: string; policyengineVersion?: string }) => {
+      const thunk = () => ({ type: 'metadata/fetch/pending', meta: { arg: request } });
+      // Record a v1 request as its country, as before, and a v2 one by its
+      // routes, with the version it names.
+      thunk.country =
+        typeof request === 'string'
+          ? request
+          : `${request.countryId}:v2${request.policyengineVersion ? `@${request.policyengineVersion}` : ''}`;
+      return thunk;
+    }
+  ),
+  metadataRequest: (countryId: string, routes: string, policyengineVersion?: string) =>
+    routes === 'v1' ? countryId : { countryId, routes, policyengineVersion },
   default: (state = {}) => state,
 }));
 
 // Track dispatched thunks
 let dispatchedThunks: any[] = [];
+
+/** A newer .py version than the store's model catalog's, as a page's server may name. */
+const NEWER_PAGE_VERSION = '6.26.0';
 
 // Helper to create test store and wrapper
 const createTestSetup = (metadataState: any) => {
@@ -219,6 +229,55 @@ describe('useFetchMetadata', () => {
 
       // Then
       expect(dispatchedThunks).toEqual([`${mockLoadedMetadataState.currentCountry}:v2`]);
+    });
+
+    test("given the loaded model catalog is of another version than the page's then the page's version is read", () => {
+      // Given: a page whose server now names a newer version than the store's
+      const { wrapper } = createTestSetup({
+        ...mockLoadedMetadataState,
+        routes: 'v2',
+        v2Catalog: {
+          policyengineVersion: TEST_POLICYENGINE_VERSION,
+          taxBenefitModelId: 'us-model',
+        },
+      });
+
+      // When
+      renderHook(
+        () => useFetchMetadata(mockLoadedMetadataState.currentCountry!, 'v2', NEWER_PAGE_VERSION),
+        { wrapper }
+      );
+
+      // Then
+      expect(dispatchedThunks).toEqual([
+        `${mockLoadedMetadataState.currentCountry}:v2@${NEWER_PAGE_VERSION}`,
+      ]);
+    });
+
+    test("given the loaded model catalog is of the page's version then nothing is fetched", () => {
+      // Given
+      const { wrapper } = createTestSetup({
+        ...mockLoadedMetadataState,
+        routes: 'v2',
+        v2Catalog: {
+          policyengineVersion: TEST_POLICYENGINE_VERSION,
+          taxBenefitModelId: 'us-model',
+        },
+      });
+
+      // When
+      renderHook(
+        () =>
+          useFetchMetadata(
+            mockLoadedMetadataState.currentCountry!,
+            'v2',
+            TEST_POLICYENGINE_VERSION
+          ),
+        { wrapper }
+      );
+
+      // Then
+      expect(dispatchedThunks).toEqual([]);
     });
 
     test('given v2 metadata loaded and v2 requested then nothing is fetched', () => {

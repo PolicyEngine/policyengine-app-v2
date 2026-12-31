@@ -1,12 +1,26 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 
 const STAGING_PUBLIC_API_URL = 'https://public-api-staging.example.test';
-const RUNNING_VERSION = '6.25.3';
 const FIRST_READ_TIME = new Date('2026-12-31T12:00:00Z');
 const SECONDS = 1_000;
 
+const TOKEN_ENDPOINT_HOST = 'auth.example.test';
+
 const fetchMock = vi.fn<typeof fetch>();
+
+/** Reads that fail, each with the answer API v2 gives. */
+const FAILED_READS: [string, () => Promise<Response>][] = [
+  ['an error answer', async () => Response.json({ status: 'error' }, { status: 503 })],
+  [
+    'an unreachable API v2',
+    async () => {
+      throw new TypeError('fetch failed');
+    },
+  ],
+  ['an answer that is not JSON', async () => new Response('<html></html>', { status: 200 })],
+];
 
 /** API v2's answer to `GET /v2/model-catalog`, trimmed to what the read uses. */
 function modelCatalogAnswer(policyengineVersion: unknown): Response {
@@ -23,8 +37,17 @@ async function runningVersionModule() {
   return import('../../../../../calculator-app/src/app/api/runningPolicyengineVersion');
 }
 
-function modelCatalogReads(): URL[] {
+/** The address of every request the read sent, in order. */
+function requestedAddresses(): URL[] {
   return fetchMock.mock.calls.map(([input]) => new URL(String(input)));
+}
+
+/** The server credential the website sends, as production and previews configure it. */
+function stubServerCredential() {
+  vi.stubEnv('POLICYENGINE_API_AUTH0_DOMAIN', TOKEN_ENDPOINT_HOST);
+  vi.stubEnv('POLICYENGINE_API_AUTH0_AUDIENCE', 'https://staging-api.example.test/');
+  vi.stubEnv('POLICYENGINE_API_AUTH0_CLIENT_ID', 'calculator-client-id');
+  vi.stubEnv('POLICYENGINE_API_AUTH0_CLIENT_SECRET', 'calculator-client-secret');
 }
 
 function setClock(millisecondsAfterFirstRead: number) {
@@ -33,7 +56,7 @@ function setClock(millisecondsAfterFirstRead: number) {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  fetchMock.mockImplementation(async () => modelCatalogAnswer(RUNNING_VERSION));
+  fetchMock.mockImplementation(async () => modelCatalogAnswer(TEST_POLICYENGINE_VERSION));
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('VERCEL_ENV', 'preview');
   vi.stubEnv('POLICYENGINE_API_URL', STAGING_PUBLIC_API_URL);
@@ -58,8 +81,8 @@ describe('readRunningPolicyengineVersion', () => {
     const version = await readRunningPolicyengineVersion('us');
 
     // Then
-    expect(version).toBe(RUNNING_VERSION);
-    const reads = modelCatalogReads();
+    expect(version).toBe(TEST_POLICYENGINE_VERSION);
+    const reads = requestedAddresses();
     expect(reads).toHaveLength(1);
     expect(`${reads[0].origin}${reads[0].pathname}`).toBe(
       `${STAGING_PUBLIC_API_URL}/v2/model-catalog`
@@ -81,9 +104,9 @@ describe('readRunningPolicyengineVersion', () => {
     const laterVersion = await readRunningPolicyengineVersion('us');
 
     // Then
-    expect(sameTimeVersions).toEqual([RUNNING_VERSION, RUNNING_VERSION]);
-    expect(laterVersion).toBe(RUNNING_VERSION);
-    expect(modelCatalogReads()).toHaveLength(1);
+    expect(sameTimeVersions).toEqual([TEST_POLICYENGINE_VERSION, TEST_POLICYENGINE_VERSION]);
+    expect(laterVersion).toBe(TEST_POLICYENGINE_VERSION);
+    expect(requestedAddresses()).toHaveLength(1);
   });
 
   test('given a read 301 seconds later then API v2 is asked again', async () => {
@@ -99,7 +122,7 @@ describe('readRunningPolicyengineVersion', () => {
 
     // Then
     expect(version).toBe(newerVersion);
-    expect(modelCatalogReads()).toHaveLength(2);
+    expect(requestedAddresses()).toHaveLength(2);
   });
 
   test('given each country then API v2 is asked for each, once', async () => {
@@ -112,22 +135,13 @@ describe('readRunningPolicyengineVersion', () => {
     await readRunningPolicyengineVersion('us');
 
     // Then
-    expect(modelCatalogReads().map((read) => read.searchParams.get('country_id'))).toEqual([
+    expect(requestedAddresses().map((read) => read.searchParams.get('country_id'))).toEqual([
       'us',
       'uk',
     ]);
   });
 
-  test.each<[string, () => Promise<Response>]>([
-    ['an error answer', async () => Response.json({ status: 'error' }, { status: 503 })],
-    [
-      'an unreachable API v2',
-      async () => {
-        throw new TypeError('fetch failed');
-      },
-    ],
-    ['an answer that is not JSON', async () => new Response('<html></html>', { status: 200 })],
-  ])(
+  test.each(FAILED_READS)(
     'given a failed read (%s) then it returns no version and the next read asks again',
     async (_failure, failedAnswer) => {
       // Given
@@ -140,10 +154,52 @@ describe('readRunningPolicyengineVersion', () => {
 
       // Then
       expect(failedVersion).toBeNull();
-      expect(nextVersion).toBe(RUNNING_VERSION);
-      expect(modelCatalogReads()).toHaveLength(2);
+      expect(nextVersion).toBe(TEST_POLICYENGINE_VERSION);
+      expect(requestedAddresses()).toHaveLength(2);
     }
   );
+
+  test.each(FAILED_READS)(
+    'given a failed read (%s) then the failure is logged once',
+    async (_failure, failedAnswer) => {
+      // Given
+      const { readRunningPolicyengineVersion } = await runningVersionModule();
+      fetchMock.mockImplementationOnce(failedAnswer);
+
+      // When
+      await readRunningPolicyengineVersion('us');
+
+      // Then
+      expect(console.error).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test('given a read that fails after a newer read started then the newer read is still reused', async () => {
+    // Given: a read that hangs past the 300 seconds, then a newer read
+    const { readRunningPolicyengineVersion } = await runningVersionModule();
+    let failOlderRead: (error: Error) => void = () => undefined;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((_resolve, reject) => {
+          failOlderRead = reject;
+        })
+    );
+    const olderRead = readRunningPolicyengineVersion('us');
+    setClock(301 * SECONDS);
+    const newerVersion = await readRunningPolicyengineVersion('us');
+
+    // When: the older read fails
+    failOlderRead(new TypeError('fetch failed'));
+    const olderVersion = await olderRead;
+    setClock(302 * SECONDS);
+    const laterVersion = await readRunningPolicyengineVersion('us');
+
+    // Then
+    expect(olderVersion).toBeNull();
+    expect(newerVersion).toBe(TEST_POLICYENGINE_VERSION);
+    expect(laterVersion).toBe(TEST_POLICYENGINE_VERSION);
+    expect(requestedAddresses()).toHaveLength(2);
+  });
 
   test.each<[string, unknown]>([
     ['no version', undefined],
@@ -163,8 +219,8 @@ describe('readRunningPolicyengineVersion', () => {
 
       // Then
       expect(version).toBeNull();
-      expect(await readRunningPolicyengineVersion('us')).toBe(RUNNING_VERSION);
-      expect(modelCatalogReads()).toHaveLength(2);
+      expect(await readRunningPolicyengineVersion('us')).toBe(TEST_POLICYENGINE_VERSION);
+      expect(requestedAddresses()).toHaveLength(2);
     }
   );
 
@@ -187,5 +243,30 @@ describe('readRunningPolicyengineVersion', () => {
     const waitedMilliseconds = performance.now() - startedAt;
     expect(waitedMilliseconds).toBeGreaterThanOrEqual(2_900);
     expect(waitedMilliseconds).toBeLessThan(4_500);
+  }, 10_000);
+
+  test("given the server credential's token does not come within 3 seconds then it returns no version", async () => {
+    // Given: a token request that doesn't answer in time
+    stubServerCredential();
+    const { readRunningPolicyengineVersion } = await runningVersionModule();
+    let answerTokenRequest: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          answerTokenRequest = resolve;
+        })
+    );
+    const startedAt = performance.now();
+
+    // When
+    const version = await readRunningPolicyengineVersion('us');
+
+    // Then
+    expect(version).toBeNull();
+    const waitedMilliseconds = performance.now() - startedAt;
+    expect(waitedMilliseconds).toBeGreaterThanOrEqual(2_900);
+    expect(waitedMilliseconds).toBeLessThan(4_500);
+    expect(requestedAddresses().map((request) => request.host)).toEqual([TOKEN_ENDPOINT_HOST]);
+    answerTokenRequest(Response.json({ error: 'access_denied' }, { status: 403 }));
   }, 10_000);
 });

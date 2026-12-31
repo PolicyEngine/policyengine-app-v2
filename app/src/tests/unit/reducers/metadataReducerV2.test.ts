@@ -6,6 +6,7 @@ import metadataReducer, {
   catalogVariablesLoaded,
   fetchMetadataThunk,
   metadataRequest,
+  NO_PAGE_VERSION_MESSAGE,
 } from '@/reducers/metadataReducer';
 import {
   AGE_VARIABLE,
@@ -128,7 +129,7 @@ describe('metadataReducer with the v2 routes', () => {
     expect(mockFetchV2ModelCatalogMetadata).not.toHaveBeenCalled();
     expect(mockFetchV1Metadata).not.toHaveBeenCalled();
     const state = store.getState().metadata;
-    expect(state.error).toBe("The model's version could not be read");
+    expect(state.error).toBe(NO_PAGE_VERSION_MESSAGE);
     expect(state.loading).toBe(false);
     expect(state.version).toBeNull();
   });

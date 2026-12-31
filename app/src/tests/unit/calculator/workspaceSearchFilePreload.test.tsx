@@ -1,11 +1,11 @@
+import { headers } from 'next/headers';
 import { preload } from 'react-dom';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import BuildRoute from '../../../../../calculator-app/src/app/[countryId]/(workspace)/build/page';
 import HouseholdsRoute from '../../../../../calculator-app/src/app/[countryId]/(workspace)/households/page';
 import ReformsRoute from '../../../../../calculator-app/src/app/[countryId]/(workspace)/reforms/page';
 import { readRunningPolicyengineVersion } from '../../../../../calculator-app/src/app/api/runningPolicyengineVersion';
-
-const RUNNING_VERSION = '6.25.3';
 
 vi.mock('react-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-dom')>()),
@@ -15,6 +15,8 @@ vi.mock('react-dom', async (importOriginal) => ({
 vi.mock('../../../../../calculator-app/src/app/api/runningPolicyengineVersion', () => ({
   readRunningPolicyengineVersion: vi.fn(),
 }));
+
+vi.mock('next/headers', () => ({ headers: vi.fn() }));
 
 // The pages themselves are not under test: each route only renders one.
 vi.mock('@/pages/flagship/Build.page', () => ({ default: () => null }));
@@ -33,17 +35,26 @@ function renderRoute(route: WorkspaceRoute, countryId: string) {
   return route({ params: Promise.resolve({ countryId }) });
 }
 
+/** The headers of the request the page renders for. */
+function requestWithHeaders(requestHeaders: Record<string, string>) {
+  vi.mocked(headers).mockResolvedValue(
+    new Headers(requestHeaders) as Awaited<ReturnType<typeof headers>>
+  );
+}
+
 describe('the search file preload of the workspace pages', () => {
   beforeEach(() => {
     vi.mocked(preload).mockClear();
     vi.mocked(readRunningPolicyengineVersion).mockReset();
+    // A browser's request for the page's HTML: a first visit or a reload.
+    requestWithHeaders({ accept: 'text/html' });
   });
 
   test.each(ROUTES)(
     'given the server read the running version then %s preloads the search file at it',
     async (_page, route) => {
       // Given
-      vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(RUNNING_VERSION);
+      vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(TEST_POLICYENGINE_VERSION);
 
       // When
       await renderRoute(route, 'us');
@@ -52,7 +63,7 @@ describe('the search file preload of the workspace pages', () => {
       expect(readRunningPolicyengineVersion).toHaveBeenCalledWith('us');
       expect(preload).toHaveBeenCalledTimes(1);
       expect(preload).toHaveBeenCalledWith(
-        `/api/policyengine/v2/parameters/search-file?country_id=us&policyengine_version=${RUNNING_VERSION}&format=2`,
+        `/api/policyengine/v2/parameters/search-file?country_id=us&policyengine_version=${TEST_POLICYENGINE_VERSION}&format=2`,
         { as: 'fetch', crossOrigin: 'anonymous' }
       );
     }
@@ -60,14 +71,14 @@ describe('the search file preload of the workspace pages', () => {
 
   test('given the UK then Build preloads the UK search file', async () => {
     // Given
-    vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(RUNNING_VERSION);
+    vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(TEST_POLICYENGINE_VERSION);
 
     // When
     await renderRoute(BuildRoute, 'uk');
 
     // Then
     expect(preload).toHaveBeenCalledWith(
-      `/api/policyengine/v2/parameters/search-file?country_id=uk&policyengine_version=${RUNNING_VERSION}&format=2`,
+      `/api/policyengine/v2/parameters/search-file?country_id=uk&policyengine_version=${TEST_POLICYENGINE_VERSION}&format=2`,
       { as: 'fetch', crossOrigin: 'anonymous' }
     );
   });
@@ -85,6 +96,36 @@ describe('the search file preload of the workspace pages', () => {
       expect(preload).not.toHaveBeenCalled();
     }
   );
+
+  test.each(ROUTES)(
+    'given a client-side navigation then %s reads no version and preloads nothing',
+    async (_page, route) => {
+      // Given: Next.js's request for a page the browser moves to inside the
+      // app, whose scripts already read the search file at the page's version
+      vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(TEST_POLICYENGINE_VERSION);
+      requestWithHeaders({ rsc: '1' });
+
+      // When
+      await renderRoute(route, 'us');
+
+      // Then
+      expect(readRunningPolicyengineVersion).not.toHaveBeenCalled();
+      expect(preload).not.toHaveBeenCalled();
+    }
+  );
+
+  test('given a prefetch of the page then Build reads no version and preloads nothing', async () => {
+    // Given
+    vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(TEST_POLICYENGINE_VERSION);
+    requestWithHeaders({ rsc: '1', 'next-router-prefetch': '1' });
+
+    // When
+    await renderRoute(BuildRoute, 'us');
+
+    // Then
+    expect(readRunningPolicyengineVersion).not.toHaveBeenCalled();
+    expect(preload).not.toHaveBeenCalled();
+  });
 
   test('given a first path segment that is not a country then Build reads nothing', async () => {
     // When
