@@ -297,10 +297,12 @@ describe('useV3SearchCatalog with v3 on the v2 routes and a search worker', () =
     const laterComponent = renderHook(() => useV3SearchCatalog(), {
       wrapper: v3Wrapper(queryClient),
     });
+    const atMount = laterComponent.result.current;
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    // Then: it shows the page's catalog at once, and nothing is built again
-    expect(laterComponent.result.current.status).toBe('ready');
+    // Then: it shows the page's catalog from its first render, and nothing is built again
+    expect(atMount.status).toBe('ready');
+    expect(atMount.entries).toBe(pageCatalog.result.current.entries);
     expect(laterComponent.result.current.entries).toBe(pageCatalog.result.current.entries);
     const buildDates = MockSearchWorker.instances
       .flatMap((worker) => worker.postMessage.mock.calls.map(([message]) => message))
