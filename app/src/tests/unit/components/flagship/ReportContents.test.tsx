@@ -1,6 +1,7 @@
 import { render, screen } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import ReportContents, {
+  headlinePhrase,
   leadsWithStateRevenue,
   reportMetrics,
   winnerShareMetric,
@@ -59,6 +60,17 @@ describe('reportMetrics', () => {
       value: '46.0%',
       label: 'People losing income',
     });
+  });
+});
+
+describe('headlinePhrase', () => {
+  test('given a metric then its phrase is the amount and the name with a small first letter', () => {
+    expect(headlinePhrase({ value: '$560.4m', label: 'Annual government cost' })).toBe(
+      '$560.4m annual government cost'
+    );
+    expect(headlinePhrase({ value: '$1,234', label: 'Annual net income gain' })).toBe(
+      '$1,234 annual net income gain'
+    );
   });
 });
 

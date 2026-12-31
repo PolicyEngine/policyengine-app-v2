@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ColumnWidthContext } from '@/components/article/columnWidth';
+import { WINNERS_LOSERS_COLORS } from '@/components/flagship/report/charts/distributionalChartUtils';
 import WinnersLosersIncomeDecileSubPage, {
   WinnersLosersTooltip,
 } from '@/components/flagship/report/charts/WinnersLosersIncomeDecileSubPage';
@@ -78,6 +79,42 @@ describe('WinnersLosersTooltip', () => {
     render(<WinnersLosersTooltip active payload={PAYLOAD} label="3" />);
 
     expect(screen.getByText('Decile 3')).toBeInTheDocument();
+  });
+});
+
+describe('WinnersLosersIncomeDecileSubPage with compared runs', () => {
+  test('given compared runs then each row draws one stacked bar per run, the oldest palest', () => {
+    // Given: two runs of the report, oldest first
+    const comparedRuns = [
+      { key: 'October 29, 2026 · policyengine.py v. 4.18.11', output: REPORT_4332_OUTPUT },
+      { key: 'November 26, 2026 · policyengine.py v. 4.20.0', output: REPORT_4332_OUTPUT },
+    ];
+
+    // When
+    const { container } = render(
+      <WinnersLosersIncomeDecileSubPage
+        output={REPORT_4332_OUTPUT}
+        comparedRuns={comparedRuns}
+        compact
+        fillHeight
+      />
+    );
+
+    // Then: the All chart, then the deciles' chart, each with a "No change" bar for each run
+    const [allChart, decileChart] = Array.from(container.querySelectorAll('.recharts-wrapper'));
+    const noChangeOpacities = (chart: Element) =>
+      Array.from(chart.querySelectorAll('path.recharts-rectangle'))
+        .filter((bar) => bar.getAttribute('fill') === WINNERS_LOSERS_COLORS['No change'])
+        .map((bar) => Number(bar.getAttribute('fill-opacity') ?? 1));
+    expect(noChangeOpacities(allChart)).toEqual([0.25, 1]);
+    const decileOpacities = noChangeOpacities(decileChart);
+    expect(decileOpacities).toHaveLength(20);
+    expect(decileOpacities.slice(0, 4)).toEqual([0.25, 1, 0.25, 1]);
+    expect(
+      Array.from(screen.getByRole('list', { name: 'Versions' }).querySelectorAll('li')).map(
+        (item) => item.textContent
+      )
+    ).toEqual(comparedRuns.map((run) => run.key));
   });
 });
 
