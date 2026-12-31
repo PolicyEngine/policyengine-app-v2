@@ -18,6 +18,7 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -48,9 +49,11 @@ describe('WorkspaceLayout with v3 on the v2 routes', () => {
     // When
     render(
       <QueryClientProvider client={testQueryClient()}>
-        <WorkspaceLayout>
-          <p>Page content</p>
-        </WorkspaceLayout>
+        <PageWithCatalogVersion>
+          <WorkspaceLayout>
+            <p>Page content</p>
+          </WorkspaceLayout>
+        </PageWithCatalogVersion>
       </QueryClientProvider>
     );
 
@@ -66,9 +69,11 @@ describe('WorkspaceLayout with v3 on the v2 routes', () => {
     // When
     render(
       <QueryClientProvider client={testQueryClient()}>
-        <WorkspaceLayout>
-          <p>Page content</p>
-        </WorkspaceLayout>
+        <PageWithCatalogVersion>
+          <WorkspaceLayout>
+            <p>Page content</p>
+          </WorkspaceLayout>
+        </PageWithCatalogVersion>
       </QueryClientProvider>
     );
 
@@ -84,9 +89,11 @@ describe('WorkspaceLayout with v3 on the v2 routes', () => {
 function renderLayout() {
   return render(
     <QueryClientProvider client={testQueryClient()}>
-      <WorkspaceLayout>
-        <p>Page content</p>
-      </WorkspaceLayout>
+      <PageWithCatalogVersion>
+        <WorkspaceLayout>
+          <p>Page content</p>
+        </WorkspaceLayout>
+      </PageWithCatalogVersion>
     </QueryClientProvider>
   );
 }
@@ -101,7 +108,7 @@ describe('WorkspaceLayout while the model catalog loads, on the v2 routes', () =
     // Given
     stubPublicApiFetch({ '/v2/model-catalog': () => new Promise<Response>(() => {}) });
     store.dispatch(clearMetadata());
-    void store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    void store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION)));
 
     // When
     renderLayout();
@@ -124,7 +131,9 @@ describe('WorkspaceLayout while the model catalog loads, on the v2 routes', () =
       },
     });
     store.dispatch(clearMetadata());
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(
+      fetchMetadataThunk(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION))
+    );
     renderLayout();
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load the model');
 

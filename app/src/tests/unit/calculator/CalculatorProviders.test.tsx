@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { CountryProvider } from '@/contexts/CountryContext';
 import type { V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
+import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { CalculatorProviders } from '../../../../../calculator-app/src/app/[countryId]/providers';
 
 const routesSetting = vi.hoisted(() => ({ value: 'v1' as V3ApiRoutes }));
@@ -22,12 +23,16 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => {
   };
 });
 
-function renderCountryPage() {
+const RUNNING_VERSION = '6.25.3';
+
+function renderCountryPage(pageCatalogVersion: string | null = null) {
   render(
     <CountryProvider value="us">
-      <CalculatorProviders>
-        <p>Country page</p>
-      </CalculatorProviders>
+      <PageWithCatalogVersion version={pageCatalogVersion}>
+        <CalculatorProviders>
+          <p>Country page</p>
+        </CalculatorProviders>
+      </PageWithCatalogVersion>
     </CountryProvider>
   );
 }
@@ -37,18 +42,38 @@ describe('CalculatorProviders metadata routes', () => {
     mockUseFetchMetadata.mockClear();
   });
 
-  test.each<V3ApiRoutes>(['v1', 'v2'])(
-    'given V3_API_ROUTES is %s then a country page loads its metadata from those routes',
-    (routes) => {
-      // Given
-      routesSetting.value = routes;
+  test('given V3_API_ROUTES is v1 then a country page loads its metadata from those routes', () => {
+    // Given
+    routesSetting.value = 'v1';
 
-      // When
-      renderCountryPage();
+    // When
+    renderCountryPage();
 
-      // Then
-      expect(screen.getByText('Country page')).toBeInTheDocument();
-      expect(mockUseFetchMetadata).toHaveBeenLastCalledWith('us', routes);
-    }
-  );
+    // Then
+    expect(screen.getByText('Country page')).toBeInTheDocument();
+    expect(mockUseFetchMetadata).toHaveBeenLastCalledWith('us', 'v1', undefined);
+  });
+
+  test("given V3_API_ROUTES is v2 then a country page loads the model catalog of the page's version", () => {
+    // Given
+    routesSetting.value = 'v2';
+
+    // When
+    renderCountryPage(RUNNING_VERSION);
+
+    // Then
+    expect(screen.getByText('Country page')).toBeInTheDocument();
+    expect(mockUseFetchMetadata).toHaveBeenLastCalledWith('us', 'v2', RUNNING_VERSION);
+  });
+
+  test('given V3_API_ROUTES is v2 and the page has no version then the load names none', () => {
+    // Given
+    routesSetting.value = 'v2';
+
+    // When
+    renderCountryPage(null);
+
+    // Then
+    expect(mockUseFetchMetadata).toHaveBeenLastCalledWith('us', 'v2', undefined);
+  });
 });

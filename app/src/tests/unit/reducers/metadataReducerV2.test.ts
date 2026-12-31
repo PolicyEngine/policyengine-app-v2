@@ -52,6 +52,11 @@ function testStore() {
   return configureStore({ reducer: { metadata: metadataReducer } });
 }
 
+/** A v2 request naming the version the page's server read, as every v3 page sends it. */
+function v2Request() {
+  return metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION);
+}
+
 describe('metadataReducer with the v2 routes', () => {
   beforeEach(() => {
     mockFetchV1Metadata.mockReset();
@@ -60,7 +65,11 @@ describe('metadataReducer with the v2 routes', () => {
 
   test('given a v1 request then the request is the country, as every caller passes it', () => {
     expect(metadataRequest('us', 'v1')).toBe('us');
-    expect(metadataRequest('us', 'v2')).toEqual({ countryId: 'us', routes: 'v2' });
+    expect(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION)).toEqual({
+      countryId: 'us',
+      routes: 'v2',
+      policyengineVersion: TEST_POLICYENGINE_VERSION,
+    });
   });
 
   test('given a v2 request then the model catalog loads and nothing else', async () => {
@@ -69,10 +78,14 @@ describe('metadataReducer with the v2 routes', () => {
     const store = testStore();
 
     // When
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
 
     // Then
-    expect(mockFetchV2ModelCatalogMetadata).toHaveBeenCalledWith('us');
+    expect(mockFetchV2ModelCatalogMetadata).toHaveBeenCalledWith(
+      'us',
+      undefined,
+      TEST_POLICYENGINE_VERSION
+    );
     expect(mockFetchV1Metadata).not.toHaveBeenCalled();
     const state = store.getState().metadata;
     expect(state.routes).toBe('v2');
@@ -86,11 +99,45 @@ describe('metadataReducer with the v2 routes', () => {
     });
   });
 
+  test("given the page's version then the model catalog is read by that version", async () => {
+    // Given
+    mockFetchV2ModelCatalogMetadata.mockResolvedValue(v2Payload());
+    const store = testStore();
+
+    // When
+    await store.dispatch(
+      fetchMetadataThunk(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION))
+    );
+
+    // Then
+    expect(mockFetchV2ModelCatalogMetadata).toHaveBeenCalledTimes(1);
+    expect(mockFetchV2ModelCatalogMetadata.mock.calls[0][0]).toBe('us');
+    expect(mockFetchV2ModelCatalogMetadata.mock.calls[0][2]).toBe(TEST_POLICYENGINE_VERSION);
+    expect(store.getState().metadata.version).toBe(TEST_POLICYENGINE_VERSION);
+  });
+
+  test('given no page version on the v2 routes then the model fails to load and nothing unversioned is read', async () => {
+    // Given
+    mockFetchV2ModelCatalogMetadata.mockResolvedValue(v2Payload());
+    const store = testStore();
+
+    // When
+    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+
+    // Then
+    expect(mockFetchV2ModelCatalogMetadata).not.toHaveBeenCalled();
+    expect(mockFetchV1Metadata).not.toHaveBeenCalled();
+    const state = store.getState().metadata;
+    expect(state.error).toBe("The model's version could not be read");
+    expect(state.loading).toBe(false);
+    expect(state.version).toBeNull();
+  });
+
   test('given a v2 request in flight then the state says which routes it comes from', () => {
     mockFetchV2ModelCatalogMetadata.mockReturnValue(new Promise(() => {}));
     const store = testStore();
 
-    store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    store.dispatch(fetchMetadataThunk(v2Request()));
 
     expect(store.getState().metadata.loading).toBe(true);
     expect(store.getState().metadata.routes).toBe('v2');
@@ -104,7 +151,7 @@ describe('metadataReducer with the v2 routes', () => {
     store.dispatch(fetchMetadataThunk('us'));
 
     // When
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
 
     // Then
     expect(store.getState().metadata.routes).toBe('v2');
@@ -115,7 +162,7 @@ describe('metadataReducer with the v2 routes', () => {
     mockFetchV2ModelCatalogMetadata.mockRejectedValue(new Error('The catalog is not published'));
     const store = testStore();
 
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
 
     expect(store.getState().metadata.error).toBe('The catalog is not published');
     expect(store.getState().metadata.loading).toBe(false);
@@ -125,7 +172,7 @@ describe('metadataReducer with the v2 routes', () => {
     // Given
     mockFetchV2ModelCatalogMetadata.mockResolvedValue(v2Payload());
     const store = testStore();
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
 
     // When
     store.dispatch(
@@ -156,7 +203,7 @@ describe('metadataReducer with the v2 routes', () => {
   test('given parameters for another catalog version then they are dropped', async () => {
     mockFetchV2ModelCatalogMetadata.mockResolvedValue(v2Payload());
     const store = testStore();
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
 
     store.dispatch(
       catalogParametersLoaded({
@@ -178,9 +225,9 @@ describe('metadataReducer with the v2 routes', () => {
     // Given — the store loaded the model catalog, then loaded it again
     mockFetchV2ModelCatalogMetadata.mockResolvedValue(v2Payload());
     const store = testStore();
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
     const earlierLoad = store.getState().metadata.v2LoadId!;
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
 
     // When
     store.dispatch(
@@ -205,7 +252,7 @@ describe('metadataReducer with the v2 routes', () => {
     // Given
     mockFetchV2ModelCatalogMetadata.mockResolvedValue(v2Payload());
     const store = testStore();
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
     const loadId = store.getState().metadata.v2LoadId!;
 
     // When
@@ -236,7 +283,7 @@ describe('metadataReducer with the v2 routes', () => {
     // Given
     mockFetchV2ModelCatalogMetadata.mockResolvedValue(v2Payload());
     const store = testStore();
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(fetchMetadataThunk(v2Request()));
 
     // When
     store.dispatch(

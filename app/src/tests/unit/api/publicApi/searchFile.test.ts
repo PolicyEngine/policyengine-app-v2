@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createPublicApiClient } from '@/api/publicApi/client';
-import { fetchParameterSearchFile } from '@/api/publicApi/searchFile';
+import { fetchParameterSearchFile, parameterSearchFileAddress } from '@/api/publicApi/searchFile';
 import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import { searchFileResponse, US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import { errorResponse, TEST_API_BASE } from '@/tests/fixtures/api/v2UserMocks';
@@ -28,6 +28,23 @@ describe('fetchParameterSearchFile', () => {
       `${TEST_API_BASE}/v2/parameters/search-file?country_id=us&policyengine_version=${TEST_POLICYENGINE_VERSION}`
     );
     expect(file).toEqual(US_SEARCH_FILE);
+  });
+
+  test('given a version then the preloaded address is the address it reads', async () => {
+    // Given: the client every page uses, on the page's own origin
+    const fetchMock = vi.fn().mockResolvedValue(searchFileResponse());
+    const client = createPublicApiClient({ fetchImpl: fetchMock as unknown as typeof fetch });
+
+    // When
+    await fetchParameterSearchFile('us', TEST_POLICYENGINE_VERSION, client);
+
+    // Then
+    const preloadedAddress = parameterSearchFileAddress('us', TEST_POLICYENGINE_VERSION);
+    expect(preloadedAddress).toBe(
+      `/api/policyengine/v2/parameters/search-file?country_id=us&policyengine_version=${TEST_POLICYENGINE_VERSION}&format=2`
+    );
+    const request = fetchMock.mock.calls[0][0] as Request;
+    expect(request.url).toBe(new URL(preloadedAddress, location.href).href);
   });
 
   test('given a format 1 file, which lists model assumptions, then it refuses it', async () => {
