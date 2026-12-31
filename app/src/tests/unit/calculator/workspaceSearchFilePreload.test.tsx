@@ -35,7 +35,29 @@ function renderRoute(route: WorkspaceRoute, countryId: string) {
   return route({ params: Promise.resolve({ countryId }) });
 }
 
-/** The headers of the request the page renders for. */
+/**
+ * What `headers()` gives a page for a browser's request for its HTML: a
+ * first visit or a reload.
+ */
+const PAGE_LOAD_HEADERS = {
+  accept: 'text/html',
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'document',
+};
+
+/**
+ * What `headers()` gives a page for the app's own request when the browser
+ * moves to it inside the app, prefetches it or refreshes it: Next.js removes
+ * its `rsc` and router headers from `headers()`, and the browser marks the
+ * fetch with `Sec-Fetch-Mode: cors`.
+ */
+const CLIENT_NAVIGATION_HEADERS = {
+  accept: '*/*',
+  'sec-fetch-mode': 'cors',
+  'sec-fetch-dest': 'empty',
+};
+
+/** The headers `headers()` gives the page. */
 function requestWithHeaders(requestHeaders: Record<string, string>) {
   vi.mocked(headers).mockResolvedValue(
     new Headers(requestHeaders) as Awaited<ReturnType<typeof headers>>
@@ -46,8 +68,7 @@ describe('the search file preload of the workspace pages', () => {
   beforeEach(() => {
     vi.mocked(preload).mockClear();
     vi.mocked(readRunningPolicyengineVersion).mockReset();
-    // A browser's request for the page's HTML: a first visit or a reload.
-    requestWithHeaders({ accept: 'text/html' });
+    requestWithHeaders(PAGE_LOAD_HEADERS);
   });
 
   test.each(ROUTES)(
@@ -103,7 +124,7 @@ describe('the search file preload of the workspace pages', () => {
       // Given: Next.js's request for a page the browser moves to inside the
       // app, whose scripts already read the search file at the page's version
       vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(TEST_POLICYENGINE_VERSION);
-      requestWithHeaders({ rsc: '1' });
+      requestWithHeaders(CLIENT_NAVIGATION_HEADERS);
 
       // When
       await renderRoute(route, 'us');
@@ -114,17 +135,16 @@ describe('the search file preload of the workspace pages', () => {
     }
   );
 
-  test('given a prefetch of the page then Build reads no version and preloads nothing', async () => {
-    // Given
+  test('given a request without fetch metadata headers then Build preloads the search file', async () => {
+    // Given: a browser or client that sends no Sec-Fetch-Mode header
     vi.mocked(readRunningPolicyengineVersion).mockResolvedValue(TEST_POLICYENGINE_VERSION);
-    requestWithHeaders({ rsc: '1', 'next-router-prefetch': '1' });
+    requestWithHeaders({ accept: '*/*' });
 
     // When
     await renderRoute(BuildRoute, 'us');
 
     // Then
-    expect(readRunningPolicyengineVersion).not.toHaveBeenCalled();
-    expect(preload).not.toHaveBeenCalled();
+    expect(preload).toHaveBeenCalledTimes(1);
   });
 
   test('given a first path segment that is not a country then Build reads nothing', async () => {
