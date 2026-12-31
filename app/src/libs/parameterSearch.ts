@@ -304,16 +304,17 @@ const EXCLUDED_PATH_PATTERNS = ['taxsim', 'gov.abolitions', 'pycache'];
 const MAX_CLUSTER_SIZE = 10;
 
 /**
- * The names form a disjoint-set structure: `parent` maps each name to
- * another name in its group, and a group's root is the name that is its
- * own parent. `find` points every name it walks past straight at the
- * root, and `union` hangs the root of the smaller group under the root
- * of the larger (under the second group's root when the two are the same
- * size). Without these two rules the US catalog's 73,287 names form such
- * long chains of parents that the final grouping loop follows about 165
- * million parent links. Neither rule adds or moves a key of `parent`, so
- * the groups and their order stay the order in which names were first
- * met.
+ * The names form a disjoint-set structure: `parent` maps each name to a
+ * name of its own group, and a group's root is the name that is its own
+ * parent. `find` points every name it walks past straight at the root,
+ * and `union` hangs the root of the smaller group under the root of the
+ * larger (under the second group's root when the two are the same size).
+ * Without these two rules, the 73,287 names of the US catalog for
+ * .py 6.25.3 form such long chains of parents that the final grouping
+ * loop follows about 165 million parent links. Neither rule adds a key
+ * to `parent` or moves one, so each group, the order of the groups and
+ * the order of their names stay as they were: the order in which the
+ * names were first met.
  */
 export function buildConceptClusters(collection: ParameterMetadataCollection): string[][] {
   const parent = new Map<string, string>();

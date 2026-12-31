@@ -344,8 +344,8 @@ function collectionJoiningNames(
 /** Pairs that join `<word> <first>` to `<word> <first + 1>`, and so on up to `<word> <last>`. */
 function chainOfNames(word: string, first: number, last: number): Array<[string, string]> {
   const pairs: Array<[string, string]> = [];
-  for (let number = first; number < last; number += 1) {
-    pairs.push([`${word} ${number}`, `${word} ${number + 1}`]);
+  for (let nameNumber = first; nameNumber < last; nameNumber += 1) {
+    pairs.push([`${word} ${nameNumber}`, `${word} ${nameNumber + 1}`]);
   }
   return pairs;
 }
@@ -379,7 +379,7 @@ export function buildChainedNamesParameterCollection(): ParameterMetadataCollect
 }
 
 /** How many pairs `buildLongChainParameterCollection` joins one after another. */
-export const LONG_CHAIN_PAIR_COUNT = 20_000;
+const LONG_CHAIN_PAIR_COUNT = 20_000;
 
 /**
  * Entries `gov.example.key_<n>` labelled `Key <n + 1>`, for n from 0 to
@@ -388,9 +388,9 @@ export const LONG_CHAIN_PAIR_COUNT = 20_000;
  */
 export function buildLongChainParameterCollection(): ParameterMetadataCollection {
   const parameters: ParameterMetadataCollection = {};
-  for (let number = 0; number < LONG_CHAIN_PAIR_COUNT; number += 1) {
-    const path = `gov.example.key_${number}`;
-    parameters[path] = leaf(path, `Key ${number + 1}`);
+  for (let keyNumber = 0; keyNumber < LONG_CHAIN_PAIR_COUNT; keyNumber += 1) {
+    const path = `gov.example.key_${keyNumber}`;
+    parameters[path] = leaf(path, `Key ${keyNumber + 1}`);
   }
   return parameters;
 }

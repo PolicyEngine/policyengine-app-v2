@@ -476,6 +476,7 @@ describe('derived concept clusters', () => {
   test('given 20,000 names joined one after another then grouping them takes under a second', () => {
     // Given
     const longChain = buildLongChainParameterCollection();
+    const timeLimitMilliseconds = 1000;
 
     // When
     const started = performance.now();
@@ -485,7 +486,7 @@ describe('derived concept clusters', () => {
     // Then
     // One group of 20,001 names, more than a group may hold.
     expect(groups).toEqual([]);
-    expect(elapsed).toBeLessThan(1000);
+    expect(elapsed).toBeLessThan(timeLimitMilliseconds);
   });
 });
 
