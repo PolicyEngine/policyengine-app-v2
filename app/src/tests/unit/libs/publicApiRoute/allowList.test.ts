@@ -14,7 +14,7 @@ const CATALOG_VERSION = '6.25.3';
 // also its format.
 const VERSION_NAMED_CATALOG_READS = [
   `/v2/model-catalog?country_id=us&policyengine_version=${CATALOG_VERSION}`,
-  `/v2/model-catalog/parameters?country_id=us&policyengine_version=${CATALOG_VERSION}&offset=0&limit=500`,
+  `/v2/model-catalog/parameters?country_id=us&policyengine_version=${CATALOG_VERSION}&name=gov.irs.credits.ctc.amount.base&name=gov.irs.income.bracket.rates.1`,
   `/v2/model-catalog/dynamic-parameters?country_id=us&policyengine_version=${CATALOG_VERSION}`,
   `/v2/model-catalog/variables?country_id=uk&policyengine_version=${CATALOG_VERSION}`,
   `/v2/parameters/children?country_id=us&parent_path=gov&policyengine_version=${CATALOG_VERSION}`,
@@ -360,7 +360,7 @@ describe('CACHE_CONTROL', () => {
     // Given
     const runningVersionReads = [
       '/v2/model-catalog?country_id=us',
-      '/v2/model-catalog/parameters?country_id=us&offset=0&limit=500',
+      '/v2/model-catalog/parameters?country_id=us&name=gov.irs.credits.ctc.amount.base',
       '/v2/model-catalog/dynamic-parameters?country_id=us',
       '/v2/model-catalog/variables?country_id=uk',
       '/v2/parameters/children?country_id=us&parent_path=gov',

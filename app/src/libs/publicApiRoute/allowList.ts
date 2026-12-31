@@ -9,9 +9,11 @@
  * Path segments are letters, digits, "-" and "_" only, so an encoded slash,
  * a dot segment or a query can never widen a match.
  *
- * Imports only the route's prefix, so both the route (in calculator-app)
- * and its tests (in app) can load it.
+ * Imports only the route's prefix, and the forwarding package's types, so
+ * both the route (in calculator-app) and its tests (in app) can load it.
  */
+
+import type { ForwardOptions } from '@policyengine/public-api-forwarding';
 
 export { PUBLIC_API_ROUTE_PREFIX } from './sameOriginRoute';
 
@@ -79,24 +81,25 @@ export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = 
  * gets a new address.
  *
  * API v2 can still change what a version-named answer holds at the same
- * address (a new field, or a correction to a published version), and a
- * browser that read it in the last day keeps its copy. So app v3 code that
- * reads a field an API v2 change adds to such an answer either handles the
- * field being absent or merges at least a day after that API v2 change
- * deploys.
+ * address (a new field, or a correction to a published version). Vercel's
+ * CDN may keep its copy for an hour, and serve it once more while it reads
+ * a new one, and a browser that read it keeps its copy for a day. So app v3
+ * code that reads a field an API v2 change adds to such an answer either
+ * handles the field being absent or merges at least 25 hours after that
+ * API v2 change deploys.
  */
 export const VERSION_NAMED_CATALOG_CACHE = {
   browser: 'public, max-age=86400',
   vercelCdn: 'max-age=3600, stale-while-revalidate=86400',
 } as const;
 
-/** The cache headers the route gives an operation's successful answers. */
-export interface CacheHeaders {
-  /** Cache-Control; undefined means "no-store". */
-  readonly cacheControl: string | undefined;
-  /** Vercel-CDN-Cache-Control, only for a version-named catalog read. */
-  readonly vercelCdnCacheControl?: string;
-}
+/**
+ * The cache headers the route gives an operation's successful answers, as
+ * the forwarding package's options name them: cacheControl (undefined means
+ * "no-store") and, only for a version-named catalog read,
+ * vercelCdnCacheControl.
+ */
+export type CacheHeaders = Pick<ForwardOptions, 'cacheControl' | 'vercelCdnCacheControl'>;
 
 /**
  * The cache headers for a request to an operation: VERSION_NAMED_CATALOG_CACHE
