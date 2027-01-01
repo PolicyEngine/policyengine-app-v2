@@ -10,13 +10,30 @@ import type { ValuesList } from '@/types/subIngredients/valueInterval';
 
 /**
  * What to load: a country alone reads `GET /{country}/metadata` (v1), as
- * every caller always has; `{countryId, routes: 'v2'}` reads the small
- * `GET /v2/model-catalog`, and v3 loads the rest on demand.
+ * every caller always has; `{countryId, routes: 'v2', policyengineVersion}`
+ * reads the small `GET /v2/model-catalog` of that .py version, the one the
+ * page's server read (see PageCatalogVersionContext), and v3 loads the rest
+ * on demand. A v2 request without a version reads nothing and fails: the
+ * browser never reads the running version itself.
  */
-export type MetadataRequest = string | { countryId: string; routes: MetadataRoutes };
+export type MetadataRequest =
+  | string
+  | { countryId: string; routes: MetadataRoutes; policyengineVersion?: string };
 
-export function metadataRequest(countryId: string, routes: MetadataRoutes): MetadataRequest {
-  return routes === 'v1' ? countryId : { countryId, routes };
+/** The message of a v2 load whose page has no version. */
+export const NO_PAGE_VERSION_MESSAGE = "The model's version could not be read";
+
+export function metadataRequest(
+  countryId: string,
+  routes: MetadataRoutes,
+  policyengineVersion?: string
+): MetadataRequest {
+  if (routes === 'v1') {
+    return countryId;
+  }
+  return policyengineVersion === undefined
+    ? { countryId, routes }
+    : { countryId, routes, policyengineVersion };
 }
 
 function requestCountry(request: MetadataRequest): string {
@@ -25,6 +42,26 @@ function requestCountry(request: MetadataRequest): string {
 
 function requestRoutes(request: MetadataRequest): MetadataRoutes {
   return typeof request === 'string' ? 'v1' : request.routes;
+}
+
+function requestVersion(request: MetadataRequest): string | undefined {
+  return typeof request === 'string' ? undefined : request.policyengineVersion;
+}
+
+/**
+ * Whether a load of `countryId` from `routes` is running, so that
+ * fetchMetadataThunk refuses another (its condition).
+ */
+export function isMetadataLoadRunning(
+  metadata: MetadataState,
+  countryId: string,
+  routes: MetadataRoutes
+): boolean {
+  return (
+    metadata.loading &&
+    metadata.currentCountry === countryId &&
+    (metadata.routes ?? 'v1') === routes
+  );
 }
 
 /**
@@ -69,10 +106,14 @@ export const fetchMetadataThunk = createAsyncThunk<
   'metadata/fetch',
   async (request: MetadataRequest, { rejectWithValue }) => {
     const country = requestCountry(request);
+    const policyengineVersion = requestVersion(request);
+    if (requestRoutes(request) === 'v2' && policyengineVersion === undefined) {
+      return rejectWithValue(NO_PAGE_VERSION_MESSAGE);
+    }
     try {
       const data =
         requestRoutes(request) === 'v2'
-          ? await fetchV2ModelCatalogMetadata(country)
+          ? await fetchV2ModelCatalogMetadata(country, undefined, policyengineVersion)
           : await fetchMetadataApi(country);
       if (data.status !== 'ok' || !data.result?.version) {
         return rejectWithValue(
@@ -87,11 +128,8 @@ export const fetchMetadataThunk = createAsyncThunk<
   {
     // Prevent duplicate fetches (e.g. from React StrictMode double-invoking effects)
     condition: (request, { getState }) => {
-      const { metadata } = getState();
       if (
-        metadata.loading &&
-        metadata.currentCountry === requestCountry(request) &&
-        (metadata.routes ?? 'v1') === requestRoutes(request)
+        isMetadataLoadRunning(getState().metadata, requestCountry(request), requestRoutes(request))
       ) {
         return false;
       }

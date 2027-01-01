@@ -34,6 +34,20 @@ describe('fetchV2ModelCatalogMetadata', () => {
     expect(request.url).toBe(`${TEST_API_BASE}/v2/model-catalog?country_id=us`);
   });
 
+  test("given the page's version then it reads the model catalog of that version", async () => {
+    // Given
+    const { client, fetchMock } = clientReturning(okResponse(modelCatalogEnvelope().result));
+
+    // When
+    await fetchV2ModelCatalogMetadata('us', client, TEST_POLICYENGINE_VERSION);
+
+    // Then
+    const request = fetchMock.mock.calls[0][0] as Request;
+    expect(request.url).toBe(
+      `${TEST_API_BASE}/v2/model-catalog?country_id=us&policyengine_version=${TEST_POLICYENGINE_VERSION}`
+    );
+  });
+
   test('given the catalog then the metadata names its version and the v2 catalog it came from', async () => {
     const { client } = clientReturning(okResponse(modelCatalogEnvelope().result));
 

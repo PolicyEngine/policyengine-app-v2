@@ -5,6 +5,7 @@ import { CountryProvider } from '@/contexts/CountryContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { clearMetadata, fetchMetadataThunk, metadataRequest } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 
 /** A fresh query client per test, retrying nothing, so a failure shows at once. */
 export function testQueryClient(): QueryClient {
@@ -49,8 +50,11 @@ export function v3WrapperOnApiV2Report(queryClient: QueryClient = testQueryClien
   };
 }
 
-/** The store with v2 model metadata loaded, as v3 has it after the switch. */
+/**
+ * The store with v2 model metadata loaded, as v3 has it after the switch:
+ * the model catalog of the version the page's server read.
+ */
 export async function seedV2ModelCatalog(): Promise<void> {
   store.dispatch(clearMetadata());
-  await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+  await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION)));
 }

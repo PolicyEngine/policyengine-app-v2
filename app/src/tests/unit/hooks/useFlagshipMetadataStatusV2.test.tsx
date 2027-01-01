@@ -6,14 +6,19 @@ import { CountryProvider } from '@/contexts/CountryContext';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import { withPageCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataStatusMocks';
+import { reloadPage } from '@/utils/reloadPage';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',
 }));
+
+vi.mock('@/utils/reloadPage', () => ({ reloadPage: vi.fn() }));
 
 const mockFetchV1Metadata = vi.fn();
 const mockFetchV2ModelCatalog = vi.fn();
@@ -40,6 +45,7 @@ describe('useFlagshipMetadataStatus with v3 on the v2 routes', () => {
     mockFetchV1Metadata.mockReset();
     mockFetchV2ModelCatalog.mockReset();
     mockFetchV2ModelCatalog.mockReturnValue(new Promise(() => {}));
+    vi.mocked(reloadPage).mockClear();
   });
 
   test('given metadata from the v1 route then v3 is not ready yet', () => {
@@ -53,10 +59,12 @@ describe('useFlagshipMetadataStatus with v3 on the v2 routes', () => {
     expect(result.current.status).toBe('loading');
   });
 
-  test('given a failed fetch then retry asks the v2 routes', () => {
+  test("given a failed fetch then retry asks the v2 routes for the page's version", () => {
     // Given
     seedMetadataError();
-    const { result } = renderHook(() => useFlagshipMetadataStatus(), { wrapper });
+    const { result } = renderHook(() => useFlagshipMetadataStatus(), {
+      wrapper: withPageCatalogVersion(wrapper, TEST_POLICYENGINE_VERSION),
+    });
 
     // When
     act(() => {
@@ -64,8 +72,31 @@ describe('useFlagshipMetadataStatus with v3 on the v2 routes', () => {
     });
 
     // Then
-    expect(mockFetchV2ModelCatalog).toHaveBeenCalledWith('us');
+    expect(mockFetchV2ModelCatalog).toHaveBeenCalledWith(
+      'us',
+      undefined,
+      TEST_POLICYENGINE_VERSION
+    );
     expect(mockFetchV1Metadata).not.toHaveBeenCalled();
+    expect(reloadPage).not.toHaveBeenCalled();
     expect(result.current.status).toBe('loading');
+  });
+
+  test('given no page version then retry reloads the page, so its server reads the version again', () => {
+    // Given
+    seedMetadataError();
+    const { result } = renderHook(() => useFlagshipMetadataStatus(), {
+      wrapper: withPageCatalogVersion(wrapper, null),
+    });
+
+    // When
+    act(() => {
+      result.current.retry();
+    });
+
+    // Then
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    expect(mockFetchV2ModelCatalog).not.toHaveBeenCalled();
+    expect(mockFetchV1Metadata).not.toHaveBeenCalled();
   });
 });
