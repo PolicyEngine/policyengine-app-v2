@@ -16,6 +16,7 @@ import {
   IconWallet,
 } from '@tabler/icons-react';
 import type { CommonInput } from '@/components/household/VariablePickerDialog';
+import { UK_ENTERED_BENEFITS } from '@/libs/flagship/householdVariableGroups';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 /**
@@ -136,6 +137,41 @@ export const COMMON_HOUSEHOLD_INPUTS: CommonInput[] = [
   },
 ];
 
+const annualBenefit = 'Enter the amount for the year (weekly amount × 52).';
+const gainPart =
+  'This counts only within “Capital gains, total for the year”. Enter both this amount and the total.';
+
+const ukAdditionalInputs: CommonInput[] = [
+  ...Array.from(UK_ENTERED_BENEFITS, ([name, label]) => ({
+    name,
+    label,
+    description:
+      name === 'council_tax_benefit_reported'
+        ? `${annualBenefit} This counts only where the model does not calculate the council’s own scheme.`
+        : annualBenefit,
+  })),
+  {
+    name: 'capital_gains_before_response',
+    label: 'Capital gains, total for the year',
+    description: 'Enter all gains in the year, before the annual exempt amount.',
+  },
+  {
+    name: 'capital_gains_residential_property',
+    label: 'Residential property gains, part of the total',
+    description: gainPart,
+  },
+  {
+    name: 'capital_gains_carried_interest',
+    label: 'Carried interest, part of the total',
+    description: gainPart,
+  },
+  {
+    name: 'capital_gains_badr',
+    label: 'Gains with Business Asset Disposal Relief, part of the total',
+    description: gainPart,
+  },
+];
+
 /**
  * The UK's, in the same order of need. The UK model describes some of
  * them (PolicyEngine/policyengine-uk); each carries its own line for the
@@ -152,6 +188,11 @@ export const UK_COMMON_HOUSEHOLD_INPUTS: CommonInput[] = [
     name: 'private_pension_income',
     label: 'Private pension income',
     description: 'Income from private or workplace pensions in a year, not the State Pension.',
+  },
+  {
+    name: 'state_pension_reported',
+    label: 'State Pension',
+    description: `${annualBenefit} Below State Pension age, the model pays nothing whatever you enter.`,
   },
   {
     name: 'savings_interest_income',
@@ -263,16 +304,23 @@ export function householdTopicIcon(group: string) {
   return <Icon size={16} stroke={1.75} />;
 }
 
-/** A featured list's short names and descriptions, by input name. */
-function featuredLookups(inputs: CommonInput[]) {
+/** Short names and descriptions, by input name. */
+function inputLookups(inputs: CommonInput[]) {
   return {
     names: new Map(inputs.map((input) => [input.name, input.label])),
     descriptions: new Map(inputs.map((input) => [input.name, input.description])),
   };
 }
 
-const US_LOOKUPS = featuredLookups(COMMON_HOUSEHOLD_INPUTS);
-const UK_LOOKUPS = featuredLookups(UK_COMMON_HOUSEHOLD_INPUTS);
+const US_LOOKUPS = inputLookups(COMMON_HOUSEHOLD_INPUTS);
+const UK_LOOKUPS = inputLookups([...UK_COMMON_HOUSEHOLD_INPUTS, ...ukAdditionalInputs]);
+
+// The technical names already include JSA, ESA and IIDB.
+export const UK_INPUT_SEARCH_TERMS = new Map(UK_LOOKUPS.names);
+UK_INPUT_SEARCH_TERMS.set(
+  'council_tax_benefit_reported',
+  `${UK_ENTERED_BENEFITS.get('council_tax_benefit_reported')} CTR Council Tax Support`
+);
 
 /**
  * The model's notes on its own modelling, which a reader does not need:
