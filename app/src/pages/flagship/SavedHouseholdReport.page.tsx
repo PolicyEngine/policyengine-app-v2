@@ -1171,8 +1171,10 @@ function SavedHouseholdReportContent({
                     countryId={countryId as CountryId}
                     reportId={reportId!}
                     shownImpact={opened?.run ?? null}
-                    shownFailed={!!opened?.error}
+                    shownFailed={reportUnread}
+                    shownRead={report.data}
                     stored={stored.data}
+                    storedFailed={stored.isError && stored.data === undefined}
                     runsReform={!!shownReport?.reform_simulation}
                     shownRunId={shownRun.id}
                     runs={listedRuns}

@@ -138,29 +138,41 @@ export type KeyedRun = Pick<RunDetails, 'created_at' | 'completed_at' | 'policye
 export function runKeyText(
   run: KeyedRun,
   countryId: string,
-  { withTime = false }: { withTime?: boolean } = {}
+  { withTime = false, withSeconds = false }: { withTime?: boolean; withSeconds?: boolean } = {}
 ): string {
   const timestamp = run.completed_at ?? run.created_at;
   const date = runDateText(timestamp, countryId);
-  const when = withTime
-    ? `${date}, ${new Date(timestamp).toLocaleTimeString(dateLocale(countryId), {
-        hour: 'numeric',
-        minute: '2-digit',
-      })}`
-    : date;
+  const when =
+    withTime || withSeconds
+      ? `${date}, ${new Date(timestamp).toLocaleTimeString(dateLocale(countryId), {
+          hour: 'numeric',
+          minute: '2-digit',
+          ...(withSeconds && { second: '2-digit' }),
+        })}`
+      : date;
   const version = run.policyengine_version
     ? modelVersionText(run.policyengine_version)
     : 'Versions not recorded';
   return `${when} · ${version}`;
 }
 
-/** Each run's key, with the time of day where two runs' keys would read the same. */
+/**
+ * Each run's key, each one different: with the time of day where two runs'
+ * keys would read the same, to the second where their minute is the same,
+ * and numbered in order where even their second is.
+ */
 export function runKeyTexts(runs: readonly KeyedRun[], countryId: string): string[] {
-  const dayKeys = runs.map((run) => runKeyText(run, countryId));
-  return runs.map((run, index) =>
-    dayKeys.filter((key) => key === dayKeys[index]).length > 1
-      ? runKeyText(run, countryId, { withTime: true })
-      : dayKeys[index]
+  const sharedBy = (keys: readonly string[], index: number) =>
+    keys.filter((key) => key === keys[index]).length;
+  const sharpened = (keys: readonly string[], sharper: (run: KeyedRun) => string) =>
+    keys.map((key, index) => (sharedBy(keys, index) > 1 ? sharper(runs[index]) : key));
+  const byDay = runs.map((run) => runKeyText(run, countryId));
+  const byMinute = sharpened(byDay, (run) => runKeyText(run, countryId, { withTime: true }));
+  const bySecond = sharpened(byMinute, (run) => runKeyText(run, countryId, { withSeconds: true }));
+  return bySecond.map((key, index) =>
+    sharedBy(bySecond, index) > 1
+      ? `${key} (${bySecond.slice(0, index).filter((earlier) => earlier === key).length + 1})`
+      : key
   );
 }
 

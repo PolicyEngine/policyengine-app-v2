@@ -1,4 +1,5 @@
 import { IconReceipt2, IconUsers } from '@tabler/icons-react';
+import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import type { V2ListedRun } from '@/api/v2ReportRuns';
 import { householdMetrics } from '@/components/flagship/report/household/householdMetrics';
 import { money, signedMoney } from '@/components/flagship/report/household/householdMoney';
@@ -28,8 +29,15 @@ type HouseholdRunHistoryProps = Omit<
   shownImpact: FlagshipHouseholdImpact | null;
   /** The page could not read the shown run's result. */
   shownFailed: boolean;
+  /**
+   * The shown run's report as stored, before the page calculated what it
+   * lacked: a comparison reads each run as stored.
+   */
+  shownRead: V2HouseholdReportItem | undefined;
   /** The saved household the report calculates, which each run's result is read against. */
   stored: V2HouseholdItem | undefined;
+  /** The saved household could not be read, so no run's result can be. */
+  storedFailed: boolean;
   /** The report compares a reform, or calculates the household under one policy alone. */
   runsReform: boolean;
 };
@@ -46,7 +54,9 @@ export default function HouseholdRunHistory({
   reportId,
   shownImpact,
   shownFailed,
+  shownRead,
   stored,
+  storedFailed,
   runsReform,
   ...history
 }: HouseholdRunHistoryProps) {
@@ -61,7 +71,7 @@ export default function HouseholdRunHistory({
       return shownImpact ?? (shownFailed ? null : undefined);
     }
     const read = reads.get(runId);
-    if (read?.isError) {
+    if (read?.isError || (!stored && storedFailed)) {
       return null;
     }
     if (!read?.data || !stored) {
@@ -72,6 +82,21 @@ export default function HouseholdRunHistory({
     } catch {
       return null;
     }
+  };
+
+  /**
+   * A run's result as its stored report gives it, as each other run's read
+   * does; the shown run's completed result if its stored report can't be read.
+   */
+  const comparedImpactOf = (runId: string): FlagshipHouseholdImpact | null | undefined => {
+    if (runId === history.shownRunId && shownRead && stored) {
+      try {
+        return householdRunFromV2Report(shownRead, stored);
+      } catch {
+        return impactOf(runId);
+      }
+    }
+    return impactOf(runId);
   };
 
   const figureOf = (impact: FlagshipHouseholdImpact | null | undefined): RunFigure =>
@@ -89,8 +114,8 @@ export default function HouseholdRunHistory({
 
   const renderComparison = (runs: readonly V2ListedRun[]) => {
     const keys = runKeyTexts(runs, countryId);
-    const oldest = impactOf(runs[0].id);
-    const newest = impactOf(runs[runs.length - 1].id);
+    const oldest = comparedImpactOf(runs[0].id);
+    const newest = comparedImpactOf(runs[runs.length - 1].id);
     if (!oldest || !newest) {
       return null;
     }

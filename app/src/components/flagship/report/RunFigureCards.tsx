@@ -47,24 +47,20 @@ const bodyCell: CSSProperties = {
 /** "No change" when the two values read alike; otherwise the difference, in bold. */
 function Difference({
   row,
-  format,
   formatDifference,
 }: {
   row: RunFigureRow;
-  format: (value: number) => string;
   formatDifference: (value: number) => string;
 }) {
   if (row.oldest === null || row.newest === null) {
     return <>—</>;
   }
-  if (format(row.oldest) === format(row.newest)) {
+  const difference = formatDifference(row.newest - row.oldest);
+  // Equal to the precision the difference is written in ("$0", "+$0.0m").
+  if (!/[1-9]/.test(difference)) {
     return <>No change</>;
   }
-  return (
-    <strong style={{ fontWeight: typography.fontWeight.semibold }}>
-      {formatDifference(row.newest - row.oldest)}
-    </strong>
-  );
+  return <strong style={{ fontWeight: typography.fontWeight.semibold }}>{difference}</strong>;
 }
 
 /**
@@ -161,7 +157,6 @@ export default function RunFigureCards({
                       <td style={tableStyles.cell(bodyCell)}>
                         <Difference
                           row={row}
-                          format={format}
                           formatDifference={section.formatDifference ?? section.format}
                         />
                       </td>
