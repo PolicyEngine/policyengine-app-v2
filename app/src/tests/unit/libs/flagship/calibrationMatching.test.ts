@@ -20,7 +20,10 @@ import {
   ukCalibrationMatchesForPaths,
   weightedMeanAbsError,
 } from '@/libs/flagship/calibrationMatching';
-import { US_LOCAL_AREA_CALIBRATION_RELEASE } from '@/libs/flagship/calibrationTargets';
+import {
+  US_LOCAL_AREA_CALIBRATION_RELEASE,
+  US_NATIONAL_CALIBRATION_RELEASE,
+} from '@/libs/flagship/calibrationTargets';
 import {
   MICROCOSM_RELEASE_ID,
   mockCalibrationMatches,
@@ -111,23 +114,25 @@ describe('geographyForRegion', () => {
   });
 });
 
+const usTargetsUrl =
+  'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?country=us&release=';
+const stateTargetsUrl = usTargetsUrl + encodeURIComponent(US_LOCAL_AREA_CALIBRATION_RELEASE);
+
 describe('dashboardTargetsUrl', () => {
   test('given a source and level then the targets page is filtered by both', () => {
     expect(dashboardTargetsUrl({ source: 'usda_snap', level: 'state' })).toBe(
-      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?source=usda_snap&level=state'
+      `${stateTargetsUrl}&source=usda_snap&level=state`
     );
   });
 
-  test('given no filters then the bare targets page returns', () => {
+  test('given no filters then the US national build opens', () => {
     expect(dashboardTargetsUrl({})).toBe(
-      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets'
+      usTargetsUrl + encodeURIComponent(US_NATIONAL_CALIBRATION_RELEASE)
     );
   });
 
   test('given only a level then the targets page is filtered to it', () => {
-    expect(dashboardTargetsUrl({ level: 'state' })).toBe(
-      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?level=state'
-    );
+    expect(dashboardTargetsUrl({ level: 'state' })).toBe(`${stateTargetsUrl}&level=state`);
   });
 
   test('given a release then the targets page opens that release', () => {
@@ -135,11 +140,9 @@ describe('dashboardTargetsUrl', () => {
       dashboardTargetsUrl({
         source: 'irs_soi',
         level: 'state',
-        release: US_LOCAL_AREA_CALIBRATION_RELEASE,
+        release: 'microcosm-us-2024-local/override',
       })
-    ).toBe(
-      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?release=microcosm-us-2024-local%2Fpopulace-us-2024-buildo-acs-local-766b7c7-20261017T030317Z&source=irs_soi&level=state'
-    );
+    ).toBe(`${usTargetsUrl}microcosm-us-2024-local%2Foverride&source=irs_soi&level=state`);
   });
 });
 
@@ -150,8 +153,10 @@ describe('dashboardRelease', () => {
     );
   });
 
-  test('given the US, a UK area or no release then the links keep the default', () => {
-    expect(dashboardRelease('US', 'us', 'microcosm-us-2024-national/x')).toBeNull();
+  test('given a national release then only US links use it', () => {
+    expect(dashboardRelease('US', 'us', 'microcosm-us-2024-national/x')).toBe(
+      'microcosm-us-2024-national/x'
+    );
     expect(dashboardRelease('Wales', 'uk', 'microcosm-uk/x')).toBeNull();
     expect(dashboardRelease('KS', 'us', null)).toBeNull();
     expect(dashboardRelease(null, 'us', US_LOCAL_AREA_CALIBRATION_RELEASE)).toBeNull();
@@ -538,7 +543,7 @@ describe('UK calibration matching', () => {
       'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?country=uk&source=hmrc&level=country'
     );
     expect(dashboardTargetsUrl({ level: 'state', country: 'us' })).toBe(
-      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?level=state'
+      `${stateTargetsUrl}&level=state`
     );
   });
 

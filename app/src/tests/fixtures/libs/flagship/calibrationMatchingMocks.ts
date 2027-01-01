@@ -20,7 +20,7 @@ const soiRow = (
   // The dashboard's measure id is the id's last segment: "…actc_amount@2024" → "actc_amount".
   sourceMeasureId: name.split('.').pop()!.split('@')[0],
   breakdown: 'All · All',
-  level: geography === 'US' ? 'national' : 'state',
+  level: geography === 'US' ? 'country' : 'state',
   geography,
   period: 2024,
   target: 1_000_000,

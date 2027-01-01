@@ -10,7 +10,8 @@ import {
   UK_RELEASE_ID,
 } from '@/tests/fixtures/libs/flagship/ukCalibrationMocks';
 
-const US_RELEASE_ID = 'populace-us-2024-spm-20260915';
+const US_RELEASE_ID =
+  'microcosm-us-2024-national/populace-us-2024-3b3de63-5f8ee819d241-20261216T170247Z';
 
 /** A US target as the dashboard serves it: DC's income tax collections. */
 const rawDcTarget = {
@@ -28,15 +29,15 @@ const rawDcTarget = {
   relative_error: 0.1,
 };
 
-/** A national target from the default release: the federal EITC. */
+/** A country target from the national release: the federal EITC. */
 const rawUsEitcTarget = {
   name: 'irs_soi.ty2022.eitc_amount@2024',
   source: 'irs_soi',
   variable: 'eitc',
   policyengine_variables: ['eitc'],
   measure: 'total',
-  level: 'national',
-  geography: 'US',
+  level: 'country',
+  geography: 'United States',
   period: 2024,
   target: 64_000_000_000,
   final_estimate: 62_000_000_000,
@@ -68,7 +69,7 @@ const SOI_VARIABLES = ['tax_unit_partnership_s_corp_income'];
 const usPage = {
   release_id: US_RELEASE_ID,
   has_next: false,
-  targets: [rawDcTarget, rawUsEitcTarget],
+  targets: [rawUsEitcTarget],
 };
 const usLocalPage = {
   release_id: US_LOCAL_AREA_CALIBRATION_RELEASE,
@@ -88,7 +89,7 @@ const ukPage = {
 
 /**
  * The dashboard: the UK set when asked with country=uk, the US local-area
- * release when asked for it, else the US default (national) release.
+ * release when asked for it, else the US national release.
  */
 function dashboard() {
   return vi.fn(async (url: string) => {
@@ -123,7 +124,7 @@ afterEach(() => {
 });
 
 describe('calibration-targets route', () => {
-  test('given a national US request then the default release is asked without a country, as before', async () => {
+  test('given a national US request then one country page answers from the pinned build', async () => {
     const fetchMock = dashboard();
     vi.stubGlobal('fetch', fetchMock);
     const { POST } = await loadRoute();
@@ -132,7 +133,11 @@ describe('calibration-targets route', () => {
     const data = await response.json();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toMatch(/\/target-diagnostics\?limit=500&offset=0$/);
+    expect(response.status).toBe(200);
+    const asked = new URL(fetchMock.mock.calls[0][0]).searchParams;
+    expect(asked.get('release')).toBe(US_RELEASE_ID);
+    expect(asked.get('level')).toBe('country');
+    expect(data.rows[0]).toMatchObject({ geography: 'US', level: 'country' });
     expect(data.releaseId).toBe(US_RELEASE_ID);
     expect(data.geography).toBe('US');
     expect(data.geographies).toBeUndefined();
@@ -332,7 +337,57 @@ describe('calibration-targets route', () => {
     // The national set was fetched once, before the failure, and stays cached.
     expect(nationalAgain.rows).toEqual(national.rows);
     expect(
-      fetchMock.mock.calls.filter(([url]) => !new URL(url).searchParams.has('release'))
+      fetchMock.mock.calls.filter(([url]) => new URL(url).searchParams.get('level') === 'country')
     ).toHaveLength(1);
+  });
+
+  test('given 16,440 local targets then only nine state pages are read and reused', async () => {
+    const utah = { ...rawDcTarget, name: 'ut_income_tax', state: 'UT', geography: 'UT' };
+    const fetchMock = vi.fn(async (url: string) => {
+      const params = new URL(url).searchParams;
+      const offset = Number(params.get('offset'));
+      const total = params.get('level') === 'state' ? 4_001 : 16_440;
+      const targets = Array.from({ length: Math.min(500, total - offset) }, (_, i) => {
+        const index = offset + i;
+        if (index === 4_000) {
+          return utah;
+        }
+        return index < 4_000 ? rawDcTarget : { level: 'county' };
+      });
+      return Response.json({
+        release_id: params.get('release'),
+        has_next: offset + targets.length < total,
+        targets,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { POST } = await loadRoute();
+    const response = await POST(post({ variables: ['state_income_tax'], geography: 'UT' }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).rows).toMatchObject([{ geography: 'UT' }]);
+    await POST(post({ all: true, geography: 'DC' }));
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+    fetchMock.mock.calls.forEach(([url], page) => {
+      const params = new URL(url).searchParams;
+      expect(params.get('release')).toBe(
+        'microcosm-us-2024-local/populace-us-2024-buildo-acs-local-5e8944bfa-20261205T213746Z'
+      );
+      expect(params.get('level')).toBe('state');
+      expect(params.get('offset')).toBe(String(page * 500));
+    });
+  });
+
+  test('given one release for both levels then state and country caches stay separate', async () => {
+    vi.stubEnv('CALIBRATION_US_LOCAL_RELEASE', US_RELEASE_ID);
+    const fetchMock = vi.fn(async (url: string) =>
+      Response.json(new URL(url).searchParams.get('level') === 'state' ? usLocalPage : usPage)
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { POST } = await loadRoute();
+    const national = await POST(post({ all: true, geography: 'US' }));
+    const state = await POST(post({ all: true, geography: 'DC' }));
+    expect((await national.json()).rows).toMatchObject([{ geography: 'US' }]);
+    expect((await state.json()).rows).toMatchObject([{ geography: 'DC' }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

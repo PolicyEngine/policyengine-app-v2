@@ -208,7 +208,7 @@ describe('CalibrationMatchSection', () => {
     expect(link).toHaveAttribute(
       'href',
       expect.stringMatching(
-        new RegExp(`\\?release=${encodeURIComponent(MICROCOSM_RELEASE_ID)}&level=state$`)
+        new RegExp(`\\?country=us&release=${encodeURIComponent(MICROCOSM_RELEASE_ID)}&level=state$`)
       )
     );
     expect(
@@ -282,7 +282,9 @@ describe('CalibrationMatchSection', () => {
     ).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'View targets' })[0]).toHaveAttribute(
       'href',
-      expect.stringContaining('source=irs_soi&level=national')
+      expect.stringContaining(
+        `country=us&release=${encodeURIComponent(MICROCOSM_RELEASE_ID)}&source=irs_soi&level=country`
+      )
     );
   });
 
