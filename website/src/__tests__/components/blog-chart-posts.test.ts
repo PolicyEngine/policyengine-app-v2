@@ -88,8 +88,8 @@ describe("SPM post figures", () => {
     expect(rows(effect)).toMatchObject({ AL: 1.71, NE: 0.0, NY: 1.5 });
     expect(waterfall?.type === "waterfall" && waterfall.data[0]).toEqual({
       group: "All people",
-      y2024_census: 13.0,
-      resources_step: -0.6911,
+      y2024_census: 13.04,
+      resources_step: -0.7311,
       threshold_step: 0.8028,
       published_2025: 13.1117,
     });
