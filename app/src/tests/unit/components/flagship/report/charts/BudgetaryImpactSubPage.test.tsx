@@ -116,6 +116,27 @@ describe('BudgetaryImpactSubPage (report)', () => {
     expect(screen.queryByText(/This reform would cost/)).not.toBeInTheDocument();
   });
 
+  test('given two compared runs then the chart shows the watermark, as one run does', () => {
+    // When
+    const { container } = render(
+      <BudgetaryImpactSubPage
+        output={REPORT_4332_OUTPUT}
+        comparedRuns={[
+          {
+            key: 'October 29, 2026 · policyengine.py v. 4.18.11',
+            output: withBudget(REPORT_4332_OUTPUT, { federal: -480e6, state: -20e6 }),
+          },
+          { key: 'November 26, 2026 · policyengine.py v. 4.20.0', output: REPORT_4332_OUTPUT },
+        ]}
+        fillHeight
+      />
+    );
+
+    // Then
+    expect(screen.getByRole('list', { name: 'Versions' })).toBeInTheDocument();
+    expect(container.querySelector('img[src*="policyengine"]')).toBeInTheDocument();
+  });
+
   test('given no fillHeight then the chart has its title and downloads', () => {
     render(<BudgetaryImpactSubPage output={REPORT_4332_OUTPUT} />);
 

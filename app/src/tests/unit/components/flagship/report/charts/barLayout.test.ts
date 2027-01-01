@@ -380,3 +380,42 @@ describe('category axis', () => {
     expect(axis.height).toBe(8 + 4 * 12 + 2);
   });
 });
+
+describe('getValueBarLayout with bars grouped by category', () => {
+  test('given two bars per category in a narrow plot then no two shown labels overlap where Recharts draws the bars', () => {
+    // Given: four categories of two bars each, as a comparison of two runs draws them on a phone
+    const values = [-0.005, -0.005, -0.002, -0.002, -0.003, -0.003, -0.004, -0.004];
+    const labels = ['−0.5%', '−0.5%', '−0.2%', '−0.2%', '−0.3%', '−0.3%', '−0.4%', '−0.4%'];
+    const plotWidth = 300;
+    const barsPerCategory = 2;
+
+    // When
+    const layout = getValueBarLayout(
+      values,
+      labels,
+      { width: plotWidth, height: PLOT_HEIGHT },
+      measure,
+      undefined,
+      barsPerCategory
+    );
+
+    // Then: each shown label, centred on its bar where Recharts draws it (a
+    // category's bars fill 80% of its width, 4 px apart), clears the next one
+    const categoryWidth = plotWidth / (values.length / barsPerCategory);
+    const barWidth = (categoryWidth * 0.8 - 4) / barsPerCategory;
+    const centre = (index: number) =>
+      categoryWidth * Math.floor(index / barsPerCategory) +
+      categoryWidth * 0.1 +
+      (index % barsPerCategory) * (barWidth + 4) +
+      barWidth / 2;
+    const shown = labels
+      .map((label, index) => ({ index, half: measure(label, layout.labelFontSize) / 2 }))
+      .filter(({ index }) => layout.labelVisible[index]);
+    expect(shown.length).toBeGreaterThan(0);
+    for (let next = 1; next < shown.length; next++) {
+      expect(centre(shown[next].index) - centre(shown[next - 1].index)).toBeGreaterThanOrEqual(
+        shown[next].half + shown[next - 1].half
+      );
+    }
+  });
+});

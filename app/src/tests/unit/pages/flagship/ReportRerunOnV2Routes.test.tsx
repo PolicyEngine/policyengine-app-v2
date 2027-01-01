@@ -577,6 +577,16 @@ const activeQueryKeys = (queryClient: QueryClient, kind: string) =>
     .findAll({ queryKey: [kind], type: 'active' })
     .map((query) => query.queryKey);
 
+/** The Run history tab's table, once it shows. */
+const findHistoryTable = () => screen.findByRole('table', { name: 'Run history' });
+
+/** The rows of the Run history table under its column names. */
+const historyRows = (table: HTMLElement) => within(table).getAllByRole('row').slice(1);
+
+/** Each run's "Run" cell, newest first. */
+const runTexts = (table: HTMLElement) =>
+  historyRows(table).map((row) => within(row).getAllByRole('cell')[0].textContent);
+
 /** Clicks the out-of-date notice's re-run. */
 async function rerunFromNotice(user: ReturnType<typeof userEvent.setup>) {
   const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
@@ -1001,6 +1011,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
         ...baseRoutes,
         ...reportRoutes({
           currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
           runs: () => runList([newRun(), failedRun, v2EconomyRun()]),
         }),
       });
@@ -1009,7 +1020,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       renderPage({ search: `?tab=${RUN_HISTORY_TAB}` });
 
       // Then
-      const history = await screen.findByRole('list', { name: 'Run history' });
+      const history = await findHistoryTable();
       const links = within(history).getAllByRole('link');
       expect(links.map((link) => link.getAttribute('href'))).toEqual([
         `/us/report/${ROW_ID}?run=${NEW_RUN_ID}`,
@@ -1024,6 +1035,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
         ...reportRoutes({
           currentRead: succeededNewReport,
           currentRunId: NEW_RUN_ID,
+          readByRun: { [V2_REPORT_RUN_ID]: () => v2EconomyReport() },
           runs: () => runList([newRun(), v2EconomyRun()]),
         }),
       });
@@ -1039,19 +1051,15 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       openAt(`?tab=${RUN_HISTORY_TAB}`);
 
       // Then
-      const history = await screen.findByRole('list', { name: 'Run history' });
-      expect(
-        within(history)
-          .getAllByRole('listitem')
-          .map((entry) => entry.textContent)
-      ).toEqual([
+      const history = await findHistoryTable();
+      expect(runTexts(history)).toEqual([
         `November 26, 2026 · Complete · ${NEW_VERSIONS_TEXT} · Shown · Current`,
         'October 29, 2026 · Complete · PolicyEngine.py 4.18.11, policyengine-us 1.420.0 · View',
       ]);
       const cover = screen.getByRole('banner');
       expect(within(cover).getByText(NEW_LINE)).toBeInTheDocument();
       expect(within(cover).queryByRole('button', { name: 'Run history' })).not.toBeInTheDocument();
-      expect(within(cover).queryByRole('list', { name: 'Run history' })).not.toBeInTheDocument();
+      expect(within(cover).queryByRole('table', { name: 'Run history' })).not.toBeInTheDocument();
     });
 
     test('given a report with one run then it has no Run history tab, and the cover keeps the versions sentence', async () => {
@@ -1089,6 +1097,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
         ...reportRoutes({
           currentRead: succeededNewReport,
           currentRunId: NEW_RUN_ID,
+          readByRun: { [V2_REPORT_RUN_ID]: () => v2EconomyReport() },
           runs: () => runsAnswer(),
         }),
       });
@@ -1101,8 +1110,8 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
 
       // Then
       expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('Run history');
-      const history = await screen.findByRole('list', { name: 'Run history' });
-      expect(within(history).getAllByRole('listitem')).toHaveLength(2);
+      const history = await findHistoryTable();
+      expect(historyRows(history)).toHaveLength(2);
     });
 
     test("given a page opened at a run other than the saved report's current one then it links back to the current results, offering no other change", async () => {
@@ -1161,7 +1170,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       renderPage({ search: `?run=${V2_OTHER_REPORT_RUN_ID}&tab=${RUN_HISTORY_TAB}` });
 
       // Then: the current run links to the saved report itself, with no section named
-      const history = await screen.findByRole('list', { name: 'Run history' });
+      const history = await findHistoryTable();
       expect(
         within(history)
           .getAllByRole('link')
@@ -1276,8 +1285,8 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       openAt(`?tab=${RUN_HISTORY_TAB}`);
 
       // Then
-      const history = await screen.findByRole('list', { name: 'Run history' });
-      expect(within(history).getAllByRole('listitem')).toHaveLength(2);
+      const history = await findHistoryTable();
+      expect(historyRows(history)).toHaveLength(2);
       expect(
         within(history)
           .getAllByRole('link')
@@ -2236,6 +2245,44 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
+    });
+
+    test("given a reader of someone else's report then they compare two runs, and nothing is written and the address doesn't change", async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          owner: false,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          runs: () => runList([newRun(), v2EconomyRun()]),
+        }),
+      });
+      const { navigation } = renderPage({ search: `?tab=${RUN_HISTORY_TAB}` });
+      const history = await findHistoryTable();
+      await waitFor(() =>
+        expect(
+          within(history)
+            .getAllByRole('checkbox')
+            .every((box) => !box.hasAttribute('disabled'))
+        ).toBe(true)
+      );
+      const pushesBefore = navigation.push.mock.calls.length;
+      const replacesBefore = navigation.replace.mock.calls.length;
+
+      // When
+      for (const box of within(history).getAllByRole('checkbox')) {
+        await user.click(box);
+      }
+
+      // Then
+      expect(screen.getByRole('heading', { name: 'Comparing 2 versions' })).toBeInTheDocument();
+      expect(screen.getAllByRole('list', { name: 'Versions' }).length).toBeGreaterThan(0);
+      expect(requestsWithMethod(fetchStub, 'POST')).toEqual([]);
+      expect(requestsWithMethod(fetchStub, 'PATCH')).toEqual([]);
+      expect(navigation.push).toHaveBeenCalledTimes(pushesBefore);
+      expect(navigation.replace).toHaveBeenCalledTimes(replacesBefore);
     });
 
     test("given an admin reading someone else's saved report on the current versions then no recalculation is offered", async () => {

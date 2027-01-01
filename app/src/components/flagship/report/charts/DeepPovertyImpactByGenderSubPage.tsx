@@ -1,36 +1,22 @@
 import { useSelector } from 'react-redux';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Label,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { ChartContainer } from '@/components/ChartContainer';
-import { ChartWatermark, ImpactTooltip } from '@/components/charts';
+import { ChartWatermark } from '@/components/charts';
 import ChartExplanation from '@/components/flagship/report/ChartExplanation';
+import { tickDecimals } from '@/components/flagship/report/charts/barLayout';
 import {
-  fitAxisTitle,
-  fixedPlotHeight,
-  getValueBarLayout,
-  tickDecimals,
-} from '@/components/flagship/report/charts/barLayout';
-import { categoryAxisProps } from '@/components/flagship/report/charts/categoryAxis';
-import { getPovertyByGenderCsvRows } from '@/components/flagship/report/charts/povertyChartUtils';
+  getPovertyByGenderCsvRows,
+  povertyChanges as povertyChangesOf,
+} from '@/components/flagship/report/charts/povertyChartUtils';
 import {
   rateChangeMessage,
   rateChangeTitle,
   relativeBar,
   relativeChange,
 } from '@/components/flagship/report/charts/relativeChange';
-import { ReportBarLabel } from '@/components/flagship/report/charts/ReportBarLabel';
-import { usePlotSize } from '@/components/flagship/report/charts/usePlotSize';
+import RunComparisonBarChart, {
+  type ComparedRun,
+} from '@/components/flagship/report/charts/RunComparisonBarChart';
 import { Stack, Text } from '@/components/ui';
 import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
 import { colors } from '@/designTokens/colors';
@@ -40,7 +26,7 @@ import { useViewportSize } from '@/hooks/useViewportSize';
 import { povertyImpactFilename, povertyMeasureWords } from '@/libs/flagship/povertyMeasures';
 import { tooltipText } from '@/libs/flagship/tooltipText';
 import type { RootState } from '@/store';
-import { getClampedChartHeight, getYAxisLayout, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
+import { getClampedChartHeight } from '@/utils/chartUtils';
 import { formatPercent } from '@/utils/formatters';
 import { regionName } from '@/utils/impactChartUtils';
 
@@ -49,6 +35,8 @@ const CHART_MARGIN = { top: 12, right: 20, bottom: 20 };
 
 interface Props {
   output: SocietyWideReportOutput;
+  /** The report's runs to compare, oldest first: two or more draw a bar for each run. */
+  comparedRuns?: readonly ComparedRun[];
   chartHeight?: number;
   fillHeight?: boolean;
   compact?: boolean;
@@ -56,6 +44,7 @@ interface Props {
 
 export default function DeepPovertyImpactByGenderSubPage({
   output,
+  comparedRuns,
   chartHeight: chartHeightProp,
   fillHeight = false,
   compact = false,
@@ -127,61 +116,37 @@ export default function DeepPovertyImpactByGenderSubPage({
     hoverText: tooltipText(hoverMessage(label)),
   }));
 
-  const { plotWidth, plotHeight, probe } = usePlotSize(
-    fillHeight ? undefined : fixedPlotHeight(chartHeight, CHART_MARGIN)
-  );
-  const layout = getValueBarLayout(
-    chartData.map((d) => d.value),
-    chartData.map((d) => d.label),
-    { width: plotWidth, height: plotHeight }
-  );
-  const { domain: yDomain, ticks: yTicks } = layout;
-  // Every bar keeps its label on a narrow screen, wrapped to its slot.
-
+  // Compared runs draw side by side; otherwise this run's bars, as above.
+  const compared = comparedRuns && comparedRuns.length > 1 ? comparedRuns : null;
+  const chartRuns = compared
+    ? compared.map((run) => {
+        const changes = povertyChangesOf(run.output, 'deep_poverty', 'by-gender');
+        return {
+          key: run.key,
+          bars: chartData.map(({ name }) =>
+            relativeBar(changes.find((group) => group.name === name)?.change ?? null, formatPer)
+          ),
+        };
+      })
+    : [{ key: '', bars: chartData }];
   // Enough decimals that a 0.25% step does not read as 0.3%.
-  const tickDigits = Math.max(1, tickDecimals(yTicks.map((v) => v * 100)));
-  const yTickFormatter = (v: number) => `${(v * 100).toFixed(tickDigits)}%`;
-  const axisTitle = fitAxisTitle(
-    compact ? measure.compactAxisTitles : measure.axisTitles,
-    plotHeight
-  );
-  const yAxis = getYAxisLayout(yTicks, !!axisTitle, yTickFormatter);
+  const formatTick = (value: number, ticks: readonly number[]) =>
+    `${(value * 100).toFixed(Math.max(1, tickDecimals(ticks.map((tick) => tick * 100))))}%`;
+  const axisTitles = compact ? measure.compactAxisTitles : measure.axisTitles;
 
-  const barChart = (
-    <BarChart data={chartData} margin={{ ...CHART_MARGIN, left: yAxis.marginLeft }}>
-      {probe}
-      <CartesianGrid strokeDasharray="3 3" vertical={false} syncWithTicks />
-      <XAxis dataKey="name" {...categoryAxisProps(povertyLabels, plotWidth)} />
-      <YAxis
-        ticks={yTicks}
-        domain={yDomain}
-        tickFormatter={yTickFormatter}
-        tick={RECHARTS_FONT_STYLE}
-        tickLine={false}
-        width={yAxis.yAxisWidth}
-      >
-        {axisTitle && (
-          <Label
-            value={axisTitle}
-            angle={-90}
-            position="center"
-            dx={yAxis.labelDx}
-            style={{ textAnchor: 'middle', ...RECHARTS_FONT_STYLE }}
-          />
-        )}
-      </YAxis>
-      <ReferenceLine y={0} stroke={colors.gray[600]} strokeWidth={1} />
-      <Tooltip content={<ImpactTooltip />} />
-      <Bar
-        dataKey="value"
-        isAnimationActive={isAnimationActive}
-        label={<ReportBarLabel data={chartData} layout={layout} />}
-      >
-        {chartData.map((entry, index) => (
-          <Cell key={index} fill={entry.value < 0 ? colors.primary[500] : colors.gray[600]} />
-        ))}
-      </Bar>
-    </BarChart>
+  const barChart = (height?: number) => (
+    <RunComparisonBarChart
+      categories={chartData.map((d) => d.name)}
+      runs={chartRuns}
+      hoverTexts={chartData.map((d) => d.hoverText)}
+      formatTick={formatTick}
+      axisTitles={axisTitles}
+      fill={(value) => (value < 0 ? colors.primary[500] : colors.gray[600])}
+      zeroLine
+      animate={isAnimationActive}
+      margin={CHART_MARGIN}
+      height={height}
+    />
   );
 
   const descriptionText = (
@@ -193,11 +158,7 @@ export default function DeepPovertyImpactByGenderSubPage({
   if (fillHeight) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <div style={{ flex: 1, minHeight: 0 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            {barChart}
-          </ResponsiveContainer>
-        </div>
+        <div style={{ flex: 1, minHeight: 0 }}>{barChart()}</div>
         <div style={{ flexShrink: 0 }}>
           <ChartWatermark />
           <ChartExplanation compact={compact}>{descriptionText}</ChartExplanation>
@@ -215,9 +176,7 @@ export default function DeepPovertyImpactByGenderSubPage({
       csvData={getPovertyByGenderCsvRows(output, 'deep_poverty')}
     >
       <Stack gap="sm">
-        <ResponsiveContainer width="100%" height={chartHeight}>
-          {barChart}
-        </ResponsiveContainer>
+        {barChart(chartHeight)}
         <ChartWatermark />
         {descriptionText}
       </Stack>

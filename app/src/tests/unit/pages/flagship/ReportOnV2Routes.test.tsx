@@ -419,7 +419,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_OTHER_REPORT_RUN_ID, '&tab=runs') });
 
     // Then: a link without ?run= would open the newest run, the one shown
-    const history = await screen.findByRole('list', { name: 'Run history' });
+    const history = await screen.findByRole('table', { name: 'Run history' });
     expect(
       within(history)
         .getAllByRole('link')

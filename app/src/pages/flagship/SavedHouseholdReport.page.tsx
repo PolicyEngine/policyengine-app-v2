@@ -42,6 +42,7 @@ import {
 import HouseholdReportPolicies from '@/components/flagship/report/household/HouseholdReportPolicies';
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
 import HouseholdReproducibility from '@/components/flagship/report/household/HouseholdReproducibility';
+import HouseholdRunHistory from '@/components/flagship/report/household/HouseholdRunHistory';
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
 import SocietyWideReportSection from '@/components/flagship/report/household/SocietyWideReportSection';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
@@ -50,7 +51,6 @@ import ReportCard from '@/components/flagship/report/ReportCard';
 import ReportCover from '@/components/flagship/report/ReportCover';
 import ReportDynamics from '@/components/flagship/report/ReportDynamics';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
-import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportSectionCard, {
   reportCardColumns,
@@ -1167,8 +1167,15 @@ function SavedHouseholdReportContent({
             {shownRun && hasRunHistory && (
               <ReportTabPanel id={RUN_HISTORY_SECTION.id} tabs={reportTabs}>
                 <ReportRunHistorySection>
-                  <ReportRunHistory
-                    countryId={countryId}
+                  <HouseholdRunHistory
+                    countryId={countryId as CountryId}
+                    reportId={reportId!}
+                    shownImpact={opened?.run ?? null}
+                    shownFailed={reportUnread}
+                    shownRead={report.data}
+                    stored={stored.data}
+                    storedFailed={stored.isError && stored.data === undefined}
+                    runsReform={!!shownReport?.reform_simulation}
                     shownRunId={shownRun.id}
                     runs={listedRuns}
                     runsFailed={runList.isError}

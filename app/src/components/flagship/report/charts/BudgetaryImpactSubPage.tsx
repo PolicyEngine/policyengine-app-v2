@@ -1,13 +1,20 @@
 import { useSelector } from 'react-redux';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { ChartContainer } from '@/components/ChartContainer';
-import { computeWaterfallData, type WaterfallDatum, type WaterfallItem } from '@/components/charts';
+import {
+  ChartWatermark,
+  computeWaterfallData,
+  type WaterfallDatum,
+  type WaterfallItem,
+} from '@/components/charts';
 import {
   formatUnitAmount,
   MINUS,
   pickCurrencyUnit,
+  tickDecimals,
 } from '@/components/flagship/report/charts/barLayout';
 import {
+  budgetCategories,
   BudgetWaterfallTooltip,
   formatBillions,
   getBudgetChartTitle,
@@ -15,7 +22,11 @@ import {
   getBudgetFillColor,
 } from '@/components/flagship/report/charts/budgetChartUtils';
 import ReportWaterfallChart from '@/components/flagship/report/charts/ReportWaterfallChart';
+import RunComparisonBarChart, {
+  type ComparedRun,
+} from '@/components/flagship/report/charts/RunComparisonBarChart';
 import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
+import { colors } from '@/designTokens/colors';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import type { CountryId } from '@/libs/countries';
@@ -27,6 +38,8 @@ import { currencySymbol, formatCurrencyAbbr } from '@/utils/formatters';
 
 interface Props {
   output: SocietyWideReportOutput;
+  /** The report's runs to compare, oldest first: two or more draw a bar for each run. */
+  comparedRuns?: readonly ComparedRun[];
   chartHeight?: number;
   fillHeight?: boolean;
 }
@@ -50,10 +63,12 @@ function formatBarAmount(value: number, countryId: CountryId): string {
 /**
  * The report's budgetary impact waterfall. The axis reads in the unit the
  * change is in (millions when it is under a billion), and every bar has
- * its label.
+ * its label. Given compared runs, each category has a bar for each run
+ * instead: every category that changes in any of them, the net impact last.
  */
 export default function BudgetaryImpactSubPage({
   output,
+  comparedRuns,
   chartHeight: chartHeightProp,
   fillHeight = false,
 }: Props) {
@@ -64,28 +79,19 @@ export default function BudgetaryImpactSubPage({
   const chartHeight = chartHeightProp ?? getClampedChartHeight(viewportHeight, mobile);
 
   const budgetaryImpact = output.budget.budgetary_impact;
-  const spendingImpact = output.budget.benefit_spending_impact;
-  const stateTaxImpact = output.budget.state_tax_revenue_impact;
-  const taxImpact = output.budget.tax_revenue_impact - stateTaxImpact;
 
-  const isUS = countryId === 'us';
-  const labelsBeforeFilter = mobile
-    ? [isUS ? 'Federal taxes' : 'Taxes', 'State and local income taxes', 'Benefits', 'Net']
-    : [
-        isUS ? 'Federal tax revenues' : 'Tax revenues',
-        'State and local income tax revenues',
-        'Benefit spending',
-        'Net impact',
-      ];
-  const valuesBeforeFilter = [taxImpact, stateTaxImpact, -spendingImpact, budgetaryImpact];
-  const values = valuesBeforeFilter.filter((value) => value !== 0);
-  const labels = labelsBeforeFilter.filter((_label, i) => valuesBeforeFilter[i] !== 0);
+  if (comparedRuns && comparedRuns.length > 1) {
+    return (
+      <BudgetComparison
+        runs={comparedRuns}
+        countryId={countryId}
+        mobile={mobile}
+        height={fillHeight ? undefined : chartHeight}
+      />
+    );
+  }
 
-  const items: WaterfallItem[] = values.map((value, i) => ({
-    name: labels[i],
-    value,
-    isTotal: i === values.length - 1 && values.length > 1,
-  }));
+  const items: WaterfallItem[] = budgetCategories(output, countryId, { mobile });
 
   // The unit comes from the bars' full extents, running totals included.
   const unit = pickCurrencyUnit(computeWaterfallData(items, String).flatMap((d) => d.range));
@@ -138,5 +144,77 @@ export default function BudgetaryImpactSubPage({
     >
       <ReportWaterfallChart {...chartProps} height={chartHeight} />
     </ChartContainer>
+  );
+}
+
+/**
+ * The budget's categories for each compared run, side by side: every
+ * category that changes in any run, in one unit, the net impact last, its
+ * bars colored by each run's own net impact as the waterfall colors its own.
+ */
+function BudgetComparison({
+  runs,
+  countryId,
+  mobile,
+  height,
+}: {
+  runs: readonly ComparedRun[];
+  countryId: CountryId;
+  mobile: boolean;
+  height?: number;
+}) {
+  const everyCategory = runs.map((run) =>
+    budgetCategories(run.output, countryId, { mobile, keepZero: true })
+  );
+  const kept = everyCategory[0]
+    .map((_category, index) => index)
+    .filter((index) => everyCategory.some((categories) => categories[index].value !== 0));
+  const totalIndex = kept.length > 1 ? kept.length - 1 : -1;
+  const unit = pickCurrencyUnit(
+    everyCategory.flatMap((categories) => kept.map((index) => categories[index].value))
+  );
+  const symbol = currencySymbol(countryId);
+  const unitName = `${symbol}${unit.suffix}`;
+  const chartRuns = runs.map((run, runIndex) => ({
+    key: run.key,
+    bars: kept.map((index) => {
+      const value = everyCategory[runIndex][index].value;
+      return { value: value / unit.divisor, label: formatBarAmount(value, countryId) };
+    }),
+  }));
+  // As the waterfall colors its bars: the net impact by its sign, the others by theirs.
+  const fill = (value: number, categoryIndex: number) =>
+    categoryIndex === totalIndex
+      ? value < 0
+        ? colors.gray[600]
+        : colors.primary[700]
+      : value >= 0
+        ? colors.primary[500]
+        : colors.gray[600];
+  const chart = (
+    <RunComparisonBarChart
+      categories={kept.map((index) => everyCategory[0][index].name)}
+      runs={chartRuns}
+      fill={fill}
+      formatTick={(value, ticks) => formatUnitAmount(value, unit, symbol, tickDecimals([...ticks]))}
+      axisTitles={[`Budgetary impact (${unitName})`, `Impact (${unitName})`]}
+      categoryNames={{ shortNames: SHORT_NAMES }}
+      zeroLine
+      height={height}
+    />
+  );
+  // The watermark under the chart, as the single run's waterfall has it.
+  return height === undefined ? (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div style={{ flex: 1, minHeight: 0 }}>{chart}</div>
+      <div style={{ flexShrink: 0 }}>
+        <ChartWatermark />
+      </div>
+    </div>
+  ) : (
+    <div>
+      {chart}
+      <ChartWatermark />
+    </div>
   );
 }
