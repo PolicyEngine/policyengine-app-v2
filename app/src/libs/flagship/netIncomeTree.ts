@@ -115,7 +115,11 @@ export function netIncomeTreeVariables(
   return [...seen];
 }
 
-/** Name membership changes without reallocating any of the run's effects. */
+/**
+ * Say which parts the reform adds to a total or leaves out of it, beside the
+ * run's rows. A row's effect can also hold a change in the payment itself, so
+ * it keeps its own name.
+ */
 export function explainHouseholdChanges(
   run: FlagshipHouseholdRun,
   countryId: string,
@@ -128,7 +132,7 @@ export function explainHouseholdChanges(
   }
   const membership = new Map<string, Membership>();
   netIncomeTreeVariables(countryId, metadata, year, policies, membership);
-  const labels = new Map<string, string>();
+  const explanations: string[] = [];
   for (const [part, change] of membership) {
     const data = change === 'includes' ? run.reform : run.baseline;
     // A part can be calculated on any entity, including multiple benefit units.
@@ -142,18 +146,8 @@ export function explainHouseholdChanges(
       })
     );
     if (paid) {
-      labels.set(part, `The reform ${change} ${metadata.variables[part].label}`);
+      explanations.push(`The reform ${change} ${metadata.variables[part].label}`);
     }
   }
-  if (!labels.size) {
-    return run;
-  }
-  const changes = run.changes.map((line) => {
-    const key = line.variable ?? line.id;
-    const label = labels.get(key);
-    labels.delete(key);
-    return label ? { ...line, label } : line;
-  });
-  // An unchanged payment can be accounted for in a remainder, with no row of its own.
-  return { ...run, changes, explanations: [...labels.values()] };
+  return explanations.length ? { ...run, explanations } : run;
 }
