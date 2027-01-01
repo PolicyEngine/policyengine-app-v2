@@ -83,9 +83,9 @@ export default async function AboutPage({ params }: { params: Params }) {
       <Section title="What you can do with it">
         <ul className="tw:list-disc tw:space-y-2 tw:pl-6">
           <li>
-            Work out one household’s taxes and benefits, or design a reform and
-            see its cost and who gains and loses, in{" "}
-            <A href={getMainAppHref(uk ? "uk" : "us")}>our app</A>.
+            Use <A href={getMainAppHref(uk ? "uk" : "us")}>our app</A> to work
+            out one household’s taxes and benefits, or to estimate what a reform
+            costs and who gains or loses.
           </li>
           <li>
             Read <A href={`/${countryId}/research`}>our research</A> on
@@ -147,9 +147,9 @@ export default async function AboutPage({ params }: { params: Params }) {
           <A href="https://www.gnu.org/licenses/agpl-3.0.en.html">
             AGPL-3.0 {uk ? "licence" : "license"}
           </A>
-          . You can use, change and share them. If you share a copy, or let
-          people use your changed version over a network, you must give them its
-          source code under the same {uk ? "licence" : "license"}.
+          . You can use, change and share them. If you share them, or let people
+          use your changed version over a network, you must offer the source
+          code under the same {uk ? "licence" : "license"}.
         </p>
       </Section>
 
@@ -161,8 +161,7 @@ export default async function AboutPage({ params }: { params: Params }) {
         </p>
         <p>
           To cite an estimate, link to the page or report you took it from, and
-          give its date and the model version it names. The paper’s reviewers
-          assessed the software, and they didn’t check individual estimates.
+          give its date and the model version it names.
         </p>
       </Section>
 
