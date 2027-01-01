@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   // Must stay a superset of ALLOWED_WIDTHS in src/components/ui/OptimisedImage.tsx
   // (enforced by src/__tests__/config/next-config.test.ts).
   images: {
+    // Next Image defaults to 75 and OptimisedImage requests 80.
+    qualities: [75, 80],
     imageSizes: [128, 256, 384, 512],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     formats: ["image/avif", "image/webp"],

@@ -463,7 +463,7 @@ describe("build scripts", () => {
     ) as { scripts: Record<string, string> };
 
     expect(scripts.build).toBe(
-      "next build && node ../scripts/check-built-css.mjs . src/app/globals.css",
+      "next build --webpack && node ../scripts/check-built-css.mjs . src/app/globals.css",
     );
   });
 });

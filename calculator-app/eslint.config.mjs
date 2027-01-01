@@ -1,7 +1,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { FlatCompat } from "@eslint/eslintrc";
 import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypeScript from "eslint-config-next/typescript";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,15 +13,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // failing lint.
 const rootDir = __dirname.replace(/[(){}|+[]/g, "[$&]");
 
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
-
 // The Next.js rules the website uses. ESLint lints only this folder; the
 // shared code it imports from ../app/src is linted by app/'s own config.
 export default defineConfig([
-  ...compat.config({
-    extends: ["next/core-web-vitals", "next/typescript"],
+  ...nextVitals,
+  ...nextTypeScript,
+  {
     settings: {
       next: {
         // Absolute, so the rule finds src/app whichever folder ESLint runs
@@ -28,7 +26,7 @@ export default defineConfig([
         rootDir,
       },
     },
-  }),
+  },
   {
     // The calculator's routes are written in app/'s TypeScript style, so
     // they follow app/'s rules for `any` and unused variables.

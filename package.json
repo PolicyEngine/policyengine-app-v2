@@ -25,7 +25,10 @@
   },
   "overrides": {
     "@auth0/auth0-auth-js": "1.15.0",
-    "@auth0/auth0-spa-js": "2.27.0"
+    "@auth0/auth0-spa-js": "2.27.0",
+    "eslint-plugin-react-hooks": "5.2.0",
+    "globals": "14.0.0",
+    "typescript-eslint": "8.53.1"
   },
   "packageManager": "bun@1.2.21",
   "engines": {

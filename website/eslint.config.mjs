@@ -1,7 +1,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { FlatCompat } from "@eslint/eslintrc";
 import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypeScript from "eslint-config-next/typescript";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,13 +13,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // failing lint.
 const rootDir = __dirname.replace(/[(){}|+[]/g, "[$&]");
 
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
-
 export default defineConfig([
-  ...compat.config({
-    extends: ["next/core-web-vitals", "next/typescript"],
+  ...nextVitals,
+  ...nextTypeScript,
+  {
     settings: {
       next: {
         // Absolute, so the rule finds src/app whichever folder ESLint runs
@@ -26,7 +24,18 @@ export default defineConfig([
         rootDir,
       },
     },
-  }),
+  },
+  {
+    // These links open pages in other apps and a static file, which Next's
+    // Link cannot open.
+    files: [
+      "src/components/home/FeaturedResearchBanner.tsx",
+      "src/app/\\[countryId\\]/ai-agents/ClaudePluginClient.tsx",
+    ],
+    rules: {
+      "@next/next/no-html-link-for-pages": "off",
+    },
+  },
   {
     files: ["src/app/layout.tsx", "src/components/ui/OptimisedImage.tsx"],
     rules: {

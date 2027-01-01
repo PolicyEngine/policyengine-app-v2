@@ -170,7 +170,8 @@ describe("Tailwind's source directories", () => {
     // there sets the options. Nor does any mention `.managedPaths`,
     // `.unmanagedPaths`, `.immutablePaths` or `.fileSystemInfo`: webpack builds
     // those from the options, and a plugin could change them without naming
-    // the options.
+    // the options. Next's build analyzer calls its saved reports snapshots,
+    // so the word alone counts neither in analyze/ nor in index.js's import of it.
     const buildDir = path.dirname(configFile);
     const files = readdirSync(buildDir, {
       encoding: "utf8",
@@ -178,13 +179,18 @@ describe("Tailwind's source directories", () => {
     }).filter((file) => file.endsWith(".js"));
     const read = (file: string) =>
       readFileSync(path.join(buildDir, file), "utf8");
+    const known: Record<string, string> = {
+      "webpack-config.js": raw!,
+      "index.js": 'require("./analyze/snapshot")',
+    };
     const mentions = files.filter((file) => {
-      const rest =
-        file === "webpack-config.js"
-          ? read(file).replace(raw!, "")
-          : read(file);
-      return /\bsnapshot\b|\.(?:(?:un)?managedPaths|immutablePaths|fileSystemInfo)\b/.test(
-        rest,
+      const rest = read(file).replace(known[file] ?? "", "");
+      const analyzer = file.startsWith(`analyze${path.sep}`);
+      return (
+        (!analyzer && /\bsnapshot\b/.test(rest)) ||
+        /\.(?:snapshot|(?:un)?managedPaths|immutablePaths|fileSystemInfo)\b/.test(
+          rest,
+        )
       );
     });
     expect(mentions).toEqual([]);

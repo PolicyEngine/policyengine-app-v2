@@ -1,9 +1,6 @@
 import type { NextConfig } from "next";
 import path from "path";
-import { fileURLToPath } from "url";
 import { countryIds } from "../app/src/libs/countries";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** The first of the given build-time environment variables that is set. */
 function envValue(...names: string[]): string {
@@ -117,6 +114,12 @@ const PUBLISHED_REPORT_REDIRECT = {
 const nextConfig: NextConfig = {
   // Workspace packages that ship TypeScript source rather than a build.
   transpilePackages: ["@policyengine/public-api-forwarding"],
+
+  images: {
+    qualities: [75],
+    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    minimumCacheTTL: 60,
+  },
 
   // The script and style files are served under this path, which the website
   // passes on to this app (`appZoneAssetRoutes`), so that a published
