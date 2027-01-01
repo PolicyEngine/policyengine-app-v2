@@ -3,6 +3,7 @@ import {
   isRunOutOfDate,
   rerunOffer,
   runDetailsParts,
+  runKeyTexts,
   runStatusLabel,
   runVersionsText,
   shortDateText,
@@ -201,4 +202,27 @@ test('recorded bundle identifies the data release in run history', () => {
   const run = { ...reportRunItem(), policyengine_bundle };
   expect(runVersionsText(run, 'us')).toContain('test-data 2');
   expect(runVersionsText(run, 'us')).toContain('b3');
+});
+
+describe('runKeyTexts', () => {
+  test('given two runs on one version that completed in the same minute then their keys differ', () => {
+    // Given
+    const version = currentVersions();
+    const runAt = (completedAt: string) => ({
+      created_at: completedAt,
+      completed_at: completedAt,
+      policyengine_version: version.policyengine_version,
+    });
+    const runs = [
+      runAt('2026-12-28T15:04:10Z'),
+      runAt('2026-12-28T15:04:50Z'),
+      runAt('2026-12-28T15:04:50Z'),
+    ];
+
+    // When
+    const keys = runKeyTexts(runs, 'us');
+
+    // Then
+    expect(new Set(keys).size).toBe(runs.length);
+  });
 });
