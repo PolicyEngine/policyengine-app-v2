@@ -168,6 +168,8 @@ export default function HouseholdRunHistory({
           lines.push(line);
         }
       }
+      // "Other", the remainder, stays last, as in the household report.
+      lines.sort((first, second) => Number(first.id === 'other') - Number(second.id === 'other'));
       // A run whose stored result lacks a row's variables has no amount
       // there, nor in "Other", which would hold what those variables change.
       const rowVariables = householdResultRowVariablesById(countryId);

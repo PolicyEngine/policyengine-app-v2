@@ -1165,6 +1165,7 @@ export default function V2EconomyReportPage({
                         report={report}
                         // The Overview's first figure: the state's revenue where it leads.
                         stateRevenue={leadsWithStateRevenue(region, provisions)}
+                        currentLawOnly={currentLawOnly}
                         shownRunId={report.run.id}
                         runs={listedRuns}
                         runsFailed={runList.isError}

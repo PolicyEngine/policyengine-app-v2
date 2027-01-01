@@ -11,6 +11,8 @@ export interface RunFigureRow {
   newest: number | null;
   /** Writes the row's values; the section's own way when absent. */
   format?: (value: number) => string;
+  /** Writes the row's difference; the section's own way when absent. */
+  formatDifference?: (value: number) => string;
   /** The section's total, drawn in bold below a heavier rule. */
   total?: boolean;
 }
@@ -157,7 +159,9 @@ export default function RunFigureCards({
                       <td style={tableStyles.cell(bodyCell)}>
                         <Difference
                           row={row}
-                          formatDifference={section.formatDifference ?? section.format}
+                          formatDifference={
+                            row.formatDifference ?? section.formatDifference ?? section.format
+                          }
                         />
                       </td>
                     </tr>

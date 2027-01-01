@@ -1,10 +1,14 @@
-import { IconCalendarStats, IconSum } from '@tabler/icons-react';
+import { IconCalendarStats, IconScale, IconSum } from '@tabler/icons-react';
 import type { BudgetWindowYear } from '@/api/budgetWindow';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { V2ListedRun } from '@/api/v2ReportRuns';
 import { economyReportState, type V2ReportItem } from '@/api/v2Reports';
 import { budgetWindowColumns } from '@/components/flagship/report/BudgetWindowCard';
 import type { ComparedRun } from '@/components/flagship/report/charts/RunComparisonBarChart';
+import {
+  currentLawFigures,
+  currentLawFormats,
+} from '@/components/flagship/report/CurrentLawOverview';
 import {
   BudgetaryImpactChart,
   IncomeChangeByDecileChart,
@@ -36,6 +40,11 @@ type EconomyRunHistoryProps = Omit<
   report: V2PageReport;
   /** The Overview leads with the state's revenue (leadsWithStateRevenue). */
   stateRevenue: boolean;
+  /**
+   * The report compares current law with itself, so its Overview lists
+   * current-law figures and it has no Economic impacts tab.
+   */
+  currentLawOnly?: boolean;
 };
 
 /** What a run's read gives: an economy run's results, a budget window's, or nothing readable. */
@@ -68,6 +77,9 @@ function runResult(report: V2ReportItem): RunResult {
 
 const UNAVAILABLE = 'Unavailable';
 
+/** A current-law-only report's figure: its Overview's total of household net income. */
+const CURRENT_LAW_FIGURE_TITLE = 'Total household net income';
+
 /** The run's budgetary impact: its year's, or the window's total. */
 const budgetaryImpactOf = (result: NonNullable<RunResult>) =>
   result.kind === 'economy' ? result.output.budget.budgetary_impact : result.totals.budgetaryImpact;
@@ -90,6 +102,7 @@ export default function EconomyRunHistory({
   countryId,
   report,
   stateRevenue,
+  currentLawOnly = false,
   ...history
 }: EconomyRunHistoryProps) {
   const otherRunIds = (history.runs ?? [])
@@ -117,6 +130,19 @@ export default function EconomyRunHistory({
     if (result === null) {
       return { state: 'unavailable' };
     }
+    if (currentLawOnly) {
+      // The Overview's total of household net income; a budget window's results have none.
+      const income = result.kind === 'economy' ? result.output.budget.baseline_net_income : NaN;
+      return Number.isFinite(income)
+        ? {
+            state: 'ready',
+            text: headlinePhrase({
+              value: formatCurrencyAbbr(income, countryId, { maximumFractionDigits: 1 }),
+              label: CURRENT_LAW_FIGURE_TITLE,
+            }),
+          }
+        : { state: 'unavailable' };
+    }
     const metric =
       result.kind === 'economy'
         ? reportMetrics(result.output, countryId, { stateRevenue })[0]
@@ -133,6 +159,9 @@ export default function EconomyRunHistory({
   const renderComparison = (runs: readonly V2ListedRun[]) => {
     const keys = runKeyTexts(runs, countryId);
     const results = runs.map((run) => resultOf(run.id));
+    if (currentLawOnly) {
+      return currentLawComparison(results[0], results[results.length - 1], keys);
+    }
     const economyRuns: ComparedRun[] = results.flatMap((result, index) =>
       result?.kind === 'economy' ? [{ key: keys[index], output: result.output }] : []
     );
@@ -206,11 +235,47 @@ export default function EconomyRunHistory({
     );
   };
 
+  /** The Overview's current-law figures of the oldest and the newest compared runs. */
+  const currentLawComparison = (
+    oldest: RunResult | undefined,
+    newest: RunResult | undefined,
+    keys: readonly string[]
+  ) => {
+    if (oldest?.kind !== 'economy' || newest?.kind !== 'economy') {
+      return null;
+    }
+    const { write, change } = currentLawFormats(countryId);
+    const oldestFigures = currentLawFigures(oldest.output, countryId);
+    const newestFigures = currentLawFigures(newest.output, countryId);
+    const figuresByLabel = [...oldestFigures];
+    for (const figure of newestFigures) {
+      if (!figuresByLabel.some((kept) => kept.label === figure.label)) {
+        figuresByLabel.push(figure);
+      }
+    }
+    const valueIn = (figureList: typeof oldestFigures, label: string) =>
+      figureList.find((figure) => figure.label === label)?.value ?? null;
+    const rows: RunFigureRow[] = figuresByLabel.map(({ label, kind }) => ({
+      name: label,
+      oldest: valueIn(oldestFigures, label),
+      newest: valueIn(newestFigures, label),
+      format: write[kind],
+      formatDifference: change[kind],
+    }));
+    return (
+      <RunFigureCards
+        oldestKey={keys[0]}
+        newestKey={keys[keys.length - 1]}
+        sections={[{ title: 'Current law', icon: IconScale, rows, format: write.money }]}
+      />
+    );
+  };
+
   return (
     <ReportRunHistory
       {...history}
       countryId={countryId}
-      figureTitle="Budgetary impact"
+      figureTitle={currentLawOnly ? CURRENT_LAW_FIGURE_TITLE : 'Budgetary impact'}
       figures={figures}
       renderComparison={renderComparison}
     />
