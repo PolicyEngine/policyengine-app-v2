@@ -6,6 +6,7 @@ import {
 } from '@/api/publicApi/client';
 import type { components } from '@/api/publicApi/schema';
 import { BASE_URL } from '@/constants';
+import { SUPPORTED_SEARCH_FILE_FORMAT } from './searchFileFormat';
 
 /**
  * One catalog version's parameter search file (`GET /v2/parameters/search-file`):
@@ -23,14 +24,11 @@ export type ParameterSearchFile = components['schemas']['MetadataParameterSearch
 export type ParameterSearchFileParameter =
   components['schemas']['MetadataParameterSearchFileParameter'];
 
-/**
- * The file format this app reads; a later format needs code that reads it.
- * Format 1, which also listed model assumptions, is no longer served.
- */
-export const SUPPORTED_SEARCH_FILE_FORMAT = 2;
+/** The file format this app reads (defined in `searchFileFormat.ts`, which the search worker reads). */
+export { SUPPORTED_SEARCH_FILE_FORMAT };
 
 /**
- * The same-origin address `fetchParameterSearchFile` reads for a catalog
+ * The same-origin address `fetchParameterSearchFileBytes` reads for a catalog
  * version, such as `/api/policyengine/v2/parameters/search-file?country_id=us&policyengine_version=6.25.3&format=2`,
  * for the server to preload in the page's HTML. Its query names the same
  * parameters, in the same order and with the same encoding, as the
@@ -46,18 +44,22 @@ export function parameterSearchFileAddress(countryId: string, policyengineVersio
 }
 
 /**
- * The search file for a catalog version, in the format this app reads.
- * Naming the version and the format lets the browser keep the response for
- * a day (app.policyengine.org's `/api/policyengine` route,
- * `catalogCacheHeaders`; it arrives gzip-encoded): a new version or a new
- * format has a new address.
+ * The search file for a catalog version, in the format this app reads, as
+ * the bytes of its body (JSON). Naming the version and the format lets the
+ * browser keep the response for a day (app.policyengine.org's
+ * `/api/policyengine` route, `catalogCacheHeaders`; it arrives
+ * gzip-encoded): a new version or a new format has a new address. The page
+ * keeps the bytes; the search worker parses them and checks their format
+ * (`parseV2SearchFile`), so the page never holds the parsed file. Reading
+ * the body as bytes changes only how the answer is read: the request is
+ * the same.
  */
-export async function fetchParameterSearchFile(
+export async function fetchParameterSearchFileBytes(
   countryId: string,
   policyengineVersion: string,
   client: PublicApiClient = createPublicApiClient()
-): Promise<ParameterSearchFile> {
-  const file = await requireBody(
+): Promise<ArrayBuffer> {
+  return requireBody(
     client.GET('/v2/parameters/search-file', {
       params: {
         query: {
@@ -66,12 +68,7 @@ export async function fetchParameterSearchFile(
           format: SUPPORTED_SEARCH_FILE_FORMAT,
         },
       },
+      parseAs: 'arrayBuffer',
     })
   );
-  if (file.format !== SUPPORTED_SEARCH_FILE_FORMAT) {
-    throw new Error(
-      `The Public API sent search file format ${file.format}; this app reads format ${SUPPORTED_SEARCH_FILE_FORMAT}.`
-    );
-  }
-  return file;
 }

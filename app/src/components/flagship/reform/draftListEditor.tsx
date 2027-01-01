@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useSelector } from 'react-redux';
+import type { ParameterSearcher } from '@/hooks/useParameterSearch';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useV3SearchCatalog, type V3SearchCatalog } from '@/hooks/useV3SearchCatalog';
 import type { DraftList } from '@/libs/draftReform';
@@ -97,8 +98,6 @@ export function useDraftListEditor(): DraftListEditor {
   return provided ?? reform;
 }
 
-const NO_CLUSTERS: string[][] = [];
-
 /**
  * The editor for the run's model assumptions: their own category (labels,
  * current law, search and tree), with the policy metadata under it for the
@@ -107,6 +106,11 @@ const NO_CLUSTERS: string[][] = [];
 export function useAssumptionsEditor(): DraftListEditor {
   const { status, message, retry, catalog } = useV3ModelAssumptions();
   const policyParameters = useSelector((state: RootState) => state.metadata.parameters);
+  // Searched on the page and in the search box's own worker: the category is small.
+  const searcher = useMemo<ParameterSearcher>(
+    () => ({ kind: 'index', index: catalog.index }),
+    [catalog.index]
+  );
   return useMemo<DraftListEditor>(
     () => ({
       list: 'dynamics',
@@ -117,14 +121,13 @@ export function useAssumptionsEditor(): DraftListEditor {
         message,
         retry,
         entries: catalog.entries,
-        index: catalog.index,
+        searcher,
         entriesByPath: catalog.entriesByPath,
         addablePaths: catalog.addablePaths,
-        clusters: NO_CLUSTERS,
         labelFor: (path) => catalog.parameters[path]?.label ?? null,
       },
       tree: catalog.tree,
     }),
-    [status, message, retry, catalog, policyParameters]
+    [status, message, retry, catalog, policyParameters, searcher]
   );
 }
