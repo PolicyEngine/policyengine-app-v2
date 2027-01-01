@@ -153,7 +153,7 @@ The renter threshold rose 6.3 percent, the most of the three tenure groups, and 
 
 The chained variant grows the 2024 thresholds by [C-CPI-U](https://data.bls.gov/timeseries/SUUR0000SA0), 2.48 percent, and lands within 0.04 points of the CPI-U figures.[^4]
 
-By state, the threshold effect ranges from zero in Nebraska to 1.7 points in Alabama, and it exceeds twice its standard error in 30 of the 51 states. New York (1.5 points), Montana (1.5), Indiana (1.4), Delaware (1.4) and Arizona (1.4) follow Alabama; Maine, Kansas, Washington, Minnesota and Wisconsin sit at 0.2 points or less. The effect counts the people whose resources fall between the anchored threshold and the published one, so it depends on how many of a state's residents sit in that band. These are single-year estimates, with standard errors of up to 0.7 points.[^3]
+By state, the threshold effect ranges from zero in Nebraska to 1.7 points in Alabama, and it exceeds twice its standard error in 30 of the 51 states. New York (1.5 points), Montana (1.5), Indiana (1.4), Delaware (1.4) and Arizona (1.4) follow Alabama; Maine, Kansas, Washington, Minnesota and Wisconsin sit at 0.2 points or less. The effect counts the people whose resources fall between the anchored threshold and the published one, so it depends on how many of a state's residents sit in that band. These are single-year estimates, with standard errors of up to about 0.7 points.[^3]
 
 ```chart
 {
@@ -224,7 +224,7 @@ By state, the threshold effect ranges from zero in Nebraska to 1.7 points in Ala
     {"state": "WY", "effect_pp": 0.43}
   ],
   "format": {"decimals": 1, "suffix": " points"},
-  "note": "Single-year state estimates; replicate-weight standard errors are at most 0.7 points. Tiles are equal in size, so the layout is about position, not area.",
+  "note": "Single-year state estimates; replicate-weight standard errors run up to about 0.7 points. Tiles are equal in size, so the layout is about position, not area.",
   "source": "Source: PolicyEngine recomputation from the 2026 CPS ASEC public-use file; 2024 thresholds from BLS's corrected series, grown by CPI-U (32,649 / 31,812)."
 }
 ```
