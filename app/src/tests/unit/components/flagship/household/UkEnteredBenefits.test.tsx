@@ -120,8 +120,13 @@ describe('UK entered benefits and gains', () => {
     const input = variable(name);
     expect(describesAHousehold(input, 'uk')).toBe(true);
     expect(describesAHousehold(input, 'us')).toBe(false);
-    if (name in benefits) {
-      expect(householdInputDescriptionOf('uk')(input)).toMatch(/year.*weekly.*52/i);
+    const description = householdInputDescriptionOf('uk')(input);
+    if (name === 'state_pension_reported') {
+      expect(description).toMatch(/year.*weekly.*52/i);
+    } else {
+      // The others can be paid for part of a year, so weekly × 52 would overstate them.
+      expect(description).toMatch(/year/i);
+      expect(description).not.toMatch(/weekly/i);
     }
     if (name === 'state_pension_reported') {
       expect(householdVariableSubgroupOf('uk')(input)).toBe('Retirement');

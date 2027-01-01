@@ -137,7 +137,7 @@ export const COMMON_HOUSEHOLD_INPUTS: CommonInput[] = [
   },
 ];
 
-const annualBenefit = 'Enter the amount for the year (weekly amount × 52).';
+const benefitPaid = 'Enter the total paid in the year.';
 const gainPart =
   'This counts only within “Capital gains, total for the year”. Enter both this amount and the total.';
 
@@ -147,13 +147,14 @@ const ukAdditionalInputs: CommonInput[] = [
     label,
     description:
       name === 'council_tax_benefit_reported'
-        ? `${annualBenefit} This counts only where the model does not calculate the council’s own scheme.`
-        : annualBenefit,
+        ? 'Enter the total for the year. This counts only where the model does not calculate the council’s own scheme.'
+        : benefitPaid,
   })),
   {
     name: 'capital_gains_before_response',
     label: 'Capital gains, total for the year',
-    description: 'Enter all gains in the year, before the annual exempt amount.',
+    description:
+      'Enter the year’s gains after taking off the year’s losses, before the annual exempt amount.',
   },
   {
     name: 'capital_gains_residential_property',
@@ -163,7 +164,8 @@ const ukAdditionalInputs: CommonInput[] = [
   {
     name: 'capital_gains_carried_interest',
     label: 'Carried interest, part of the total',
-    description: gainPart,
+    description:
+      'Include this amount in “Capital gains, total for the year” too. From 2026–27, enter the full amount received, even if losses reduce the total.',
   },
   {
     name: 'capital_gains_badr',
@@ -192,7 +194,8 @@ export const UK_COMMON_HOUSEHOLD_INPUTS: CommonInput[] = [
   {
     name: 'state_pension_reported',
     label: 'State Pension',
-    description: `${annualBenefit} Below State Pension age, the model pays nothing whatever you enter.`,
+    description:
+      'Enter the amount for the year (weekly amount × 52). Below State Pension age, the model pays nothing whatever you enter.',
   },
   {
     name: 'savings_interest_income',
