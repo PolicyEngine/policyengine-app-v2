@@ -1,7 +1,12 @@
-"use client";
+import { preloadParameterSearchFile } from "../preloadParameterSearchFile";
+import BuildRoutePage from "./BuildRoutePage";
 
-import BuildPage from "@/pages/flagship/Build.page";
-
-export default function BuildRoute() {
-  return <BuildPage />;
+export default async function BuildRoute({
+  params,
+}: {
+  params: Promise<{ countryId: string }>;
+}) {
+  const { countryId } = await params;
+  await preloadParameterSearchFile(countryId);
+  return <BuildRoutePage />;
 }

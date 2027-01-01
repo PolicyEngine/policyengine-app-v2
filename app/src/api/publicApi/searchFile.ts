@@ -5,6 +5,7 @@ import {
   type PublicApiClient,
 } from '@/api/publicApi/client';
 import type { components } from '@/api/publicApi/schema';
+import { BASE_URL } from '@/constants';
 import { SUPPORTED_SEARCH_FILE_FORMAT } from './searchFileFormat';
 
 /**
@@ -25,6 +26,22 @@ export type ParameterSearchFileParameter =
 
 /** The file format this app reads (defined in `searchFileFormat.ts`, which the search worker reads). */
 export { SUPPORTED_SEARCH_FILE_FORMAT };
+
+/**
+ * The same-origin address `fetchParameterSearchFileBytes` reads for a catalog
+ * version, such as `/api/policyengine/v2/parameters/search-file?country_id=us&policyengine_version=6.25.3&format=2`,
+ * for the server to preload in the page's HTML. Its query names the same
+ * parameters, in the same order and with the same encoding, as the
+ * client's, so the browser reuses the preloaded download for the read.
+ */
+export function parameterSearchFileAddress(countryId: string, policyengineVersion: string): string {
+  const query = [
+    `country_id=${encodeURIComponent(publicApiCountryId(countryId))}`,
+    `policyengine_version=${encodeURIComponent(policyengineVersion)}`,
+    `format=${SUPPORTED_SEARCH_FILE_FORMAT}`,
+  ].join('&');
+  return `${BASE_URL}/v2/parameters/search-file?${query}`;
+}
 
 /**
  * The search file for a catalog version, in the format this app reads, as

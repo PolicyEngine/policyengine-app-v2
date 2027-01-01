@@ -210,6 +210,33 @@ describe("FlagshipReportPage on the v2 report routes, the report's Python code",
     ).not.toBeInTheDocument();
   });
 
+  test.each([
+    ['no release bundle', undefined],
+    ['a release bundle without the data release', { bundle_id: 'b3' }],
+  ])(
+    'given a result that names its data release and %s then the card and the code name it',
+    async (_, policyengine_bundle) => {
+      // Given
+      const result = {
+        ...createMockSocietyWideOutput(),
+        data_version: '2024.1.0',
+        ...(policyengine_bundle && { policyengine_bundle }),
+      };
+      stubEconomyReport({
+        report: { result } as unknown as Parameters<typeof v2EconomyReport>[0],
+      });
+
+      // When
+      renderPage(V2_ECONOMY_REPORT_ID, atRunInPythonTab(V2_REPORT_RUN_ID));
+
+      // Then
+      const section = await pythonCodeSection();
+      expect(await codeOf(section)).toMatch(/# Recorded release: .*Data 2024\.1\.0/);
+      expect(within(section).getByText(/, Data 2024\.1\.0, Dataset /)).toBeInTheDocument();
+      expect(within(section).queryByText(/Data release not recorded/)).not.toBeInTheDocument();
+    }
+  );
+
   test("given a link naming the report's older run then the code pins that run's versions", async () => {
     // Given
     stubEconomyReport();

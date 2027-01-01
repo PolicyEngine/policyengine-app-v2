@@ -1,7 +1,12 @@
-"use client";
+import { preloadParameterSearchFile } from "../preloadParameterSearchFile";
+import ReformsRoutePage from "./ReformsRoutePage";
 
-import ReformsPage from "@/pages/flagship/Reforms.page";
-
-export default function ReformsRoute() {
-  return <ReformsPage />;
+export default async function ReformsRoute({
+  params,
+}: {
+  params: Promise<{ countryId: string }>;
+}) {
+  const { countryId } = await params;
+  await preloadParameterSearchFile(countryId);
+  return <ReformsRoutePage />;
 }

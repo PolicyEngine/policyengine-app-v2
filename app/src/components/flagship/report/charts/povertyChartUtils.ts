@@ -3,9 +3,9 @@
  */
 
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import type { PovertyMeasure } from '@/libs/flagship/povertyMeasures';
 import type { CsvCell, CsvData } from '@/utils/chartUtils';
 
-type PovertyDepth = 'poverty' | 'deep_poverty';
 type PovertyRate = { baseline: number; reform: number };
 
 function relativeChange(rate?: PovertyRate): CsvCell {
@@ -29,7 +29,7 @@ const AGE_GROUP_CSV_LABELS = {
 /** `labels` names the age groups; the default is the v2 report's names. */
 export function getPovertyByAgeCsvRows(
   output: SocietyWideReportOutput,
-  depth: PovertyDepth = 'poverty',
+  depth: PovertyMeasure = 'poverty',
   labels: Record<keyof typeof AGE_GROUP_CSV_LABELS, string> = AGE_GROUP_CSV_LABELS
 ): CsvData {
   const impact = output.poverty[depth];
@@ -44,7 +44,7 @@ export function getPovertyByAgeCsvRows(
 
 export function getPovertyByGenderCsvRows(
   output: SocietyWideReportOutput,
-  depth: PovertyDepth = 'poverty'
+  depth: PovertyMeasure = 'poverty'
 ): CsvData {
   const genderImpact = output.poverty_by_gender?.[depth];
   const allImpact = output.poverty[depth];

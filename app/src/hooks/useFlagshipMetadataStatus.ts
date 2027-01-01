@@ -1,9 +1,11 @@
 import { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { usePageCatalogVersion } from '@/contexts/PageCatalogVersionContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { fetchMetadataThunk, metadataRequest } from '@/reducers/metadataReducer';
 import type { AppDispatch, RootState } from '@/store';
+import { reloadPage } from '@/utils/reloadPage';
 
 export type FlagshipMetadataStatus = 'loading' | 'error' | 'ready';
 
@@ -11,7 +13,9 @@ export type FlagshipMetadataStatus = 'loading' | 'error' | 'ready';
  * Where the model's metadata stands for the current country, for app v3
  * views that wait on it: still loading, failed, or ready. A failed fetch
  * is not tried again on its own (the loader runs once per country), so
- * `retry` asks for it again.
+ * `retry` asks for it again: the model catalog of the page's version, or,
+ * on the v2 routes when the page has no version (its server could not read
+ * it), the whole page again, so its server reads the version again.
  */
 export function useFlagshipMetadataStatus(): {
   status: FlagshipMetadataStatus;
@@ -20,6 +24,7 @@ export function useFlagshipMetadataStatus(): {
   retry: () => unknown;
 } {
   const countryId = useCurrentCountry();
+  const pageCatalogVersion = usePageCatalogVersion();
   const dispatch = useDispatch<AppDispatch>();
   const loading = useSelector((state: RootState) => state.metadata.loading);
   const error = useSelector((state: RootState) => state.metadata.error);
@@ -33,10 +38,15 @@ export function useFlagshipMetadataStatus(): {
       (state.metadata.routes ?? 'v1') === V3_API_ROUTES
   );
 
-  const retry = useCallback(
-    () => dispatch(fetchMetadataThunk(metadataRequest(countryId, V3_API_ROUTES))),
-    [dispatch, countryId]
-  );
+  const retry = useCallback(() => {
+    if (V3_API_ROUTES === 'v2' && pageCatalogVersion === null) {
+      reloadPage();
+      return undefined;
+    }
+    return dispatch(
+      fetchMetadataThunk(metadataRequest(countryId, V3_API_ROUTES, pageCatalogVersion ?? undefined))
+    );
+  }, [dispatch, countryId, pageCatalogVersion]);
 
   const status: FlagshipMetadataStatus =
     !loading && error ? 'error' : ready && !loading ? 'ready' : 'loading';

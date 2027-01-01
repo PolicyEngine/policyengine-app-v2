@@ -5,6 +5,7 @@ import {
   householdInputDescriptionOf,
   householdInputNameOf,
   householdTopicIcon,
+  UK_INPUT_SEARCH_TERMS,
 } from '@/components/flagship/report/household/householdPickerInputs';
 import HouseholdBuilderForm from '@/components/household/HouseholdBuilderForm';
 import type { CountryId } from '@/libs/countries';
@@ -102,6 +103,7 @@ export default function HouseholdBuilderPanel({
       suggestedVariables={suggestedVariables}
       suggestedLabel="Related to this reform"
       searchRanking="relevance"
+      variableSearchTerms={countryId === 'uk' ? UK_INPUT_SEARCH_TERMS : undefined}
       variableGroupOf={picker.groupOf}
       variableGroupOrder={HOUSEHOLD_VARIABLE_GROUPS}
       variableFilter={variableFilter}

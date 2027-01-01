@@ -6,6 +6,7 @@ import { Button, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
 import { reportYearLabel, reportYearSpanLabel } from '@/libs/flagship/draftLabels';
+import { povertyFigureWords } from '@/libs/flagship/povertyMeasures';
 import { currencySymbol, formatCurrencyAbbr } from '@/utils/formatters';
 import type { YearStatus } from './ReportYearSwitcher';
 
@@ -48,29 +49,37 @@ interface Row {
 /** On a published report's page, a table of more years than this has smaller type, so that its total stays in view. */
 const YEARS_IN_FULL_SIZE = 7;
 
-const ROWS: Row[] = [
-  {
-    label: 'People gaining income',
-    cell: (output) => {
-      const all = output.intra_decile.all;
-      return winnerShareMetric(
-        all['Gain more than 5%'] + all['Gain less than 5%'],
-        all['Lose more than 5%'] + all['Lose less than 5%']
-      ).value;
+/** The table's rows under the budget, named as the report's country has them. */
+function rowsFor(countryId: string): Row[] {
+  const poverty = povertyFigureWords(countryId);
+  return [
+    {
+      label: 'People gaining income',
+      cell: (output) => {
+        const all = output.intra_decile.all;
+        return winnerShareMetric(
+          all['Gain more than 5%'] + all['Gain less than 5%'],
+          all['Lose more than 5%'] + all['Lose less than 5%']
+        ).value;
+      },
     },
-  },
-  { label: 'Poverty', note: 'relative change', cell: (o) => relativeChange(o.poverty.poverty.all) },
-  {
-    label: 'Child poverty',
-    note: 'relative change',
-    cell: (o) => relativeChange(o.poverty.poverty.child),
-  },
-  {
-    label: 'Inequality (Gini)',
-    note: 'relative change',
-    cell: (o) => relativeChange(o.inequality?.gini),
-  },
-];
+    {
+      label: poverty.everyone,
+      note: poverty.rowNote,
+      cell: (o) => relativeChange(o.poverty.poverty.all),
+    },
+    {
+      label: poverty.children,
+      note: poverty.rowNote,
+      cell: (o) => relativeChange(o.poverty.poverty.child),
+    },
+    {
+      label: 'Inequality (Gini)',
+      note: poverty.changeNote,
+      cell: (o) => relativeChange(o.inequality?.gini),
+    },
+  ];
+}
 
 /**
  * A budget window's report, all its years at once. The budget adds up
@@ -272,7 +281,7 @@ export default function AllYearsView({
                 {budget ? money(budget.totals.budgetaryImpact, countryId) : '—'}
               </td>
             </tr>
-            {ROWS.map((row, index) => (
+            {rowsFor(countryId).map((row, index) => (
               <tr key={row.label} style={tableStyles.row(index + 1)}>
                 <th scope="row" style={tableStyles.rowName(labelStyle)}>
                   {row.label}

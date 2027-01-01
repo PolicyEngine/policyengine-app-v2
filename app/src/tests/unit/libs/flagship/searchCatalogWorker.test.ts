@@ -10,6 +10,7 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { withPageCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { MockSearchWorker } from '@/tests/fixtures/hooks/parameterSearchWorker';
 import { seedV2ModelCatalog, v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
@@ -41,7 +42,9 @@ describe("the search catalog's worker", () => {
 
   test('given a worker that fails after build-catalog then the page builds from the kept bytes without a second request', async () => {
     // Given: Build's catalog, built in the worker
-    const { result } = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper() });
+    const { result } = renderHook(() => useV3SearchCatalog(), {
+      wrapper: withPageCatalogVersion(v3Wrapper()),
+    });
     await waitFor(() => expect(result.current.status).toBe('ready'));
     const { searcher } = result.current;
     if (searcher.kind !== 'worker') {
@@ -77,7 +80,9 @@ describe("the search catalog's worker", () => {
     MockSearchWorker.runsRealHandler = false;
 
     // When
-    const { result } = renderHook(() => useV3SearchCatalog(), { wrapper: v3Wrapper() });
+    const { result } = renderHook(() => useV3SearchCatalog(), {
+      wrapper: withPageCatalogVersion(v3Wrapper()),
+    });
     await waitFor(() => expect(MockSearchWorker.instances[0]?.postMessage).toHaveBeenCalled());
     act(() => MockSearchWorker.instances[0].onerror?.());
 

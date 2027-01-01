@@ -6,18 +6,23 @@ import { CalculatorProviders } from "./providers";
 import { CountryProvider } from "@/contexts/CountryContext";
 import { LocationProvider } from "@/contexts/LocationContext";
 import { NavigationProvider } from "@/contexts/NavigationContext";
+import { PageCatalogVersionContext } from "@/contexts/PageCatalogVersionContext";
 import type { CountryId } from "@/libs/countries";
 
 /**
- * Provides CountryContext, NavigationContext, and LocationContext to the
- * shared components in app/src. The server layout has already rejected
- * unsupported countries, so `countryId` is always a supported one.
+ * Provides CountryContext, NavigationContext, LocationContext and the
+ * page's catalog version (PageCatalogVersionContext) to the shared
+ * components in app/src. The server layout has already rejected unsupported
+ * countries, so `countryId` is always a supported one.
  */
 export function CountryShell({
   countryId,
+  runningPolicyengineVersion,
   children,
 }: {
   countryId: CountryId;
+  /** API v2's running .py version as the server read it; null without one. */
+  runningPolicyengineVersion: string | null;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -46,7 +51,11 @@ export function CountryShell({
     <CountryProvider value={countryId}>
       <NavigationProvider value={navValue}>
         <LocationProvider value={locationValue}>
-          <CalculatorProviders>{children}</CalculatorProviders>
+          <PageCatalogVersionContext.Provider
+            value={runningPolicyengineVersion}
+          >
+            <CalculatorProviders>{children}</CalculatorProviders>
+          </PageCatalogVersionContext.Provider>
         </LocationProvider>
       </NavigationProvider>
     </CountryProvider>

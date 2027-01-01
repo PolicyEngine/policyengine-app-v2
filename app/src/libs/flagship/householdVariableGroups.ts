@@ -155,16 +155,29 @@ const MICRODATA_INPUT = new RegExp(
  */
 const UK_DEPRECATED_INPUTS = new Set(['pension_income']);
 
+/** Benefits the model takes as entered, apart from State Pension (retirement income). */
+export const UK_ENTERED_BENEFITS = new Map([
+  ['jsa_contrib_reported', "New Style Jobseeker's Allowance"],
+  ['esa_contrib_reported', 'New Style Employment and Support Allowance'],
+  ['maternity_allowance_reported', 'Maternity Allowance'],
+  ['bsp_reported', 'Bereavement Support Payment'],
+  ['widowed_parents_allowance_reported', "Widowed Parent's Allowance"],
+  ['war_widows_pension_reported', "War Widow's or Widower's Pension"],
+  ['iidb_reported', 'Industrial Injuries Disablement Benefit'],
+  ['afcs_reported', 'Armed Forces Compensation Scheme or War Disablement Pension'],
+  ['incapacity_benefit_reported', 'Incapacity Benefit'],
+  ['council_tax_benefit_reported', 'Council Tax Reduction already received'],
+]);
+
 /**
  * UK inputs the dataset supplies and a reader does not know for a
- * household: imputed wealth totals, a gain before behavioural response,
+ * household: imputed wealth totals,
  * VAT and tenancy-lifetime ratios, the Living Costs and Food Survey's
  * spending categories, NHS visit counts, transport usage series, and an
  * eligibility flag the model derives.
  */
 const UK_DATASET_INPUTS = new RegExp(
   [
-    '^capital_gains_before_response$',
     '^(gross_financial|net_financial|corporate)_wealth$',
     '^full_rate_vat_expenditure_rate$',
     '^cumulative_(residential|non_residential)_rent$',
@@ -182,6 +195,13 @@ const UK_DATASET_INPUTS = new RegExp(
  * dataset supplies, and inputs the model keeps only for old API callers.
  */
 export function describesAHousehold(variable: VariableInfo, countryId: string): boolean {
+  if (
+    variable.name === 'state_pension_reported' ||
+    variable.name === 'capital_gains_before_response' ||
+    UK_ENTERED_BENEFITS.has(variable.name)
+  ) {
+    return countryId === 'uk';
+  }
   const module = variable.moduleName ?? '';
   return !(
     /^deprecated/i.test(variable.documentation ?? '') ||
@@ -228,7 +248,7 @@ const UK_RULES: Array<[HouseholdVariableGroup, IncomeSubgroup | null, RegExp]> =
     'Investments',
     /^(savings_interest_income|individual_savings_account_interest_income|dividend_income|property_income|property_rental_income|property_finance_costs|property_finance_costs_brought_forward|other_investment_income|sublet_income)$|^capital_gains_/,
   ],
-  ['Income', 'Retirement', /^(private_pension_income|pension_income)$/],
+  ['Income', 'Retirement', /^(private_pension_income|pension_income|state_pension_reported)$/],
   [
     'Income',
     'Other income',
@@ -272,6 +292,9 @@ function ukRule(variable: VariableInfo) {
 
 /** A UK input's group, by its name. */
 export function ukHouseholdVariableGroup(variable: VariableInfo): HouseholdVariableGroup {
+  if (UK_ENTERED_BENEFITS.has(variable.name)) {
+    return 'Benefits and taxes';
+  }
   return ukRule(variable)?.[0] ?? 'Other';
 }
 

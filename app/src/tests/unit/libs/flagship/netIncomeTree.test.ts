@@ -69,14 +69,10 @@ test('excluding an unchanged tax from deductions raises net income', () => {
   expect(run.netIncome.baseline - run.netIncome.reform).toBe(-3000);
 });
 
-test('given council tax already left out then only its label changes', () => {
+test('given council tax already left out then its row keeps its name and amounts', () => {
   const baseline = MERTON_PARENT_RESULT;
   const reform = MERTON_PARENT_WITHOUT_COUNCIL_TAX_RESULT;
   const run = explain(baseline, reform, 'council_tax');
-  expect(run.explanations).toEqual([]);
-  expect(run.changes).toEqual(
-    compareHouseholds(baseline, reform, YEAR, 'uk').changes.map((line) =>
-      line.id === 'council_tax' ? { ...line, label: 'The reform excludes Council Tax' } : line
-    )
-  );
+  expect(run.explanations).toEqual(['The reform excludes Council Tax']);
+  expect(run.changes).toEqual(compareHouseholds(baseline, reform, YEAR, 'uk').changes);
 });

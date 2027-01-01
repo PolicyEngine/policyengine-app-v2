@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { fetchParameterSearchFileBytes } from '@/api/publicApi/searchFile';
+import { usePageCatalogVersion } from '@/contexts/PageCatalogVersionContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import type { ParameterSearcher } from '@/hooks/useParameterSearch';
@@ -19,7 +20,6 @@ import {
   selectParameterSearchIndex,
   type ParameterSearchEntry,
 } from '@/libs/parameterSearch';
-import { selectV2CatalogVersion } from '@/reducers/metadataReducer';
 import type { RootState } from '@/store';
 
 /**
@@ -28,10 +28,11 @@ import type { RootState } from '@/store';
  * addable paths, and each folder's label.
  *
  * On the v1 routes these come from the whole metadata (as before). On the
- * v2 routes they come from the catalog version's search file, which loads
- * in the background once the small model catalog is in; until it arrives
- * the status is 'loading' and nothing is offered. Build's catalog is built
- * in the search worker, which keeps the index and answers its searches.
+ * v2 routes they come from the search file of the version the page's server
+ * read (PageCatalogVersionContext), which starts loading as soon as the page
+ * renders, without waiting for the model catalog; until it arrives the
+ * status is 'loading' and nothing is offered. Build's catalog is built in
+ * the search worker, which keeps the index and answers its searches.
  */
 export interface V3SearchCatalog {
   status: 'loading' | 'error' | 'ready';
@@ -220,7 +221,7 @@ function useV2SearchCatalog({
 }: V3SearchCatalogOptions = {}): V3SearchCatalog {
   const countryId = useCurrentCountry();
   const metadata = useFlagshipMetadataStatus();
-  const policyengineVersion = useSelector(selectV2CatalogVersion);
+  const policyengineVersion = usePageCatalogVersion();
   const queryClient = useQueryClient();
   // The date of the catalog the page already shows, so every component of
   // one Build visit reads one catalog, even one that mounts after midnight;
@@ -340,14 +341,17 @@ export const useV3SearchCatalog: (options?: V3SearchCatalogOptions) => V3SearchC
 
 /**
  * Starts the search file's download once a v3 page has rendered, so it is
- * in by the time someone searches. It keeps only the file's bytes: a page
- * that shows no search (Reforms, the households pages, Bills) starts no
- * worker and builds no catalog. Nothing on the v1 routes, where the whole
- * metadata already holds what search reads.
+ * in by the time someone searches: the file of the version the page's
+ * server read, without waiting for the model catalog. Build, Reforms and
+ * Households have already preloaded it in their HTML, and this read uses
+ * that download. It keeps only the file's bytes: a page that shows no
+ * search (Reforms, the households pages, Bills) starts no worker and
+ * builds no catalog. Nothing on the v1 routes, where the whole metadata
+ * already holds what search reads.
  */
 function useV2SearchFileInBackground(): void {
   const countryId = useCurrentCountry();
-  const policyengineVersion = useSelector(selectV2CatalogVersion);
+  const policyengineVersion = usePageCatalogVersion();
   const queryClient = useQueryClient();
   useEffect(() => {
     if (policyengineVersion === null) {

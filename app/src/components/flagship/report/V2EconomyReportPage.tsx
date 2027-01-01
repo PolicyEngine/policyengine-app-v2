@@ -95,7 +95,7 @@ import {
 import { parseSharedChart } from '@/libs/flagship/sharedCharts';
 import { linkedHouseholdReports, type LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 import type { RootState } from '@/store';
-import { recordedBundle } from '@/utils/executionBundle';
+import { economyRelease, recordedBundle } from '@/utils/executionBundle';
 import {
   getEconomyReproducibilityCode,
   getEconomyReproductionUnavailableReason,
@@ -962,8 +962,9 @@ export default function V2EconomyReportPage({
   // figure leads isn't known, so the code waits for them too.
   const sidesLoaded = sideValues.status === 'ready' && !provisionsLoading;
   const bundle = recordedBundle(report?.result, report?.run, report);
+  const release = economyRelease(bundle, report?.result);
   const reproduction: EconomyReproduction = {
-    policyengineBundle: bundle,
+    policyengineBundle: release,
     currentLawOnly,
     includeDataFrame,
     countryId,
@@ -1004,7 +1005,7 @@ export default function V2EconomyReportPage({
         lines={getEconomyReproducibilityCode(reproduction)}
         unavailableReason={unavailableReason}
         policyengineVersion={reproduction.policyengineVersion}
-        policyengineBundle={bundle}
+        policyengineBundle={release}
         modelVersion={reproduction.countryPackageVersion}
         datasetName={reproduction.datasetName}
       />

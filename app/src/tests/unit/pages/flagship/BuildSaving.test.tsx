@@ -30,6 +30,7 @@ import {
   US_SEARCH_FILE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import { savedDynamic } from '@/tests/fixtures/api/savedDynamicMocks';
+import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { US_INCOME_ELASTICITY_SET } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -136,7 +137,9 @@ function stubCatalog(beforeParametersAnswer: (names: string[]) => Promise<void> 
 function renderPage() {
   return render(
     <QueryClientProvider client={testQueryClient()}>
-      <BuildPage />
+      <PageWithCatalogVersion>
+        <BuildPage />
+      </PageWithCatalogVersion>
     </QueryClientProvider>
   );
 }

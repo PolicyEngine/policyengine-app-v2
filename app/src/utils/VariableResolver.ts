@@ -352,7 +352,8 @@ export function removeVariableFromEntity(
 }
 
 /**
- * Get all input variables from metadata (excluding hidden and computed)
+ * The UK State Pension can be entered even though its carry-forward
+ * formula makes the catalogue classify it as computed.
  */
 export function getInputVariables(metadata: any): VariableInfo[] {
   if (!metadata.variables) {
@@ -361,5 +362,10 @@ export function getInputVariables(metadata: any): VariableInfo[] {
 
   return Object.values(metadata.variables)
     .map((v: any) => getNormalizedVariableMetadata(v))
-    .filter((v: any) => v.isInputVariable && !v.hiddenInput);
+    .filter(
+      (v) =>
+        !v.hiddenInput &&
+        (v.isInputVariable ||
+          (metadata.currentCountry === 'uk' && v.name === 'state_pension_reported'))
+    );
 }
