@@ -216,7 +216,8 @@ export default function RunComparisonBarChart({
     positions.map((position, index) => (labelled[index] ? barOf(position).label : '')),
     { width: plotWidth, height: plotHeight },
     undefined,
-    labelled
+    labelled,
+    runCount
   );
   /** One run's part of the layout, by category. */
   const runLayout = (

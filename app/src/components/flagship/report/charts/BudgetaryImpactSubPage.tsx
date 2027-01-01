@@ -1,7 +1,12 @@
 import { useSelector } from 'react-redux';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { ChartContainer } from '@/components/ChartContainer';
-import { computeWaterfallData, type WaterfallDatum, type WaterfallItem } from '@/components/charts';
+import {
+  ChartWatermark,
+  computeWaterfallData,
+  type WaterfallDatum,
+  type WaterfallItem,
+} from '@/components/charts';
 import {
   formatUnitAmount,
   MINUS,
@@ -186,7 +191,7 @@ function BudgetComparison({
       : value >= 0
         ? colors.primary[500]
         : colors.gray[600];
-  return (
+  const chart = (
     <RunComparisonBarChart
       categories={kept.map((index) => everyCategory[0][index].name)}
       runs={chartRuns}
@@ -197,5 +202,19 @@ function BudgetComparison({
       zeroLine
       height={height}
     />
+  );
+  // The watermark under the chart, as the single run's waterfall has it.
+  return height === undefined ? (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div style={{ flex: 1, minHeight: 0 }}>{chart}</div>
+      <div style={{ flexShrink: 0 }}>
+        <ChartWatermark />
+      </div>
+    </div>
+  ) : (
+    <div>
+      {chart}
+      <ChartWatermark />
+    </div>
   );
 }

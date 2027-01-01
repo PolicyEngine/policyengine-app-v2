@@ -89,6 +89,8 @@ export default function RunFigureCards({
         <ReportCard key={section.title} title={section.title} icon={section.icon}>
           <ReportTableScroll>
             <table
+              // One set of column widths from the small breakpoint up, so the cards' columns line up.
+              className="tw:table-auto tw:sm:table-fixed"
               style={tableStyles.table({
                 width: '100%',
                 borderCollapse: 'collapse',
@@ -96,6 +98,12 @@ export default function RunFigureCards({
                 fontFamily: typography.fontFamily.primary,
               })}
             >
+              <colgroup>
+                <col style={{ width: '30%' }} />
+                <col style={{ width: '26%' }} />
+                <col style={{ width: '26%' }} />
+                <col style={{ width: '18%' }} />
+              </colgroup>
               <thead>
                 <tr>
                   <th
@@ -105,7 +113,12 @@ export default function RunFigureCards({
                     {section.namesHeading}
                   </th>
                   {[oldestKey, newestKey, 'Difference'].map((heading) => (
-                    <th key={heading} scope="col" style={tableStyles.head(headCell)}>
+                    <th
+                      key={heading}
+                      scope="col"
+                      // A run's name may take two lines in a narrow card.
+                      style={tableStyles.head({ ...headCell, whiteSpace: 'normal' })}
+                    >
                       {heading}
                     </th>
                   ))}
