@@ -68,8 +68,7 @@ export default function AddParameterBar({
   const editor = useDraftListEditor();
   const assumptions = editor.noun === 'assumption';
   const { catalog } = editor;
-  const { entries, clusters, entriesByPath, addablePaths } = catalog;
-  const searchIndex = catalog.index;
+  const { entries, entriesByPath, addablePaths } = catalog;
   const stateLabels = useSelector(getStateLabels);
   // Current-law values, for the parameters loaded so far on the v2 routes.
   const { parameters } = editor;
@@ -203,9 +202,8 @@ export default function AddParameterBar({
     >
       <ParameterSearchBox
         entries={entries}
-        clusters={clusters}
         stateLabels={stateLabels}
-        index={searchIndex}
+        searcher={catalog.searcher}
         onSelect={(entry, searchPick) => {
           trackParameterSearchSelected({ countryId, ...searchPick });
           pick(entry);

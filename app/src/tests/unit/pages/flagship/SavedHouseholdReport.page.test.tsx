@@ -23,6 +23,7 @@ import {
   markDraftRun,
   startDraftReform,
 } from '@/libs/draftReform';
+import { householdResultRowVariables } from '@/libs/flagship/householdRun';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
@@ -37,6 +38,8 @@ import {
   v2DynamicItem,
 } from '@/tests/fixtures/api/savedDynamicMocks';
 import {
+  calculationOutput,
+  US_SINGLE_PARENT_REFORM_SITUATION,
   V2_CALCULATION_COUNTRY_PACKAGE_VERSION,
   V2_CALCULATION_POLICYENGINE_VERSION,
   V2_SPM_CONFIG,
@@ -55,6 +58,7 @@ import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { A_MINUTE_LATER_MS, returnToWindowLater } from '@/tests/fixtures/hooks/windowFocusMocks';
 import {
   storedV2Household,
   US_SINGLE_PARENT_V2_BODY,
@@ -118,6 +122,8 @@ const mockListRuns = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 const mockFetchPolicy = vi.fn();
 const mockFetchDynamic = vi.fn();
+/** Each run's read for the Run history (`fetchV2HouseholdReport`). */
+const mockFetchHouseholdRun = vi.fn();
 /**
  * Whether the model assumptions' category has loaded, as on API v2's
  * routes: on API v1's, which these tests use, it is empty, so the
@@ -164,6 +170,7 @@ vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2HouseholdReports')>()),
   waitForV2HouseholdReport: (...args: unknown[]) => mockWaitForReport(...args),
   completeV2HouseholdReport: (...args: unknown[]) => mockCompleteReport(...args),
+  fetchV2HouseholdReport: (...args: unknown[]) => mockFetchHouseholdRun(...args),
 }));
 vi.mock('@/api/v2Reports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Reports')>()),
@@ -432,6 +439,13 @@ describe('SavedHouseholdReportPage', () => {
     );
     mockFetchPolicy.mockResolvedValue(reformPolicyItem);
     mockFetchDynamic.mockResolvedValue(v2DynamicItem());
+    // The Run history's read of each run: the re-run's, else the saved report's run.
+    mockFetchHouseholdRun.mockImplementation(
+      async (_countryId: string, _reportId: string, { runId }: { runId?: string | null } = {}) =>
+        runId === V2_HOUSEHOLD_RERUN_ID
+          ? rerunHouseholdReportItem('succeeded')
+          : householdReportItem()
+    );
     mockModelAssumptionsLoaded = false;
   });
 
@@ -1706,6 +1720,41 @@ describe('SavedHouseholdReportPage', () => {
 
     const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
 
+    /** The Run history tab's table, once it shows. */
+    const findHistoryTable = () => screen.findByRole('table', { name: 'Run history' });
+    /** The rows of a table under its column names. */
+    const bodyRows = (table: HTMLElement) => within(table).getAllByRole('row').slice(1);
+    /** Each row's cells' text, its name first. */
+    const rowTexts = (table: HTMLElement) =>
+      bodyRows(table).map((row) =>
+        Array.from(row.querySelectorAll('th, td')).map((cell) => cell.textContent)
+      );
+    const SHOWN_RUN_KEY = `December 3, 2026 · policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION}`;
+    const OTHER_RUN_KEY = `December 10, 2026 · policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION}`;
+
+    /** The re-run's report, in which the reform leaves the household `netIncome` a year. */
+    function rerunWithNetIncome(netIncome: number): V2HouseholdReportItem {
+      const item = rerunHouseholdReportItem('succeeded');
+      const reformHousehold = US_SINGLE_PARENT_REFORM_SITUATION;
+      return {
+        ...item,
+        result: {
+          ...item.result!,
+          reform: calculationOutput({
+            household: {
+              ...reformHousehold,
+              households: {
+                'household-1': {
+                  ...reformHousehold.households['household-1'],
+                  household_net_income: { [V2_CODEC_YEAR]: netIncome },
+                },
+              },
+            } as never,
+          }),
+        },
+      };
+    }
+
     /** The report's runs, newest first: a later run, then the one the saved report shows. */
     function listTwoRuns() {
       mockListRuns.mockResolvedValue({
@@ -1745,11 +1794,9 @@ describe('SavedHouseholdReportPage', () => {
       renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
 
       // Then
-      const history = await screen.findByRole('list', { name: 'Run history' });
+      const history = await findHistoryTable();
       expect(
-        within(history)
-          .getAllByRole('listitem')
-          .map((entry) => entry.textContent)
+        bodyRows(history).map((row) => within(row).getAllByRole('cell')[0].textContent)
       ).toEqual([OTHER_RUN_ENTRY, SHOWN_RUN_ENTRY]);
       expect(
         within(history)
@@ -1761,6 +1808,297 @@ describe('SavedHouseholdReportPage', () => {
         'true'
       );
       expect(screen.queryByRole('button', { name: RESULT_CARD })).not.toBeInTheDocument();
+    });
+
+    test("given the Run history tab of a household report then each succeeded run's row gives its net income change in the Overview's words under Household impact", async () => {
+      // Given: the shown run's reform leaves the household $13,500, the re-run's $14,000
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+
+      // Then
+      const history = await findHistoryTable();
+      expect(
+        within(history)
+          .getAllByRole('columnheader')
+          .map((heading) => heading.textContent)
+      ).toEqual(['Run', 'Household impact', 'Compare versions']);
+      await waitFor(() =>
+        expect(rowTexts(history).map((cells) => cells[1])).toEqual([
+          '$2,000 annual net income gain',
+          '$1,500 annual net income gain',
+        ])
+      );
+      expect(mockFetchHouseholdRun).toHaveBeenCalledTimes(1);
+      expect(mockFetchHouseholdRun.mock.calls[0][2]).toMatchObject({
+        runId: V2_HOUSEHOLD_RERUN_ID,
+      });
+    });
+
+    test('given two household runs checked then the Net income and What changes cards compare the oldest and newest checked runs', async () => {
+      // Given
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+      const history = await findHistoryTable();
+      await waitFor(() =>
+        expect(
+          within(history)
+            .getAllByRole('checkbox')
+            .every((box) => !box.hasAttribute('disabled'))
+        ).toBe(true)
+      );
+
+      // When
+      for (const box of within(history).getAllByRole('checkbox')) {
+        await user.click(box);
+      }
+
+      // Then
+      expect(screen.getByRole('heading', { name: 'Comparing 2 versions' })).toBeInTheDocument();
+      const netIncome = within(screen.getByRole('region', { name: 'Net income' })).getByRole(
+        'table'
+      );
+      expect(
+        within(netIncome)
+          .getAllByRole('columnheader')
+          .slice(1)
+          .map((heading) => heading.textContent)
+      ).toEqual([SHOWN_RUN_KEY, OTHER_RUN_KEY, 'Difference']);
+      expect(rowTexts(netIncome)).toEqual([
+        ['Current law', '$12,000', '$12,000', 'No change'],
+        ['Reform', '$13,500', '$14,000', '+$500'],
+        ['Change', '+$1,500', '+$2,000', '+$500'],
+      ]);
+      const changes = within(screen.getByRole('region', { name: 'What changes' })).getByRole(
+        'table'
+      );
+      expect(rowTexts(changes).at(-1)).toEqual(['Net income', '+$1,500', '+$2,000', '+$500']);
+      expect(mockWaitForReport).toHaveBeenCalledTimes(1);
+    });
+
+    test("given the shown run's results can't be completed then its Run history row says Unavailable, with its box disabled", async () => {
+      // Given
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      mockCompleteReport.mockRejectedValue(new Error('The calculation could not be reached.'));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+
+      // Then
+      const history = await findHistoryTable();
+      await waitFor(() =>
+        expect(rowTexts(history).map((cells) => cells[1])).toEqual([
+          '$2,000 annual net income gain',
+          'Unavailable',
+        ])
+      );
+      expect(within(history).getAllByRole('checkbox')[1]).toBeDisabled();
+    });
+
+    test("given the report's saved household can't be read then each run's Run history row says Unavailable", async () => {
+      // Given
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      mockFetchStoredHousehold.mockRejectedValue(new Error('The household could not be read.'));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+
+      // Then
+      const history = await findHistoryTable();
+      await waitFor(() =>
+        expect(rowTexts(history).map((cells) => cells[1])).toEqual(['Unavailable', 'Unavailable'])
+      );
+    });
+
+    test('given the page calculated a variable the shown run lacked then the comparison reads that run as it was stored, as it reads the others', async () => {
+      // Given: the page's completion adds local income tax to the shown run's reform side
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      mockCompleteReport.mockImplementation(async (report: V2HouseholdReportItem) => {
+        const taxUnits = Object.fromEntries(
+          Object.entries(US_SINGLE_PARENT_REFORM_SITUATION.tax_units).map(([name, unit]) => [
+            name,
+            { ...unit, local_income_tax: { [V2_CODEC_YEAR]: 100 } },
+          ])
+        );
+        return {
+          ...report,
+          result: {
+            ...report.result!,
+            reform: calculationOutput({
+              household: { ...US_SINGLE_PARENT_REFORM_SITUATION, tax_units: taxUnits } as never,
+            }),
+          },
+        };
+      });
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+      const history = await findHistoryTable();
+      await waitFor(() =>
+        expect(
+          within(history)
+            .getAllByRole('checkbox')
+            .every((box) => !box.hasAttribute('disabled'))
+        ).toBe(true)
+      );
+
+      // When
+      for (const box of within(history).getAllByRole('checkbox')) {
+        await user.click(box);
+      }
+
+      // Then: neither run's stored result holds local income tax
+      const changes = within(screen.getByRole('region', { name: 'What changes' })).getByRole(
+        'table'
+      );
+      expect(rowTexts(changes).map(([name]) => name)).not.toContain('Local income tax');
+    });
+
+    test('given a household run read once then a failed re-read of it keeps its figure', async () => {
+      // Given
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      const { queryClient } = renderSavedReport({
+        link: SAVED_REPORT_ID,
+        search: `?tab=${RUN_HISTORY_TAB}`,
+      });
+      const history = await findHistoryTable();
+      await waitFor(() => expect(rowTexts(history)[0][1]).toBe('$2,000 annual net income gain'));
+
+      // When
+      mockFetchHouseholdRun.mockRejectedValue(new Error('The report could not be reached.'));
+      await act(() => queryClient.refetchQueries({ queryKey: ['v2-household-report-run'] }));
+      // react-query tells the page of the failure after the refetch settles.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+      // Then
+      const runReads = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: ['v2-household-report-run'] });
+      expect(runReads.map((read) => read.state.status)).toEqual(['error']);
+      expect(rowTexts(history)[0][1]).toBe('$2,000 annual net income gain');
+      expect(within(history).getAllByRole('checkbox')[0]).not.toBeDisabled();
+    });
+
+    test('given a household run read once then returning to the browser tab a minute later reads it no more', async () => {
+      // Given
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+      const history = await findHistoryTable();
+      await waitFor(() => expect(rowTexts(history)[0][1]).toBe('$2,000 annual net income gain'));
+
+      // When
+      await returnToWindowLater(A_MINUTE_LATER_MS);
+
+      // Then: a succeeded run's result doesn't change
+      expect(mockFetchHouseholdRun).toHaveBeenCalledTimes(1);
+    });
+
+    test("given the shown run's stored result lacks a row's amounts then the comparison gives that run a dash there, not a difference", async () => {
+      // Given: the shown run, calculated on an older model, has no Earned Income Tax Credit
+      const withoutEitc = (side: V2HouseholdCalculationOutput) => {
+        const taxUnits = side.household.tax_units as Record<string, Record<string, unknown>>;
+        return {
+          ...side,
+          household: {
+            ...side.household,
+            tax_units: Object.fromEntries(
+              Object.entries(taxUnits).map(([name, { eitc: _eitc, ...unit }]) => [name, unit])
+            ),
+          },
+        } as V2HouseholdCalculationOutput;
+      };
+      const shown = householdReportItem();
+      const calculated = householdResultRowVariables('us').filter((name) => name !== 'eitc');
+      mockWaitForReport.mockResolvedValue({
+        ...shown,
+        result: {
+          baseline: withoutEitc(shown.result!.baseline as V2HouseholdCalculationOutput),
+          reform: withoutEitc(shown.result!.reform as V2HouseholdCalculationOutput),
+        },
+        calculated_variables: { baseline: calculated, reform: calculated },
+      });
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+      const history = await findHistoryTable();
+      await waitFor(() =>
+        expect(
+          within(history)
+            .getAllByRole('checkbox')
+            .every((box) => !box.hasAttribute('disabled'))
+        ).toBe(true)
+      );
+
+      // When
+      for (const box of within(history).getAllByRole('checkbox')) {
+        await user.click(box);
+      }
+
+      // Then: the oldest column is the shown run's
+      const changes = within(screen.getByRole('region', { name: 'What changes' })).getByRole(
+        'table'
+      );
+      const eitcRow = rowTexts(changes).find(([name]) => name === 'Earned Income Tax Credit');
+      expect(eitcRow).toEqual([
+        'Earned Income Tax Credit',
+        '—',
+        expect.stringMatching(/^\+\$/),
+        '—',
+      ]);
+    });
+
+    test('given the oldest checked run changes a row the newest does not then "Other" stays the last row before Net income', async () => {
+      // Given: the shown, older run's reform also sets local income tax; the newer run's doesn't
+      const shown = householdReportItem();
+      const taxUnits = Object.fromEntries(
+        Object.entries(US_SINGLE_PARENT_REFORM_SITUATION.tax_units).map(([name, unit]) => [
+          name,
+          { ...unit, local_income_tax: { [V2_CODEC_YEAR]: 100 } },
+        ])
+      );
+      mockWaitForReport.mockResolvedValue({
+        ...shown,
+        result: {
+          ...shown.result!,
+          reform: calculationOutput({
+            household: { ...US_SINGLE_PARENT_REFORM_SITUATION, tax_units: taxUnits } as never,
+          }),
+        },
+      });
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+      const history = await findHistoryTable();
+      await waitFor(() =>
+        expect(
+          within(history)
+            .getAllByRole('checkbox')
+            .every((box) => !box.hasAttribute('disabled'))
+        ).toBe(true)
+      );
+
+      // When
+      for (const box of within(history).getAllByRole('checkbox')) {
+        await user.click(box);
+      }
+
+      // Then
+      const changes = within(screen.getByRole('region', { name: 'What changes' })).getByRole(
+        'table'
+      );
+      const names = rowTexts(changes).map(([name]) => name);
+      expect(names).toContain('Local income tax');
+      expect(names.slice(-2)).toEqual(['Other', 'Net income']);
     });
 
     test('given an address naming an economy report’s Breakdowns tab then the Overview opens, with no such tab', async () => {
@@ -1785,7 +2123,7 @@ describe('SavedHouseholdReportPage', () => {
         link: SAVED_REPORT_ID,
         search: `?tab=${RUN_HISTORY_TAB}`,
       });
-      await screen.findByRole('list', { name: 'Run history' });
+      await findHistoryTable();
 
       // When
       openAt('');

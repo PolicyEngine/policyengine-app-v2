@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
+import { v2SearchFileBytesKey } from '@/hooks/useV3SearchCatalog';
 import { clearMetadata, fetchMetadataThunk, metadataRequest } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -17,7 +18,12 @@ import {
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import {
+  searchFileByteLength,
+  US_SEARCH_FILE,
+} from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
+import { MockSearchWorker } from '@/tests/fixtures/hooks/parameterSearchWorker';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -48,9 +54,11 @@ describe('WorkspaceLayout with v3 on the v2 routes', () => {
     // When
     render(
       <QueryClientProvider client={testQueryClient()}>
-        <WorkspaceLayout>
-          <p>Page content</p>
-        </WorkspaceLayout>
+        <PageWithCatalogVersion>
+          <WorkspaceLayout>
+            <p>Page content</p>
+          </WorkspaceLayout>
+        </PageWithCatalogVersion>
       </QueryClientProvider>
     );
 
@@ -62,13 +70,44 @@ describe('WorkspaceLayout with v3 on the v2 routes', () => {
     ).toBe(TEST_POLICYENGINE_VERSION);
   });
 
+  test("given a page without search then the search file's bytes are kept and no catalog worker starts", async () => {
+    // Given
+    MockSearchWorker.reset();
+    MockSearchWorker.runsRealHandler = true;
+    vi.stubGlobal('Worker', MockSearchWorker);
+    const queryClient = testQueryClient();
+
+    // When: a page that shows no search, such as Reforms, renders in the layout
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PageWithCatalogVersion>
+          <WorkspaceLayout>
+            <p>Page content</p>
+          </WorkspaceLayout>
+        </PageWithCatalogVersion>
+      </QueryClientProvider>
+    );
+
+    // Then
+    const bytesKey = v2SearchFileBytesKey('us', TEST_POLICYENGINE_VERSION);
+    await waitFor(() => expect(queryClient.getQueryData(bytesKey)).toBeDefined());
+    expect(requestsTo(fetchStub, SEARCH_FILE_PATH)).toHaveLength(1);
+    expect(queryClient.getQueryData<ArrayBuffer>(bytesKey)!.byteLength).toBe(
+      searchFileByteLength(US_SEARCH_FILE)
+    );
+    expect(MockSearchWorker.instances).toHaveLength(0);
+    MockSearchWorker.reset();
+  });
+
   test('given a page renders then the catalog version variables load behind it, once', async () => {
     // When
     render(
       <QueryClientProvider client={testQueryClient()}>
-        <WorkspaceLayout>
-          <p>Page content</p>
-        </WorkspaceLayout>
+        <PageWithCatalogVersion>
+          <WorkspaceLayout>
+            <p>Page content</p>
+          </WorkspaceLayout>
+        </PageWithCatalogVersion>
       </QueryClientProvider>
     );
 
@@ -84,9 +123,11 @@ describe('WorkspaceLayout with v3 on the v2 routes', () => {
 function renderLayout() {
   return render(
     <QueryClientProvider client={testQueryClient()}>
-      <WorkspaceLayout>
-        <p>Page content</p>
-      </WorkspaceLayout>
+      <PageWithCatalogVersion>
+        <WorkspaceLayout>
+          <p>Page content</p>
+        </WorkspaceLayout>
+      </PageWithCatalogVersion>
     </QueryClientProvider>
   );
 }
@@ -101,7 +142,7 @@ describe('WorkspaceLayout while the model catalog loads, on the v2 routes', () =
     // Given
     stubPublicApiFetch({ '/v2/model-catalog': () => new Promise<Response>(() => {}) });
     store.dispatch(clearMetadata());
-    void store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    void store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION)));
 
     // When
     renderLayout();
@@ -124,7 +165,9 @@ describe('WorkspaceLayout while the model catalog loads, on the v2 routes', () =
       },
     });
     store.dispatch(clearMetadata());
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(
+      fetchMetadataThunk(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION))
+    );
     renderLayout();
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load the model');
 

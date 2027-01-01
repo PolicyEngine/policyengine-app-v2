@@ -47,6 +47,43 @@ const bodyCell: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+/** A column of the budget window's table: its name and the figure of each row it reads. */
+export interface BudgetWindowColumn {
+  label: string;
+  value: (row: BudgetWindowYear) => number;
+}
+
+/**
+ * The budget window's columns: a state column only where a state figure
+ * exists (a state run, or a federal reform that moves state revenue too),
+ * then benefit spending and the budgetary impact.
+ */
+export function budgetWindowColumns(
+  countryId: string,
+  region: string | undefined,
+  rows: readonly BudgetWindowYear[]
+): BudgetWindowColumn[] {
+  const showState =
+    countryId === 'us' &&
+    (!!region?.startsWith('state/') ||
+      rows.some((row) => Math.abs(row.stateTaxRevenueImpact) >= NEGLIGIBLE));
+  return [
+    showState
+      ? { label: 'Federal tax revenue', value: (row) => row.federalTaxRevenueImpact }
+      : { label: 'Tax revenue', value: (row) => row.taxRevenueImpact },
+    ...(showState
+      ? [
+          {
+            label: 'State tax revenue',
+            value: (row: BudgetWindowYear) => row.stateTaxRevenueImpact,
+          },
+        ]
+      : []),
+    { label: 'Benefit spending', value: (row) => row.benefitSpendingImpact },
+    { label: 'Budgetary impact', value: (row) => row.budgetaryImpact },
+  ];
+}
+
 /** "Scoring 2026, 2027 (0 of 10 complete)..." reads without its trailing dots. */
 const progressDetail = (message?: string | null) =>
   message ? message.replace(/[.…]+$/, '') : undefined;
@@ -90,27 +127,7 @@ export default function BudgetWindowCard({
   };
 
   const rows = result ? [...result.annualImpacts, result.totals] : [];
-  // A state column only where a state figure exists: a state run, or a
-  // federal reform that moves state revenue too.
-  const showState =
-    countryId === 'us' &&
-    (!!region?.startsWith('state/') ||
-      rows.some((row) => Math.abs(row.stateTaxRevenueImpact) >= NEGLIGIBLE));
-  const columns: Array<{ label: string; value: (row: BudgetWindowYear) => number }> = [
-    showState
-      ? { label: 'Federal tax revenue', value: (row) => row.federalTaxRevenueImpact }
-      : { label: 'Tax revenue', value: (row) => row.taxRevenueImpact },
-    ...(showState
-      ? [
-          {
-            label: 'State tax revenue',
-            value: (row: BudgetWindowYear) => row.stateTaxRevenueImpact,
-          },
-        ]
-      : []),
-    { label: 'Benefit spending', value: (row) => row.benefitSpendingImpact },
-    { label: 'Budgetary impact', value: (row) => row.budgetaryImpact },
-  ];
+  const columns = budgetWindowColumns(countryId, region, rows);
 
   const lastYear = (params: { startYear: number; windowSize: number }) =>
     params.startYear + params.windowSize - 1;

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
+import { budgetWindowTotalMetric } from '@/components/flagship/ReportContents';
 import { budgetWindowQueryKey, type PolledBudgetWindow } from '@/hooks/useBudgetWindow';
 import { BUDGET_WINDOW_CHECK_FAILURE } from '@/tests/fixtures/hooks/useBudgetWindowMocks';
 
@@ -131,5 +132,22 @@ describe('BudgetWindowSummary', () => {
     expect(await screen.findByText('Calculating · 0%')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(mockFetchBudgetWindow).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('budgetWindowTotalMetric', () => {
+  test("given a window total then its metric names the window's years and has no sign", () => {
+    expect(budgetWindowTotalMetric(-5.2e9, 10, 'us')).toEqual({
+      value: '$5.2bn',
+      label: '10-year government cost',
+    });
+    expect(budgetWindowTotalMetric(3e8, 5, 'uk')).toEqual({
+      value: '£300.0m',
+      label: '5-year government savings',
+    });
+    expect(budgetWindowTotalMetric(0, 3, 'us')).toEqual({
+      value: '$0.0',
+      label: '3-year budget change',
+    });
   });
 });

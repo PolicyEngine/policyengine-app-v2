@@ -5,6 +5,7 @@ import ReportSectionCard, {
 } from '@/components/flagship/report/ReportSectionCard';
 import ReportHeadlineNumbers from '@/components/flagship/ReportHeadlineNumbers';
 import { colors, typography } from '@/designTokens';
+import { povertyFigureWords } from '@/libs/flagship/povertyMeasures';
 import { formatCurrencyAbbr } from '@/utils/formatters';
 
 /** A figure's change against its baseline, in words: "0.5% decrease". */
@@ -109,9 +110,37 @@ export function reportMetrics(
     winnerShareMetric(gains, losses),
     {
       value: relativeChangeText(output.poverty.poverty.child),
-      label: 'Child poverty · relative change',
+      label: povertyFigureWords(countryId).childHeadline,
     },
   ];
+}
+
+/**
+ * A headline figure as one phrase, the amount then its name with a small
+ * first letter: "$560.4m annual government cost".
+ */
+export function headlinePhrase(metric: ReportMetric): string {
+  return `${metric.value} ${metric.label.charAt(0).toLowerCase()}${metric.label.slice(1)}`;
+}
+
+/**
+ * A budget window's total as a headline figure: the amount without its
+ * sign, and what it is over the window's years ("10-year government cost").
+ */
+export function budgetWindowTotalMetric(
+  total: number,
+  windowSize: number,
+  countryId: Parameters<typeof formatCurrencyAbbr>[1]
+): ReportMetric {
+  return {
+    value: formatCurrencyAbbr(Math.abs(total), countryId, { maximumFractionDigits: 1 }),
+    label:
+      total < 0
+        ? `${windowSize}-year government cost`
+        : total > 0
+          ? `${windowSize}-year government savings`
+          : `${windowSize}-year budget change`,
+  };
 }
 
 /** The districts card's words; a UK report's reads constituencies and local authorities. */

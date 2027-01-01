@@ -10,7 +10,7 @@ import { fetchCatalogParameters } from '@/api/publicApi/catalogParameters';
 import { fetchCatalogVariables } from '@/api/publicApi/catalogVariables';
 import { fetchV2ModelCatalogMetadata } from '@/api/publicApi/modelCatalog';
 import { fetchParameterChildren } from '@/api/publicApi/parameterChildren';
-import { fetchParameterSearchFile } from '@/api/publicApi/searchFile';
+import { fetchParameterSearchFileBytes } from '@/api/publicApi/searchFile';
 import { createV2ReformPolicy, fetchV2PolicyItem } from '@/api/reformStore';
 import { createReport, fetchReportById, markReportCompleted } from '@/api/report';
 import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
@@ -206,7 +206,7 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
   ],
   [
     'the parameter search file',
-    () => fetchParameterSearchFile('us', POLICYENGINE_VERSION),
+    () => fetchParameterSearchFileBytes('us', POLICYENGINE_VERSION),
     'GET',
     '/v2/parameters/search-file',
   ],

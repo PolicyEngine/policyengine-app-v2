@@ -90,14 +90,28 @@ function entityCollection(
   );
 }
 
-/** A country's model metadata at start, from the v2 routes, as a v1 metadata envelope. */
+/**
+ * A country's model metadata at start, from the v2 routes, as a v1 metadata
+ * envelope. App v3 names the version its page's server read
+ * (`policyengineVersion`); without one, API v2 answers for its running
+ * version, which only code outside the browser (the weekly report script)
+ * asks for.
+ */
 export async function fetchV2ModelCatalogMetadata(
   countryId: string,
-  client: PublicApiClient = createPublicApiClient()
+  client: PublicApiClient = createPublicApiClient(),
+  policyengineVersion?: string
 ): Promise<MetadataApiPayload> {
   const catalog = await requireResult(
     client.GET('/v2/model-catalog', {
-      params: { query: { country_id: publicApiCountryId(countryId) } },
+      params: {
+        query: {
+          country_id: publicApiCountryId(countryId),
+          ...(policyengineVersion === undefined
+            ? {}
+            : { policyengine_version: policyengineVersion }),
+        },
+      },
     })
   );
 

@@ -1,7 +1,12 @@
-"use client";
+import { preloadParameterSearchFile } from "../preloadParameterSearchFile";
+import HouseholdsRoutePage from "./HouseholdsRoutePage";
 
-import SavedHouseholdsPage from "@/pages/flagship/SavedHouseholds.page";
-
-export default function HouseholdsRoute() {
-  return <SavedHouseholdsPage />;
+export default async function HouseholdsRoute({
+  params,
+}: {
+  params: Promise<{ countryId: string }>;
+}) {
+  const { countryId } = await params;
+  await preloadParameterSearchFile(countryId);
+  return <HouseholdsRoutePage />;
 }

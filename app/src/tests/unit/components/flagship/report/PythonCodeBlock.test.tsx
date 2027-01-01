@@ -36,11 +36,38 @@ describe('PythonCodeBlock', () => {
     expect(code.parentElement?.className ?? '').not.toMatch(/tw:p-/);
   });
 
-  test('given no dataset then the card says nothing about a data release', () => {
+  test('given a household calculation then the card names its model and no data release', () => {
     // When
-    render(<PythonCodeBlock {...PYTHON_CODE_BLOCK_PROPS} />);
+    render(
+      <PythonCodeBlock
+        {...PYTHON_CODE_BLOCK_PROPS}
+        modelVersion="1.400.2"
+        policyengineBundle={{
+          data_version: '2024.1.0',
+          dataset: 'test_dataset',
+          dataset_revision: 'abc',
+          bundle_id: 'b3',
+        }}
+      />
+    );
 
     // Then
+    expect(screen.getByText('policyengine-us 1.400.2, Bundle b3.')).toBeInTheDocument();
+    expect(screen.queryByText(/data release/i)).not.toBeInTheDocument();
+  });
+
+  test('given a dataset with a recorded release then the card names the release', () => {
+    // When
+    render(
+      <PythonCodeBlock
+        {...PYTHON_CODE_BLOCK_PROPS}
+        datasetName="test_dataset"
+        policyengineBundle={{ data_version: '2024.1.0' }}
+      />
+    );
+
+    // Then
+    expect(screen.getByText(/Data 2024\.1\.0, Dataset test_dataset\./)).toBeInTheDocument();
     expect(screen.queryByText(/Data release not recorded/)).not.toBeInTheDocument();
   });
 

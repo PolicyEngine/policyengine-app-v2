@@ -8,6 +8,7 @@ import {
   STANDARD_DEDUCTION_SINGLE_ID,
   UNKNOWN_PARAMETER,
 } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
   holdFirstRequest,
   jsonResponse,
@@ -193,7 +194,9 @@ describe('useEnsureV3Parameters after the metadata reloads', () => {
 
     // When — another page loads v1's metadata, then v3's again
     store.dispatch(clearMetadata());
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(
+      fetchMetadataThunk(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION))
+    );
     const second = renderHook(() => useEnsureV3Parameters([STANDARD_DEDUCTION_SINGLE]), {
       wrapper: v3Wrapper(queryClient),
     });
@@ -212,7 +215,9 @@ describe('useEnsureV3Parameters after the metadata reloads', () => {
     });
 
     store.dispatch(clearMetadata());
-    await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
+    await store.dispatch(
+      fetchMetadataThunk(metadataRequest('us', 'v2', TEST_POLICYENGINE_VERSION))
+    );
     await act(async () => {
       await result.current([STANDARD_DEDUCTION_SINGLE]);
     });

@@ -1,50 +1,13 @@
 import {
-  createParameterSearchIndex,
-  searchParametersWidening,
-  type ParameterSearchEntry,
-  type ParameterSearchFilters,
-  type ParameterSearchIndex,
-} from './parameterSearch';
-import { restoreUsageCounts } from './searchPriors';
+  createSearchWorkerHandler,
+  type SearchWorkerRequest,
+} from './parameterSearchWorkerHandler';
 
-export type SearchWorkerRequest =
-  | {
-      type: 'init';
-      entries: ParameterSearchEntry[];
-      clusters: string[][];
-      aliases: Map<string, string>;
-      stateNames: Map<string, string>;
-      /** The index's `ranksPathsLower`, so the worker's copy ranks paths the same way. */
-      ranksPathsLower: boolean;
-    }
-  | {
-      type: 'search';
-      usageCounts: Map<string, number>;
-      id: number;
-      query: string;
-      filters: ParameterSearchFilters;
-      limit: number;
-    };
-export interface SearchWorkerResponse {
-  id: number;
-  entries: ParameterSearchEntry[];
-  /** Filters the entries satisfy, when wider than requested. */
-  widenedFilters?: ParameterSearchFilters;
-}
-
-let index: ParameterSearchIndex;
-self.onmessage = ({ data }: MessageEvent<SearchWorkerRequest>) => {
-  if (data.type === 'init') {
-    index = createParameterSearchIndex(data.entries, data.clusters, data.aliases, data.stateNames, {
-      ranksPathsLower: data.ranksPathsLower,
-    });
-  } else {
-    restoreUsageCounts(data.usageCounts);
-    const result = searchParametersWidening(index, data.query, data.limit, data.filters);
-    self.postMessage({
-      id: data.id,
-      entries: result.entries,
-      widenedFilters: result.filters === data.filters ? undefined : result.filters,
-    } satisfies SearchWorkerResponse);
-  }
-};
+/**
+ * The search worker: builds Build's catalog and its index from the search
+ * file's bytes (`'build-catalog'`), or copies an index the page built
+ * (`'init'`), and answers each `'search'` from it. The handler and its
+ * message types are in `parameterSearchWorkerHandler.ts`.
+ */
+const handle = createSearchWorkerHandler((message) => self.postMessage(message));
+self.onmessage = ({ data }: MessageEvent<SearchWorkerRequest>) => handle(data);

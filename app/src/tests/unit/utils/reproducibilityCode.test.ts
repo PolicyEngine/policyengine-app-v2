@@ -203,6 +203,17 @@ describe('getHouseholdReproducibilityCode with a pandas DataFrame (issue #1095)'
     );
   });
 
+  test('given a recorded release then its comment leaves out the data, which a household does not use', () => {
+    const code = getHouseholdReproducibilityCode(
+      TEST_COUNTRIES.US,
+      { ...reproduction, policyengineBundle: { data_version: '2024.1.0', bundle_id: 'b3' } },
+      year
+    );
+
+    expect(code).toContain('# Recorded release: Bundle b3');
+    expect(code.join('\n')).not.toContain('2024.1.0');
+  });
+
   test('given no DataFrame asked for then the code is as before', () => {
     const code = getHouseholdReproducibilityCode(TEST_COUNTRIES.US, reproduction, year, {
       earningVariation: true,

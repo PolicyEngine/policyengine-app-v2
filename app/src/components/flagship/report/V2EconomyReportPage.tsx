@@ -12,6 +12,7 @@ import AllYearsView from '@/components/flagship/report/AllYearsView';
 import ArchivedReportNotice, {
   ArchiveReportButton,
 } from '@/components/flagship/report/ArchivedReportNotice';
+import EconomyRunHistory from '@/components/flagship/report/EconomyRunHistory';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import LeadError from '@/components/flagship/report/LeadError';
@@ -22,7 +23,6 @@ import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportCover from '@/components/flagship/report/ReportCover';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
-import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
@@ -95,7 +95,7 @@ import {
 import { parseSharedChart } from '@/libs/flagship/sharedCharts';
 import { linkedHouseholdReports, type LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 import type { RootState } from '@/store';
-import { recordedBundle } from '@/utils/executionBundle';
+import { economyRelease, recordedBundle } from '@/utils/executionBundle';
 import {
   getEconomyReproducibilityCode,
   getEconomyReproductionUnavailableReason,
@@ -962,8 +962,9 @@ export default function V2EconomyReportPage({
   // figure leads isn't known, so the code waits for them too.
   const sidesLoaded = sideValues.status === 'ready' && !provisionsLoading;
   const bundle = recordedBundle(report?.result, report?.run, report);
+  const release = economyRelease(bundle, report?.result);
   const reproduction: EconomyReproduction = {
-    policyengineBundle: bundle,
+    policyengineBundle: release,
     currentLawOnly,
     includeDataFrame,
     countryId,
@@ -1004,7 +1005,7 @@ export default function V2EconomyReportPage({
         lines={getEconomyReproducibilityCode(reproduction)}
         unavailableReason={unavailableReason}
         policyengineVersion={reproduction.policyengineVersion}
-        policyengineBundle={bundle}
+        policyengineBundle={release}
         modelVersion={reproduction.countryPackageVersion}
         datasetName={reproduction.datasetName}
       />
@@ -1159,8 +1160,12 @@ export default function V2EconomyReportPage({
                   pythonCode={pythonCode}
                   runHistory={
                     report?.run && hasRunHistory ? (
-                      <ReportRunHistory
+                      <EconomyRunHistory
                         countryId={countryId}
+                        report={report}
+                        // The Overview's first figure: the state's revenue where it leads.
+                        stateRevenue={leadsWithStateRevenue(region, provisions)}
+                        currentLawOnly={currentLawOnly}
                         shownRunId={report.run.id}
                         runs={listedRuns}
                         runsFailed={runList.isError}

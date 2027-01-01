@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, useDispatch } from "react-redux";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CalcOrchestratorProvider } from "@/contexts/CalcOrchestratorContext";
+import { usePageCatalogVersion } from "@/contexts/PageCatalogVersionContext";
 import { useCurrentCountry } from "@/hooks/useCurrentCountry";
 import { useFetchMetadata } from "@/hooks/useMetadata";
 import { V3_API_ROUTES } from "@/libs/flagship/v3ApiRoutes";
@@ -77,17 +78,20 @@ export function CalculatorProviders({
 
 /**
  * Syncs the country to Redux and triggers a non-blocking metadata fetch
- * from the routes V3_API_ROUTES names, the one setting for every page.
+ * from the routes V3_API_ROUTES names, the one setting for every page. On
+ * the v2 routes it reads the model catalog of the version the page's server
+ * read; a page without one shows that the model could not be loaded.
  */
 function MetadataBootstrap({ children }: { children: React.ReactNode }) {
   const countryId = useCurrentCountry();
+  const pageCatalogVersion = usePageCatalogVersion();
   const dispatch = useDispatch<AppDispatch>();
 
   useEffect(() => {
     dispatch(setCurrentCountry(countryId));
   }, [countryId, dispatch]);
 
-  useFetchMetadata(countryId, V3_API_ROUTES);
+  useFetchMetadata(countryId, V3_API_ROUTES, pageCatalogVersion ?? undefined);
 
   return <>{children}</>;
 }

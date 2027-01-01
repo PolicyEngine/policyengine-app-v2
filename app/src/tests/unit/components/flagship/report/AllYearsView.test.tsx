@@ -74,6 +74,35 @@ describe('AllYearsView', () => {
     expect(onCalculateAll).toHaveBeenCalled();
   });
 
+  test.each([
+    [
+      'us',
+      'Poverty relative change',
+      'Child poverty relative change',
+      'Inequality (Gini) relative change',
+    ],
+    [
+      'uk',
+      'Relative poverty before housing costs · percentage change',
+      'Relative child poverty before housing costs · percentage change',
+      'Inequality (Gini) percentage change',
+    ],
+  ])('given a %s window then its rows name the measure and the change', (countryId, ...names) => {
+    render(
+      <AllYearsView
+        countryId={countryId}
+        years={['2026']}
+        outputs={{ '2026': OUTPUT_2026 }}
+        statusByYear={{ '2026': 'done' }}
+      />
+    );
+
+    const rowNames = screen
+      .getAllByRole('rowheader')
+      .map((row) => Array.from(row.childNodes, (part) => part.textContent).join(' '));
+    expect(rowNames).toEqual(expect.arrayContaining(names));
+  });
+
   test('given a UK window with one year left then the button names its fiscal year', () => {
     render(
       <AllYearsView

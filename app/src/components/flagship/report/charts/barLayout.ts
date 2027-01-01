@@ -41,6 +41,24 @@ export const X_AXIS_HEIGHT = 30;
  * side), so an outside label may be this much wider than its bar.
  */
 export const BAR_SHARE_OF_SLOT = 0.8;
+/** Recharts' default space between the bars of one category, px. */
+export const BAR_GAP = 4;
+
+/**
+ * Where bar `index` of `count` stands across the plot, as Recharts draws
+ * them: each category's bars, `barsPerCategory` of them side by side,
+ * fill 80% of its slot, `BAR_GAP` apart.
+ */
+function barSpan(index: number, count: number, plotWidth: number, barsPerCategory: number) {
+  const slot = plotWidth / (count / barsPerCategory);
+  const groupWidth = slot * BAR_SHARE_OF_SLOT;
+  const barWidth = Math.max((groupWidth - (barsPerCategory - 1) * BAR_GAP) / barsPerCategory, 0);
+  const left =
+    slot * Math.floor(index / barsPerCategory) +
+    (slot - groupWidth) / 2 +
+    (index % barsPerCategory) * (barWidth + BAR_GAP);
+  return { left, right: left + barWidth, center: left + barWidth / 2 };
+}
 
 /** The true minus sign, so "−$100m" never reads as a hyphen. */
 export const MINUS = '−';
@@ -239,13 +257,19 @@ export function getValueBarLayout(
   rawValues: number[],
   labels: string[],
   plot: { width: number; height: number },
-  measure: MeasureText = measureTextWidth
+  measure: MeasureText = measureTextWidth,
+  /** Which bars have a label; every bar by default. */
+  labelled?: readonly boolean[],
+  /** Bars drawn side by side in each category, in order; one by default. */
+  barsPerCategory = 1
 ): ValueBarLayout {
   // A rate with a zero baseline divides to NaN; it draws as no bar.
   const values = rawValues.map((value) => (Number.isFinite(value) ? value : 0));
   const directions = labelDirections(values);
   const extent: [number, number] = [Math.min(0, ...values), Math.max(0, ...values)];
-  const anchors = values.map((value, i) => ({ value, direction: directions[i] }));
+  const anchors = values
+    .map((value, i) => ({ value, direction: directions[i] }))
+    .filter((_anchor, i) => labelled?.[i] ?? true);
   const domain = getLabelledDomain(extent, anchors, plot.height);
   const ticks = getDomainTicks(domain, extent, plot.height);
   const { fontSize, visible } = fitValueLabels({
@@ -256,6 +280,8 @@ export function getValueBarLayout(
     plotWidth: plot.width,
     plotHeight: plot.height,
     measure,
+    labelled,
+    barsPerCategory,
   });
   return { domain, ticks, directions, labelFontSize: fontSize, labelVisible: visible };
 }
@@ -363,6 +389,8 @@ export function fitValueLabels({
   plotWidth,
   plotHeight,
   measure = measureTextWidth,
+  labelled,
+  barsPerCategory = 1,
 }: {
   texts: string[];
   values: number[];
@@ -371,24 +399,29 @@ export function fitValueLabels({
   plotWidth: number;
   plotHeight: number;
   measure?: MeasureText;
+  /** Which bars have a label; every bar by default. One without takes no room and shows none. */
+  labelled?: readonly boolean[];
+  /** Bars drawn side by side in each category, in order; one by default. */
+  barsPerCategory?: number;
 }): { fontSize: number; visible: boolean[] } {
   const count = texts.length;
+  const hasLabel = (i: number) => labelled?.[i] ?? true;
   if (count === 0) {
     return { fontSize: VALUE_LABEL_FONT_SIZE, visible: [] };
   }
-  const slot = plotWidth / count;
+  const spans = values.map((_value, i) => barSpan(i, count, plotWidth, barsPerCategory));
   const toY = (value: number) => ((domain[1] - value) / (domain[1] - domain[0] || 1)) * plotHeight;
   const zeroY = toY(0);
   const bars: Box[] = values.map((value, i) => ({
-    left: slot * i + (slot * (1 - BAR_SHARE_OF_SLOT)) / 2,
-    right: slot * (i + 1) - (slot * (1 - BAR_SHARE_OF_SLOT)) / 2,
+    left: spans[i].left,
+    right: spans[i].right,
     top: Math.min(toY(value), zeroY),
     bottom: Math.max(toY(value), zeroY),
   }));
   const boxesAt = (fontSize: number): Box[] =>
     texts.map((text, i) => {
       const half = measure(text, fontSize) / 2 + LABEL_SIDE_GAP / 2;
-      const center = slot * (i + 0.5);
+      const { center } = spans[i];
       return directions[i] === 'up'
         ? {
             left: center - half,
@@ -414,10 +447,13 @@ export function fitValueLabels({
   for (let fontSize = VALUE_LABEL_FONT_SIZE; fontSize >= VALUE_LABEL_MIN_FONT_SIZE; fontSize--) {
     const boxes = boxesAt(fontSize);
     const fits = boxes.every(
-      (box, i) => fitsOnItsOwn(box, i) && boxes.every((other, j) => j <= i || !overlaps(box, other))
+      (box, i) =>
+        !hasLabel(i) ||
+        (fitsOnItsOwn(box, i) &&
+          boxes.every((other, j) => j <= i || !hasLabel(j) || !overlaps(box, other)))
     );
     if (fits) {
-      return { fontSize, visible: texts.map(() => true) };
+      return { fontSize, visible: texts.map((_text, i) => hasLabel(i)) };
     }
   }
 
@@ -430,6 +466,7 @@ export function fitValueLabels({
     .sort((a, b) => b.size - a.size || a.i - b.i);
   for (const { i } of order) {
     visible[i] =
+      hasLabel(i) &&
       fitsOnItsOwn(boxes[i], i) &&
       visible.every((shown, j) => !shown || !overlaps(boxes[i], boxes[j]));
   }

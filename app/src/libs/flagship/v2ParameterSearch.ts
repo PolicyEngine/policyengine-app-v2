@@ -1,4 +1,5 @@
 import type { ParameterSearchFile, ParameterSearchFileParameter } from '@/api/publicApi/searchFile';
+import { SUPPORTED_SEARCH_FILE_FORMAT } from '@/api/publicApi/searchFileFormat';
 import {
   buildConceptAliases,
   buildConceptClusters,
@@ -143,6 +144,79 @@ export function todayIsoDate(): string {
 }
 
 /**
+ * The search file in `bytes`, the body of `GET /v2/parameters/search-file`
+ * (UTF-8 JSON), refused unless it is the format this app reads. The search
+ * worker reads the file this way, so the page never holds it parsed.
+ */
+export function parseV2SearchFile(bytes: ArrayBuffer): ParameterSearchFile {
+  const file = JSON.parse(new TextDecoder().decode(bytes)) as ParameterSearchFile;
+  if (file.format !== SUPPORTED_SEARCH_FILE_FORMAT) {
+    throw new Error(
+      `The Public API sent search file format ${file.format}; this app reads format ${SUPPORTED_SEARCH_FILE_FORMAT}.`
+    );
+  }
+  return file;
+}
+
+/**
+ * The first part of the catalog: the file as a collection, and the
+ * parameters a draft can take on `date` as search entries. The search
+ * worker calls it, replies to the page with the entries, then calls
+ * `buildV2SearchIndex`; the page calls both through `buildV2SearchCatalog`
+ * only where there is no worker, on Ask, and in tests.
+ */
+export function buildV2SearchEntries(
+  file: ParameterSearchFile,
+  date: string
+): { collection: ParameterMetadataCollection; entries: ParameterSearchEntry[] } {
+  const collection = searchCollectionFromFile(file);
+  const editable = new Set(
+    file.parameters.filter((parameter) => editableOn(parameter, date)).map((entry) => entry.path)
+  );
+  // Lists of names too, which Build edits as checklists, ranked as on v1.
+  const nameLists = new Set(file.parameters.filter(isNameListInFile).map((entry) => entry.path));
+  const entries = buildParameterSearchEntries(collection)
+    .filter((entry) => editable.has(entry.path) || nameLists.has(entry.path))
+    .map((entry) => (nameLists.has(entry.path) ? { ...entry, nameList: true } : entry));
+  return { collection, entries };
+}
+
+/**
+ * The second part of the catalog, which serves only searches: the
+ * same-meaning name groups, the aliases, the state names and the index
+ * over the entries. The search worker calls it after its reply to the page.
+ */
+export function buildV2SearchIndex(
+  collection: ParameterMetadataCollection,
+  entries: ParameterSearchEntry[]
+): { index: ParameterSearchIndex; clusters: string[][] } {
+  const clusters = buildConceptClusters(collection);
+  return {
+    index: createParameterSearchIndex(
+      entries,
+      clusters,
+      buildConceptAliases(collection),
+      buildStateNames(collection)
+    ),
+    clusters,
+  };
+}
+
+/**
+ * Each folder's path and label: what the page asks labels of (a folder's
+ * breadcrumb and its subfolders), sent with the worker's reply.
+ */
+export function v2FolderLabels(collection: ParameterMetadataCollection): [string, string][] {
+  const labels: [string, string][] = [];
+  for (const [path, item] of Object.entries(collection)) {
+    if (item?.type === 'parameterNode' && typeof item.label === 'string') {
+      labels.push([path, item.label]);
+    }
+  }
+  return labels;
+}
+
+/**
  * The search catalog for a file on a date, built once per file and date
  * (the file is large, so every reader shares one build).
  */
@@ -157,29 +231,35 @@ export function buildV2SearchCatalog(
     return built;
   }
 
-  const collection = searchCollectionFromFile(file);
-  const editable = new Set(
-    file.parameters.filter((parameter) => editableOn(parameter, date)).map((entry) => entry.path)
-  );
-  // Lists of names too, which Build edits as checklists, ranked as on v1.
-  const nameLists = new Set(file.parameters.filter(isNameListInFile).map((entry) => entry.path));
-  const entries = buildParameterSearchEntries(collection)
-    .filter((entry) => editable.has(entry.path) || nameLists.has(entry.path))
-    .map((entry) => (nameLists.has(entry.path) ? { ...entry, nameList: true } : entry));
-  const clusters = buildConceptClusters(collection);
+  const { collection, entries } = buildV2SearchEntries(file, date);
+  const { index, clusters } = buildV2SearchIndex(collection, entries);
   const catalog: V2SearchCatalog = {
     collection,
     entries,
-    index: createParameterSearchIndex(
-      entries,
-      clusters,
-      buildConceptAliases(collection),
-      buildStateNames(collection)
-    ),
+    index,
     entriesByPath: new Map(entries.map((entry) => [entry.path, entry])),
     addablePaths: new Set(entries.map((entry) => entry.path)),
     clusters,
   };
   byDate.set(date, catalog);
   return catalog;
+}
+
+const filesByBytes = new WeakMap<ArrayBuffer, ParameterSearchFile>();
+
+/**
+ * The search catalog for the file in `bytes` on a date, built on the page:
+ * Ask's, and Build's where the search worker doesn't exist or failed. The
+ * bytes are parsed once per buffer, so every such reader shares one build.
+ */
+export function buildV2SearchCatalogFromBytes(
+  bytes: ArrayBuffer,
+  date: string = todayIsoDate()
+): V2SearchCatalog {
+  let file = filesByBytes.get(bytes);
+  if (!file) {
+    file = parseV2SearchFile(bytes);
+    filesByBytes.set(bytes, file);
+  }
+  return buildV2SearchCatalog(file, date);
 }

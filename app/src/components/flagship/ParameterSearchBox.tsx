@@ -10,7 +10,7 @@ import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import { EmptyState } from '@/components/flagship/states';
 import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import { useParameterSearch } from '@/hooks/useParameterSearch';
+import { useParameterSearch, type ParameterSearcher } from '@/hooks/useParameterSearch';
 import { cn } from '@/lib/utils';
 import {
   createParameterSearchIndex,
@@ -19,7 +19,6 @@ import {
   listStateCodes,
   ParameterSearchEntry,
   ParameterSearchFilters,
-  ParameterSearchIndex,
   scheduleMemberOf,
 } from '@/libs/parameterSearch';
 import ScopePicker from './ScopePicker';
@@ -38,8 +37,12 @@ export interface ParameterSearchPick {
 interface ParameterSearchBoxProps {
   entries: ParameterSearchEntry[];
   onSelect: (entry: ParameterSearchEntry, pick: ParameterSearchPick) => void;
-  /** Prebuilt index (e.g. the store-memoized one); skips a rebuild per mount */
-  index?: ParameterSearchIndex;
+  /**
+   * How to search the entries: a prebuilt index (e.g. the store-memoized
+   * one), which skips a rebuild per mount, or Build's catalog worker. With
+   * none, the box builds an index over `entries`.
+   */
+  searcher?: ParameterSearcher;
   placeholder?: string;
   /** Formatted current value for a result row, e.g. "$2,000" */
   currentValueFor?: (entry: ParameterSearchEntry) => string | null;
@@ -50,8 +53,6 @@ interface ParameterSearchBoxProps {
    * before (results narrowed by a filter): compare before acting on it.
    */
   onShownEntriesChange?: (entries: readonly ParameterSearchEntry[]) => void;
-  /** Derived concept clusters for variant-aware matching */
-  clusters?: string[][];
   /**
    * State code → name, so the scope filter reads "California", not "CA
    * only". The filter leaves out a code with no name.
@@ -368,11 +369,10 @@ export default function ParameterSearchBox({
   placeholder = 'Search any parameter, e.g. child tax credit amount',
   currentValueFor,
   onShownEntriesChange,
-  clusters = [],
   stateLabels = {},
   resultsInFlow = false,
   backgroundSearch = false,
-  index: providedIndex,
+  searcher: providedSearcher,
   labelFor,
   onActiveChange,
   onQueryChange,
@@ -404,9 +404,9 @@ export default function ParameterSearchBox({
   const [browsing, setBrowsing] = useState<{ path: string; folder: string } | null>(null);
   const [filters, setFilters] = useState<ParameterSearchFilters>(DEFAULT_SEARCH_FILTERS);
 
-  const index = useMemo(
-    () => providedIndex ?? createParameterSearchIndex(entries, clusters),
-    [providedIndex, entries, clusters]
+  const searcher = useMemo<ParameterSearcher>(
+    () => providedSearcher ?? { kind: 'index', index: createParameterSearchIndex(entries) },
+    [providedSearcher, entries]
   );
   // The places parameters are kept under. The menu lists each named one,
   // sorted by name, and leaves out a code with no name rather than show
@@ -422,7 +422,7 @@ export default function ParameterSearchBox({
     [stateCodes, stateLabels]
   );
   const showsScopePicker = stateCodes.length > 0;
-  const search = useParameterSearch(index, query, filters, RESULT_LIMIT, backgroundSearch);
+  const search = useParameterSearch(searcher, query, filters, RESULT_LIMIT, backgroundSearch);
   const groups = useMemo(() => groupSearchResults(search.entries), [search.entries]);
   const folderView = useMemo(
     () => (browsing ? buildFolderView(entries, browsing.path) : null),

@@ -126,6 +126,56 @@ export function modelVersionText(policyengineVersion: string): string {
   return `policyengine.py v. ${policyengineVersion}`;
 }
 
+/** What a comparison names a run by: when it was calculated and its .py version. */
+export type KeyedRun = Pick<RunDetails, 'created_at' | 'completed_at' | 'policyengine_version'>;
+
+/**
+ * A run as a comparison names it: the day it was calculated and its .py
+ * version ("December 16, 2026 · policyengine.py v. 6.25.2"). With
+ * `withTime`, the time of day follows the date, for two runs of one day on
+ * one version.
+ */
+export function runKeyText(
+  run: KeyedRun,
+  countryId: string,
+  { withTime = false, withSeconds = false }: { withTime?: boolean; withSeconds?: boolean } = {}
+): string {
+  const timestamp = run.completed_at ?? run.created_at;
+  const date = runDateText(timestamp, countryId);
+  const when =
+    withTime || withSeconds
+      ? `${date}, ${new Date(timestamp).toLocaleTimeString(dateLocale(countryId), {
+          hour: 'numeric',
+          minute: '2-digit',
+          ...(withSeconds && { second: '2-digit' }),
+        })}`
+      : date;
+  const version = run.policyengine_version
+    ? modelVersionText(run.policyengine_version)
+    : 'Versions not recorded';
+  return `${when} · ${version}`;
+}
+
+/**
+ * Each run's key, each one different: with the time of day where two runs'
+ * keys would read the same, to the second where their minute is the same,
+ * and numbered in order where even their second is.
+ */
+export function runKeyTexts(runs: readonly KeyedRun[], countryId: string): string[] {
+  const sharedBy = (keys: readonly string[], index: number) =>
+    keys.filter((key) => key === keys[index]).length;
+  const sharpened = (keys: readonly string[], sharper: (run: KeyedRun) => string) =>
+    keys.map((key, index) => (sharedBy(keys, index) > 1 ? sharper(runs[index]) : key));
+  const byDay = runs.map((run) => runKeyText(run, countryId));
+  const byMinute = sharpened(byDay, (run) => runKeyText(run, countryId, { withTime: true }));
+  const bySecond = sharpened(byMinute, (run) => runKeyText(run, countryId, { withSeconds: true }));
+  return bySecond.map((key, index) =>
+    sharedBy(bySecond, index) > 1
+      ? `${key} (${bySecond.slice(0, index).filter((earlier) => earlier === key).length + 1})`
+      : key
+  );
+}
+
 /** The run a report page shows, as its details read it. */
 export interface RunDetails extends RunVersions {
   status: RunStatus;

@@ -17,6 +17,7 @@ import {
   STANDARD_DEDUCTION_SINGLE,
   US_SEARCH_FILE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -46,7 +47,9 @@ const PARAMETERS_PATH = '/v2/model-catalog/parameters';
 function renderAsk() {
   return render(
     <QueryClientProvider client={testQueryClient()}>
-      <AskPage />
+      <PageWithCatalogVersion>
+        <AskPage />
+      </PageWithCatalogVersion>
     </QueryClientProvider>
   );
 }
