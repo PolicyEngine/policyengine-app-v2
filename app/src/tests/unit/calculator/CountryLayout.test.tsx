@@ -6,10 +6,13 @@ import * as path from 'path';
 import { render, screen } from '@testing-library/react';
 import fc from 'fast-check';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { usePageCatalogVersion } from '@/contexts/PageCatalogVersionContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { countryIds } from '@/libs/countries';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import { REMOVED_COUNTRY_IDS } from '@/tests/fixtures/libs/countriesMocks';
 import CountryLayout from '../../../../../calculator-app/src/app/[countryId]/layout';
+import { readRunningPolicyengineVersion } from '../../../../../calculator-app/src/app/api/runningPolicyengineVersion';
 
 // Next.js's notFound() throws to stop rendering; the mock throws a marker so
 // a 404 can be told apart from any other failure.
@@ -32,8 +35,18 @@ vi.mock('../../../../../calculator-app/src/app/[countryId]/providers', () => ({
   ),
 }));
 
+// API v2's running version, which the layout reads on the server for every
+// page; null unless a test names one.
+vi.mock('../../../../../calculator-app/src/app/api/runningPolicyengineVersion', () => ({
+  readRunningPolicyengineVersion: vi.fn(async () => null),
+}));
+
 function CountryProbe() {
   return <p>Country: {useCurrentCountry()}</p>;
+}
+
+function PageCatalogVersionProbe() {
+  return <p>Page catalog version: {usePageCatalogVersion() ?? 'none'}</p>;
 }
 
 /** The layout as Next.js calls it for a request whose first path segment is `countryId`. */
@@ -122,6 +135,43 @@ describe('calculator country layout', () => {
         expect(notFound).toHaveBeenCalledTimes(supported ? 0 : 1);
       })
     );
+  });
+});
+
+describe('calculator country layout and the running version', () => {
+  test("given the server read API v2's running version then the country's pages hold it", async () => {
+    // Given
+    vi.mocked(readRunningPolicyengineVersion).mockResolvedValueOnce(TEST_POLICYENGINE_VERSION);
+
+    // When
+    render(
+      await CountryLayout({
+        params: Promise.resolve({ countryId: 'uk' }),
+        children: <PageCatalogVersionProbe />,
+      })
+    );
+
+    // Then
+    expect(readRunningPolicyengineVersion).toHaveBeenCalledWith('uk');
+    expect(
+      screen.getByText(`Page catalog version: ${TEST_POLICYENGINE_VERSION}`)
+    ).toBeInTheDocument();
+  });
+
+  test("given the server could not read API v2's running version then the country's pages hold none", async () => {
+    // Given
+    vi.mocked(readRunningPolicyengineVersion).mockResolvedValueOnce(null);
+
+    // When
+    render(
+      await CountryLayout({
+        params: Promise.resolve({ countryId: 'us' }),
+        children: <PageCatalogVersionProbe />,
+      })
+    );
+
+    // Then
+    expect(screen.getByText('Page catalog version: none')).toBeInTheDocument();
   });
 });
 

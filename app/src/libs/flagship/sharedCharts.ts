@@ -1,6 +1,7 @@
 import type { V2ReportItem } from '@/api/v2Reports';
 import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
+import { povertyMeasureWords, type PovertyMeasure } from '@/libs/flagship/povertyMeasures';
 import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
 
 /**
@@ -41,8 +42,11 @@ export interface SharedChart {
 }
 
 interface SwitchPosition {
-  /** What the chart's title says of this position; nothing for a position that needs no words. */
-  words?: string;
+  /**
+   * What the chart's title says of this position, or how to say it in the
+   * report's country; nothing for a position that needs no words.
+   */
+  words?: string | ((countryId: string) => string);
   /** The switch that a chart in this position has next. */
   next?: ChartSwitch;
 }
@@ -60,6 +64,10 @@ const INCOME_CHANGE_SWITCH: ChartSwitch = {
   absolute: { words: 'absolute' },
   relative: { words: 'relative' },
 };
+
+/** The poverty measure as its switch has it, in the middle of a title. */
+const povertyWords = (measure: PovertyMeasure) => (countryId: string) =>
+  povertyMeasureWords(countryId, measure).label.toLowerCase();
 
 const DISTRICT_MAP_VIEW: ChartSwitch = {
   absolute: { words: 'absolute income change' },
@@ -92,7 +100,7 @@ export const SHARED_CHARTS: Readonly<Record<SharedChartCard, SharedChartEntry>> 
     tab: 'economy',
     firstSwitch: {
       regular: {
-        words: 'regular poverty',
+        words: povertyWords('poverty'),
         next: {
           'by-age': { words: 'by age' },
           'by-gender': { words: 'by gender' },
@@ -100,7 +108,7 @@ export const SHARED_CHARTS: Readonly<Record<SharedChartCard, SharedChartEntry>> 
         },
       },
       deep: {
-        words: 'deep poverty',
+        words: povertyWords('deep_poverty'),
         next: { 'by-age': { words: 'by age' }, 'by-gender': { words: 'by gender' } },
       },
     },
@@ -300,10 +308,13 @@ export function sharedChartTitle(report: V2ReportItem, chart: SharedChart): stri
     mapTitle(chart) ??
     outputCardsFor(report, report.country_id).find((card) => card.key === chart.card)?.title ??
     '';
-  const words = (readPositions(chart.card, chart.positions)?.positions ?? []).flatMap((position) =>
+  const positions = readPositions(chart.card, chart.positions)?.positions ?? [];
+  const words = positions.flatMap((position) => {
+    const said =
+      typeof position.words === 'function' ? position.words(report.country_id) : position.words;
     // "Household net income" already says that it shows net income.
-    position.words && !title.toLowerCase().endsWith(position.words) ? [position.words] : []
-  );
+    return said && !title.toLowerCase().endsWith(said) ? [said] : [];
+  });
   return words.length > 0 ? `${title}: ${words.join(', ')}` : title;
 }
 

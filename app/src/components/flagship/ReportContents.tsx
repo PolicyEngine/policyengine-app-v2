@@ -5,6 +5,7 @@ import ReportSectionCard, {
 } from '@/components/flagship/report/ReportSectionCard';
 import ReportHeadlineNumbers from '@/components/flagship/ReportHeadlineNumbers';
 import { colors, typography } from '@/designTokens';
+import { povertyFigureWords } from '@/libs/flagship/povertyMeasures';
 import { formatCurrencyAbbr } from '@/utils/formatters';
 
 /** A figure's change against its baseline, in words: "0.5% decrease". */
@@ -109,7 +110,7 @@ export function reportMetrics(
     winnerShareMetric(gains, losses),
     {
       value: relativeChangeText(output.poverty.poverty.child),
-      label: 'Child poverty · relative change',
+      label: povertyFigureWords(countryId).childHeadline,
     },
   ];
 }

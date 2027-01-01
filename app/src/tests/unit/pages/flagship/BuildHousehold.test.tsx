@@ -32,6 +32,7 @@ import {
   SAVED_HOUSEHOLD_YEAR,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
 import { COPY_DIALOG_TEXT } from '@/tests/fixtures/components/flagship/household/copyHouseholdIntoYearDialogMocks';
+import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   CTC_DRAFT_PROVISION,
@@ -89,7 +90,9 @@ function renderPage() {
   const queryClient = testQueryClient();
   const page = () => (
     <QueryClientProvider client={queryClient}>
-      <BuildPage />
+      <PageWithCatalogVersion>
+        <BuildPage />
+      </PageWithCatalogVersion>
     </QueryClientProvider>
   );
   const { rerender } = render(page());

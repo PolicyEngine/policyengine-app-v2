@@ -23,6 +23,7 @@ import { colors } from '@/designTokens/colors';
 import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useViewportSize } from '@/hooks/useViewportSize';
+import { povertyImpactFilename, povertyMeasureWords } from '@/libs/flagship/povertyMeasures';
 import { tooltipText } from '@/libs/flagship/tooltipText';
 import type { RootState } from '@/store';
 import { getClampedChartHeight } from '@/utils/chartUtils';
@@ -51,6 +52,7 @@ export default function PovertyImpactByGenderSubPage({
   const mobile = useMobileChartLayout();
   const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
+  const measure = povertyMeasureWords(countryId, 'poverty');
   const metadata = useSelector((state: RootState) => state.metadata);
   const { height: viewportHeight } = useViewportSize();
   const chartHeight = chartHeightProp ?? getClampedChartHeight(viewportHeight, mobile);
@@ -89,7 +91,7 @@ export default function PovertyImpactByGenderSubPage({
     const genderMap: Record<string, string> = { male: 'men', female: 'women' };
     const obj = `the percentage of ${
       x === 'All' ? 'people' : genderMap[x.toLowerCase()]
-    } in poverty`;
+    } in ${measure.name}`;
     const { baseline, reform } = rateOf(x);
     return rateChangeMessage(obj, baseline, reform, countryId, formatPer);
   };
@@ -99,7 +101,7 @@ export default function PovertyImpactByGenderSubPage({
     const region = regionName(metadata);
     const { baseline, reform } = allImpact.all;
     return rateChangeTitle(
-      'the poverty rate',
+      `the ${measure.name} rate`,
       baseline,
       reform,
       countryId,
@@ -130,17 +132,7 @@ export default function PovertyImpactByGenderSubPage({
   // Enough decimals that a 0.25% step does not read as 0.3%.
   const formatTick = (value: number, ticks: readonly number[]) =>
     `${(value * 100).toFixed(Math.max(1, tickDecimals(ticks.map((tick) => tick * 100))))}%`;
-  const axisTitles = compact
-    ? ['Poverty change (%)', 'Change (%)']
-    : ['Relative change in poverty rate', 'Poverty change (%)', 'Change (%)'];
-
-  // Description text
-  const povertyMeasure =
-    countryId === 'uk'
-      ? 'absolute poverty before housing costs'
-      : 'the Supplemental Poverty Measure';
-  const unitTerm = countryId === 'uk' ? 'resource units' : 'households';
-  const description = `PolicyEngine reports the impact to ${povertyMeasure}. The poverty rate is the population share in ${unitTerm} with net income (after taxes and transfers) below their poverty threshold.`;
+  const axisTitles = compact ? measure.compactAxisTitles : measure.axisTitles;
 
   const barChart = (height?: number) => (
     <RunComparisonBarChart
@@ -159,7 +151,7 @@ export default function PovertyImpactByGenderSubPage({
 
   const descriptionText = (
     <Text size="sm" c="dimmed">
-      {description}
+      {measure.description}
     </Text>
   );
 
@@ -175,11 +167,12 @@ export default function PovertyImpactByGenderSubPage({
     );
   }
 
+  const filename = povertyImpactFilename(countryId, 'poverty', 'by-gender');
   return (
     <ChartContainer
       title={getChartTitle()}
-      downloadFilename="poverty-impact-by-gender.svg"
-      csvFilename="poverty-impact-by-gender.csv"
+      downloadFilename={`${filename}.svg`}
+      csvFilename={`${filename}.csv`}
       csvData={getPovertyByGenderCsvRows(output)}
     >
       <Stack gap="sm">

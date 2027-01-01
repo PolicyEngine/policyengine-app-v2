@@ -23,6 +23,7 @@ import { colors } from '@/designTokens/colors';
 import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useViewportSize } from '@/hooks/useViewportSize';
+import { povertyImpactFilename, povertyMeasureWords } from '@/libs/flagship/povertyMeasures';
 import { tooltipText } from '@/libs/flagship/tooltipText';
 import type { RootState } from '@/store';
 import { getClampedChartHeight } from '@/utils/chartUtils';
@@ -51,6 +52,7 @@ export default function PovertyImpactByRaceSubPage({
   const mobile = useMobileChartLayout();
   const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
+  const measure = povertyMeasureWords(countryId, 'poverty');
   const metadata = useSelector((state: RootState) => state.metadata);
   const { height: viewportHeight } = useViewportSize();
   const chartHeight = chartHeightProp ?? getClampedChartHeight(viewportHeight, mobile);
@@ -86,7 +88,7 @@ export default function PovertyImpactByRaceSubPage({
 
   // Generate hover message
   const hoverMessage = (x: string) => {
-    const obj = `the percentage of ${x === 'All' ? 'people' : x.toLowerCase()} in poverty`;
+    const obj = `the percentage of ${x === 'All' ? 'people' : x.toLowerCase()} in ${measure.name}`;
     const key = labelToKey[x];
     const baseline = x === 'All' ? allImpact.all.baseline : raceImpact[key].baseline;
     const reform = x === 'All' ? allImpact.all.reform : raceImpact[key].reform;
@@ -98,7 +100,7 @@ export default function PovertyImpactByRaceSubPage({
     const region = regionName(metadata);
     const { baseline, reform } = allImpact.all;
     return rateChangeTitle(
-      'the poverty rate',
+      `the ${measure.name} rate`,
       baseline,
       reform,
       countryId,
@@ -129,17 +131,7 @@ export default function PovertyImpactByRaceSubPage({
   // Enough decimals that a 0.25% step does not read as 0.3%.
   const formatTick = (value: number, ticks: readonly number[]) =>
     `${(value * 100).toFixed(Math.max(1, tickDecimals(ticks.map((tick) => tick * 100))))}%`;
-  const axisTitles = compact
-    ? ['Poverty change (%)', 'Change (%)']
-    : ['Relative change in poverty rate', 'Poverty change (%)', 'Change (%)'];
-
-  // Description text
-  const povertyMeasure =
-    countryId === 'uk'
-      ? 'absolute poverty before housing costs'
-      : 'the Supplemental Poverty Measure';
-  const unitTerm = countryId === 'uk' ? 'resource units' : 'households';
-  const description = `PolicyEngine reports the impact to ${povertyMeasure}. The poverty rate is the population share in ${unitTerm} with net income (after taxes and transfers) below their poverty threshold.`;
+  const axisTitles = compact ? measure.compactAxisTitles : measure.axisTitles;
 
   const barChart = (height?: number) => (
     <RunComparisonBarChart
@@ -157,7 +149,7 @@ export default function PovertyImpactByRaceSubPage({
 
   const descriptionText = (
     <Text size="sm" c="dimmed">
-      {description}
+      {measure.description}
     </Text>
   );
 
@@ -173,11 +165,12 @@ export default function PovertyImpactByRaceSubPage({
     );
   }
 
+  const filename = povertyImpactFilename(countryId, 'poverty', 'by-race');
   return (
     <ChartContainer
       title={getChartTitle()}
-      downloadFilename="poverty-impact-by-race.svg"
-      csvFilename="poverty-impact-by-race.csv"
+      downloadFilename={`${filename}.svg`}
+      csvFilename={`${filename}.csv`}
       csvData={getPovertyByRaceCsvRows(output)}
     >
       <Stack gap="sm">

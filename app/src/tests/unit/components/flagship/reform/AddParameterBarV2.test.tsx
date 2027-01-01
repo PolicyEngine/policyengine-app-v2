@@ -16,6 +16,7 @@ import {
   STANDARD_DEDUCTION_SINGLE,
   US_SEARCH_FILE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
@@ -56,7 +57,9 @@ describe('AddParameterBar with app v3 on the API v2 routes', () => {
     await seedV2ModelCatalog();
     render(
       <QueryClientProvider client={testQueryClient()}>
-        <AddParameterBar onPick={vi.fn()} autoFocus />
+        <PageWithCatalogVersion>
+          <AddParameterBar onPick={vi.fn()} autoFocus />
+        </PageWithCatalogVersion>
       </QueryClientProvider>
     );
 
