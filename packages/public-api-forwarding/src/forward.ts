@@ -435,6 +435,31 @@ async function browserResponse(
     headers.delete("Vercel-CDN-Cache-Control");
   }
 
+  // Asked for gzip only, so an undecoded body is gzip or not encoded.
+  const isGzip =
+    bodyIsUndecoded &&
+    upstream.headers.get("content-encoding")?.trim().toLowerCase() === "gzip";
+  // A file and a HEAD of it alike; a 204 or 205 has no file.
+  if (
+    bodyIsUndecoded &&
+    statusCode < 300 &&
+    statusCode !== 204 &&
+    statusCode !== 205
+  ) {
+    if (!isGzip) {
+      await discardBody(upstream);
+      logger.error(
+        `API v2 answered ${publicApiRequest.method} ${publicApiRequest.path} without gzip.`,
+      );
+      return errorResponse(
+        502,
+        "API v2 didn't send the file gzip-compressed.",
+        extraHeaders,
+      );
+    }
+    headers.set("Content-Type", "application/gzip");
+  }
+
   const hasNoBody =
     statusCode === 204 ||
     statusCode === 304 ||
@@ -442,26 +467,9 @@ async function browserResponse(
   let body = hasNoBody ? null : upstream.body;
   if (hasNoBody) {
     await discardBody(upstream);
-  } else if (bodyIsUndecoded) {
-    // Asked for gzip only, so the body is gzip or not encoded.
-    const isGzip =
-      upstream.headers.get("content-encoding")?.trim().toLowerCase() === "gzip";
-    if (statusCode < 300) {
-      if (!isGzip) {
-        await discardBody(upstream);
-        logger.error(
-          `API v2 answered ${publicApiRequest.method} ${publicApiRequest.path} without gzip.`,
-        );
-        return errorResponse(
-          502,
-          "API v2 didn't send the file gzip-compressed.",
-          extraHeaders,
-        );
-      }
-      headers.set("Content-Type", "application/gzip");
-    } else if (isGzip && body !== null) {
-      body = body.pipeThrough(new DecompressionStream("gzip"));
-    }
+  } else if (statusCode >= 300 && isGzip && body !== null) {
+    // An error's body, decoded so the browser reads its JSON.
+    body = body.pipeThrough(new DecompressionStream("gzip"));
   }
   // Streamed, not buffered: Vercel caps buffered function responses at
   // 4.5 MB, and country metadata is far larger.
@@ -602,20 +610,20 @@ export function createPublicApiForwarder(
       );
     }
 
-    const headers = upstreamHeaders(
-      incomingRequest,
-      publicApiRequest,
-      serverToken,
-      forwarderOptions.callerName,
-      forwarderOptions.clientAddress(incomingRequest),
-      forwardOptions.dashboardName,
-    );
     const undecodedMethod = undecodedReadMethod(
       publicApiRequest,
       forwardOptions,
     );
     let upstream: Response;
     try {
+      const headers = upstreamHeaders(
+        incomingRequest,
+        publicApiRequest,
+        serverToken,
+        forwarderOptions.callerName,
+        forwarderOptions.clientAddress(incomingRequest),
+        forwardOptions.dashboardName,
+      );
       if (undecodedMethod !== null) {
         headers.set("Accept-Encoding", "gzip");
         // Node's HTTP client never follows a redirect, so a redirect can't

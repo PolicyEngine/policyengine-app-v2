@@ -63,9 +63,10 @@ export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = 
   never: undefined,
   // Catalog reads that don't name their .py version (or, for the search
   // file, its format) are the same for everyone, so Vercel's CDN may keep
-  // them (it keeps nothing over 10 MB, such as the search file). Without a
-  // version they answer the running one, which changes when API v1 deploys
-  // a new .py version, so browsers don't keep them.
+  // them (it keeps nothing over 10 MB, so the search file is sent as its
+  // gzip file, about 1 MB: `sendsGzipFile`). Without a version they answer
+  // the running one, which changes when API v1 deploys a new .py version,
+  // so browsers don't keep them.
   catalog: 's-maxage=3600, stale-while-revalidate=86400',
   // Country metadata is too large for the CDN; browsers keep it an hour.
   metadata: 'max-age=3600',
