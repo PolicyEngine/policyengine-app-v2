@@ -1,9 +1,9 @@
 import { IconArrowRight } from '@tabler/icons-react';
+import { budgetWindowTotalMetric } from '@/components/flagship/ReportContents';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, Progress, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
-import { formatCurrencyAbbr } from '@/utils/formatters';
 
 interface BudgetWindowSummaryProps {
   countryId: string;
@@ -46,22 +46,15 @@ export default function BudgetWindowSummary({
   const failed = !budget.isFetching && (budget.isError || data?.status === 'error');
   const progress = typeof data?.progress === 'number' ? data.progress : 0;
 
+  const totalMetric =
+    typeof total === 'number'
+      ? budgetWindowTotalMetric(total, windowSize, countryId as 'us' | 'uk')
+      : null;
   const totalText =
-    typeof total === 'number'
-      ? `${total < 0 ? '−' : total > 0 ? '+' : ''}${formatCurrencyAbbr(
-          Math.abs(total),
-          countryId as 'us' | 'uk',
-          { maximumFractionDigits: 1 }
-        )}`
+    typeof total === 'number' && totalMetric
+      ? `${total < 0 ? '−' : total > 0 ? '+' : ''}${totalMetric.value}`
       : null;
-  const totalLabel =
-    typeof total === 'number'
-      ? total < 0
-        ? `${windowSize}-year government cost`
-        : total > 0
-          ? `${windowSize}-year government savings`
-          : `${windowSize}-year budget change`
-      : null;
+  const totalLabel = totalMetric?.label ?? null;
 
   return (
     <section

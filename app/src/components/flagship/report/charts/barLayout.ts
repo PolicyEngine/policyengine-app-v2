@@ -239,13 +239,17 @@ export function getValueBarLayout(
   rawValues: number[],
   labels: string[],
   plot: { width: number; height: number },
-  measure: MeasureText = measureTextWidth
+  measure: MeasureText = measureTextWidth,
+  /** Which bars have a label; every bar by default. */
+  labelled?: readonly boolean[]
 ): ValueBarLayout {
   // A rate with a zero baseline divides to NaN; it draws as no bar.
   const values = rawValues.map((value) => (Number.isFinite(value) ? value : 0));
   const directions = labelDirections(values);
   const extent: [number, number] = [Math.min(0, ...values), Math.max(0, ...values)];
-  const anchors = values.map((value, i) => ({ value, direction: directions[i] }));
+  const anchors = values
+    .map((value, i) => ({ value, direction: directions[i] }))
+    .filter((_anchor, i) => labelled?.[i] ?? true);
   const domain = getLabelledDomain(extent, anchors, plot.height);
   const ticks = getDomainTicks(domain, extent, plot.height);
   const { fontSize, visible } = fitValueLabels({
@@ -256,6 +260,7 @@ export function getValueBarLayout(
     plotWidth: plot.width,
     plotHeight: plot.height,
     measure,
+    labelled,
   });
   return { domain, ticks, directions, labelFontSize: fontSize, labelVisible: visible };
 }
@@ -363,6 +368,7 @@ export function fitValueLabels({
   plotWidth,
   plotHeight,
   measure = measureTextWidth,
+  labelled,
 }: {
   texts: string[];
   values: number[];
@@ -371,8 +377,11 @@ export function fitValueLabels({
   plotWidth: number;
   plotHeight: number;
   measure?: MeasureText;
+  /** Which bars have a label; every bar by default. One without takes no room and shows none. */
+  labelled?: readonly boolean[];
 }): { fontSize: number; visible: boolean[] } {
   const count = texts.length;
+  const hasLabel = (i: number) => labelled?.[i] ?? true;
   if (count === 0) {
     return { fontSize: VALUE_LABEL_FONT_SIZE, visible: [] };
   }
@@ -414,10 +423,13 @@ export function fitValueLabels({
   for (let fontSize = VALUE_LABEL_FONT_SIZE; fontSize >= VALUE_LABEL_MIN_FONT_SIZE; fontSize--) {
     const boxes = boxesAt(fontSize);
     const fits = boxes.every(
-      (box, i) => fitsOnItsOwn(box, i) && boxes.every((other, j) => j <= i || !overlaps(box, other))
+      (box, i) =>
+        !hasLabel(i) ||
+        (fitsOnItsOwn(box, i) &&
+          boxes.every((other, j) => j <= i || !hasLabel(j) || !overlaps(box, other)))
     );
     if (fits) {
-      return { fontSize, visible: texts.map(() => true) };
+      return { fontSize, visible: texts.map((_text, i) => hasLabel(i)) };
     }
   }
 
@@ -430,6 +442,7 @@ export function fitValueLabels({
     .sort((a, b) => b.size - a.size || a.i - b.i);
   for (const { i } of order) {
     visible[i] =
+      hasLabel(i) &&
       fitsOnItsOwn(boxes[i], i) &&
       visible.every((shown, j) => !shown || !overlaps(boxes[i], boxes[j]));
   }

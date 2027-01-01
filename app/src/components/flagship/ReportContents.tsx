@@ -114,6 +114,34 @@ export function reportMetrics(
   ];
 }
 
+/**
+ * A headline figure as one phrase, the amount then its name with a small
+ * first letter: "$560.4m annual government cost".
+ */
+export function headlinePhrase(metric: ReportMetric): string {
+  return `${metric.value} ${metric.label.charAt(0).toLowerCase()}${metric.label.slice(1)}`;
+}
+
+/**
+ * A budget window's total as a headline figure: the amount without its
+ * sign, and what it is over the window's years ("10-year government cost").
+ */
+export function budgetWindowTotalMetric(
+  total: number,
+  windowSize: number,
+  countryId: Parameters<typeof formatCurrencyAbbr>[1]
+): ReportMetric {
+  return {
+    value: formatCurrencyAbbr(Math.abs(total), countryId, { maximumFractionDigits: 1 }),
+    label:
+      total < 0
+        ? `${windowSize}-year government cost`
+        : total > 0
+          ? `${windowSize}-year government savings`
+          : `${windowSize}-year budget change`,
+  };
+}
+
 /** The districts card's words; a UK report's reads constituencies and local authorities. */
 export interface DistrictsCardCopy {
   title: string;

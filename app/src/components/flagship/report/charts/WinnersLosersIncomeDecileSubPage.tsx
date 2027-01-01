@@ -1,5 +1,5 @@
 import { useSelector } from 'react-redux';
-import { Bar, BarChart, Label, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Cell, Label, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { ChartContainer } from '@/components/ChartContainer';
 import { TOOLTIP_STYLE } from '@/components/charts';
@@ -13,6 +13,11 @@ import {
   type DecileBreakdown,
   type WinnersLosersCategory,
 } from '@/components/flagship/report/charts/distributionalChartUtils';
+import {
+  runOpacity,
+  RunVersionsKey,
+  type ComparedRun,
+} from '@/components/flagship/report/charts/RunComparisonBarChart';
 import { Stack, Text } from '@/components/ui';
 import { usePhoneLayout } from '@/contexts/ColumnWidthContext';
 import { colors } from '@/designTokens/colors';
@@ -26,6 +31,8 @@ import { regionName } from '@/utils/impactChartUtils';
 
 interface Props {
   output: SocietyWideReportOutput;
+  /** The report's runs to compare, oldest first: two or more draw a bar for each run in each row. */
+  comparedRuns?: readonly ComparedRun[];
   chartHeight?: number;
   fillHeight?: boolean;
   compact?: boolean;
@@ -54,7 +61,9 @@ export function WinnersLosersTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) {
     return null;
   }
-  const decileLabel = label === 'All' ? 'All people' : `Decile ${label}`;
+  // A compared run's row names its decile and its run.
+  const decileLabel =
+    payload[0]?.payload?.tooltipLabel ?? (label === 'All' ? 'All people' : `Decile ${label}`);
   return (
     <div style={TOOLTIP_STYLE}>
       <p style={{ fontWeight: typography.fontWeight.semibold, margin: 0 }}>{decileLabel}</p>
@@ -78,8 +87,17 @@ export function WinnersLosersTooltip({ active, payload, label }: any) {
   );
 }
 
+/** One row of a chart: a name, each outcome's share, and, when runs are compared, its run. */
+type ShareRow = { name: string; tooltipLabel?: string; runIndex?: number } & Partial<
+  Record<WinnersLosersCategory, number>
+>;
+
+/** Between two deciles' groups of rows when runs are compared. */
+const GAP_ROW = ':gap';
+
 export default function WinnersLosersIncomeDecileSubPage({
   output,
+  comparedRuns,
   chartHeight: _chartHeight,
   fillHeight = false,
   compact = false,
@@ -92,31 +110,71 @@ export default function WinnersLosersIncomeDecileSubPage({
 
   // Extract data
   const wealth = breakdown === 'wealth';
-  const intraDecile = wealth ? output.intra_wealth_decile : output.intra_decile;
-  const deciles = (intraDecile?.deciles ?? {}) as Partial<Record<string, number[]>>;
-  const all = (intraDecile?.all ?? {}) as Partial<Record<string, number>>;
+  const sharesOf = (runOutput: SocietyWideReportOutput) => {
+    const intraDecile = wealth ? runOutput.intra_wealth_decile : runOutput.intra_decile;
+    return {
+      deciles: (intraDecile?.deciles ?? {}) as Partial<Record<string, number[]>>,
+      all: (intraDecile?.all ?? {}) as Partial<Record<string, number>>,
+    };
+  };
+  const { deciles, all } = sharesOf(output);
+  const compared = comparedRuns && comparedRuns.length > 1 ? comparedRuns : null;
+  const runShares = (compared ?? [{ key: '', output }]).map((run) => sharesOf(run.output));
+  const runCount = runShares.length;
   // A stacked bar needs every share. Keep the overall bar even without decile detail.
   const decileNumbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((decile) =>
-    CATEGORIES.every((cat) => Number.isFinite(deciles[cat]?.[decile - 1]))
+    runShares.every((shares) =>
+      CATEGORIES.every((cat) => Number.isFinite(shares.deciles[cat]?.[decile - 1]))
+    )
   );
+  const sharesRow = (values: (cat: WinnersLosersCategory) => number | undefined) =>
+    Object.fromEntries(CATEGORIES.map((cat) => [cat, values(cat)]));
 
-  // Transform data for Recharts
-  const decileData = decileNumbers.map((decile) => ({
-    name: decile.toString(),
-    ...Object.fromEntries(CATEGORIES.map((cat) => [cat, deciles[cat]?.[decile - 1]])),
-  }));
+  // Transform data for Recharts. Compared runs have a row each, oldest first,
+  // in every decile's group, with a gap row between the groups.
+  const runRows = (decile: number | 'All'): ShareRow[] =>
+    runShares.map((shares, runIndex) => ({
+      name: `${decile}:${runIndex}`,
+      tooltipLabel: `${decile === 'All' ? 'All people' : `Decile ${decile}`} · ${compared![runIndex].key}`,
+      runIndex,
+      ...sharesRow((cat) =>
+        decile === 'All' ? shares.all[cat] : shares.deciles[cat]?.[decile - 1]
+      ),
+    }));
+  // Decile 10 on top, 1 at the bottom: the income ladder reads upward.
+  const decileData: ShareRow[] = compared
+    ? [...decileNumbers]
+        .reverse()
+        .flatMap((decile, index) => [
+          ...(index > 0 ? [{ name: `${decile}${GAP_ROW}` }] : []),
+          ...runRows(decile),
+        ])
+    : [...decileNumbers].reverse().map((decile) => ({
+        name: decile.toString(),
+        ...sharesRow((cat) => deciles[cat]?.[decile - 1]),
+      }));
 
-  const allData = [
-    {
-      name: 'All',
-      ...Object.fromEntries(CATEGORIES.map((cat) => [cat, all[cat]])),
-    },
-  ];
+  const allData: ShareRow[] = compared
+    ? runRows('All')
+    : [{ name: 'All', ...sharesRow((cat) => all[cat]) }];
+  // A group of compared rows names its decile once, at its middle row.
+  const middleRun = Math.floor((runCount - 1) / 2);
+  const rowTick = (name: string) => {
+    if (!compared) {
+      return name;
+    }
+    const [group, runIndex] = name.split(':');
+    return runIndex === String(middleRun) ? group : '';
+  };
+  const rowOpacity = (row: ShareRow) =>
+    compared && row.runIndex !== undefined ? runOpacity(row.runIndex, runCount) : undefined;
 
   // Compute tight chart heights
-  const allBarHeight = compact ? 28 : 42;
+  const allBarHeight = (compact ? 28 : 42) + (runCount - 1) * (compact ? 16 : 20);
   const gapHeight = compact ? 4 : 8;
-  const decileHeight = decileData.length * (BAR_SIZE + 1) + 50;
+  const decileHeight = compared
+    ? decileData.length * 12 + 50
+    : decileData.length * (BAR_SIZE + 1) + 50;
 
   // Generate chart title
   const getChartTitle = () => {
@@ -158,13 +216,30 @@ export default function WinnersLosersIncomeDecileSubPage({
     </Text>
   );
 
+  /** Each outcome's bar, stacked; a compared run's rows at its run's opacity. */
+  const shareBars = (rows: ShareRow[]) =>
+    CATEGORIES.map((cat) => (
+      <Bar
+        key={cat}
+        dataKey={cat}
+        stackId="a"
+        fill={WINNERS_LOSERS_COLORS[cat]}
+        isAnimationActive={false}
+      >
+        {compared &&
+          rows.map((row) => (
+            <Cell key={row.name} fill={WINNERS_LOSERS_COLORS[cat]} fillOpacity={rowOpacity(row)} />
+          ))}
+      </Bar>
+    ));
+
   const allBarChart = (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
         layout="vertical"
         data={allData}
         stackOffset="expand"
-        barSize={BAR_SIZE}
+        barSize={compared ? undefined : BAR_SIZE}
         // The same left edge as the deciles below, so "All" lines up with them.
         margin={{ top: 8, right: 10, bottom: 0, left: compact ? 10 : 40 }}
       >
@@ -176,6 +251,8 @@ export default function WinnersLosersIncomeDecileSubPage({
           tickLine={false}
           axisLine={false}
           width={40}
+          interval={0}
+          tickFormatter={rowTick}
         />
         <Tooltip
           content={<WinnersLosersTooltip />}
@@ -184,15 +261,7 @@ export default function WinnersLosersIncomeDecileSubPage({
           position={TOOLTIP_POSITION}
           wrapperStyle={TOOLTIP_WRAPPER_STYLE}
         />
-        {CATEGORIES.map((cat) => (
-          <Bar
-            key={cat}
-            dataKey={cat}
-            stackId="a"
-            fill={WINNERS_LOSERS_COLORS[cat]}
-            isAnimationActive={false}
-          />
-        ))}
+        {shareBars(allData)}
       </BarChart>
     </ResponsiveContainer>
   );
@@ -201,10 +270,9 @@ export default function WinnersLosersIncomeDecileSubPage({
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
         layout="vertical"
-        // Decile 10 on top, 1 at the bottom: the income ladder reads upward.
-        data={[...decileData].reverse()}
+        data={decileData}
         stackOffset="expand"
-        barSize={BAR_SIZE}
+        barSize={compared ? undefined : BAR_SIZE}
         barCategoryGap={1}
         margin={{ top: 0, right: 10, bottom: compact ? 0 : 40, left: compact ? 10 : 40 }}
       >
@@ -230,6 +298,7 @@ export default function WinnersLosersIncomeDecileSubPage({
           tickLine={false}
           width={40}
           interval={0}
+          tickFormatter={rowTick}
         >
           <Label
             value={wealth ? 'Wealth decile' : 'Income decile'}
@@ -245,15 +314,7 @@ export default function WinnersLosersIncomeDecileSubPage({
           position={TOOLTIP_POSITION}
           wrapperStyle={TOOLTIP_WRAPPER_STYLE}
         />
-        {CATEGORIES.map((cat) => (
-          <Bar
-            key={cat}
-            dataKey={cat}
-            stackId="a"
-            fill={WINNERS_LOSERS_COLORS[cat]}
-            isAnimationActive={false}
-          />
-        ))}
+        {shareBars(decileData)}
       </BarChart>
     </ResponsiveContainer>
   );
@@ -316,9 +377,16 @@ export default function WinnersLosersIncomeDecileSubPage({
     </div>
   );
 
+  const runsKey = compared && (
+    <div style={{ flexShrink: 0, marginBottom: spacing.sm }}>
+      <RunVersionsKey keys={compared.map((run) => run.key)} />
+    </div>
+  );
+
   if (fillHeight) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+        {runsKey}
         <div
           className="tw:flex tw:max-sm:flex-col tw:@max-[48rem]/article:flex-col"
           style={{ flex: 1, minHeight: 0 }}
@@ -348,6 +416,7 @@ export default function WinnersLosersIncomeDecileSubPage({
       csvData={getWinnersLosersCsvRows(output, breakdown)}
     >
       <Stack gap="sm">
+        {runsKey}
         <div className="tw:flex tw:max-sm:flex-col tw:@max-[48rem]/article:flex-col">
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div {...CHART_EXPORT_KEEP} style={{ height: allBarHeight }}>

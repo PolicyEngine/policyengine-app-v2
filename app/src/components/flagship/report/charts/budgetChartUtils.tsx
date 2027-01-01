@@ -18,6 +18,55 @@ interface ProgramBudgetItem {
   reform: number;
 }
 
+/** One bar of the budgetary impact chart: its name, its change, and whether it is the net impact. */
+export interface BudgetCategory {
+  name: string;
+  value: number;
+  isTotal: boolean;
+}
+
+/**
+ * The budgetary impact chart's bars, as `BudgetaryImpactSubPage` names them
+ * (shorter on a phone): federal (or all) tax revenues, state and local
+ * income tax revenues, benefit spending and the net impact. A bar that
+ * doesn't change is left out, unless `keepZero`; the last bar is the net
+ * impact when there is more than one.
+ */
+export function budgetCategories(
+  output: SocietyWideReportOutput,
+  countryId: CountryId,
+  { mobile = false, keepZero = false }: { mobile?: boolean; keepZero?: boolean } = {}
+): BudgetCategory[] {
+  const {
+    budgetary_impact,
+    benefit_spending_impact,
+    state_tax_revenue_impact,
+    tax_revenue_impact,
+  } = output.budget;
+  const isUS = countryId === 'us';
+  const names = mobile
+    ? [isUS ? 'Federal taxes' : 'Taxes', 'State and local income taxes', 'Benefits', 'Net']
+    : [
+        isUS ? 'Federal tax revenues' : 'Tax revenues',
+        'State and local income tax revenues',
+        'Benefit spending',
+        'Net impact',
+      ];
+  const values = [
+    tax_revenue_impact - state_tax_revenue_impact,
+    state_tax_revenue_impact,
+    -benefit_spending_impact,
+    budgetary_impact,
+  ];
+  const kept = names
+    .map((name, index) => ({ name, value: values[index] }))
+    .filter(({ value }) => keepZero || value !== 0);
+  return kept.map((category, index) => ({
+    ...category,
+    isTotal: index === kept.length - 1 && kept.length > 1,
+  }));
+}
+
 /** Tooltip for budget waterfall charts - shows name and hover text */
 export function BudgetWaterfallTooltip({ active, payload }: any) {
   if (!active || !payload?.[0]) {

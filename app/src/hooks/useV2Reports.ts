@@ -13,7 +13,7 @@ import {
   isPublicApiCountryId,
   type PublicApiClient,
 } from '@/api/publicApi/client';
-import { asHouseholdReport } from '@/api/v2HouseholdReports';
+import { asHouseholdReport, fetchV2HouseholdReport } from '@/api/v2HouseholdReports';
 import {
   budgetWindowRequest,
   budgetWindowResponse,
@@ -560,6 +560,45 @@ export const v2HouseholdReportAtRunQuery = (...run: Parameters<typeof v2ReportAt
   ...v2ReportAtRunQuery(...run),
   select: asHouseholdReport,
 });
+
+/**
+ * Each run of a report that `runIds` names, for its "Run history": read as
+ * the report's page reads the run it shows, under the same key, so a run
+ * read once is not read again within 30 s. Nothing is read without a report.
+ */
+export function useV2RunReads(countryId: string, reportId: string, runIds: readonly string[]) {
+  const client = useV2ReportClient();
+  const reads = useQueries({
+    queries: runIds.map((runId) => ({
+      ...v2ReportQuery(countryId, reportId, { runId, client }),
+      enabled: !!reportId,
+    })),
+  });
+  return new Map(runIds.map((runId, index) => [runId, reads[index]]));
+}
+
+/**
+ * Each run of a household report that `runIds` names, for its "Run
+ * history", with each side's calculated household. A read that fails is
+ * not tried again: its run reads as unavailable until the page is reloaded.
+ */
+export function useV2HouseholdRunReads(
+  countryId: string,
+  reportId: string,
+  runIds: readonly string[]
+) {
+  const reads = useQueries({
+    queries: runIds.map((runId) => ({
+      queryKey: ['v2-household-report-run', countryId, reportId, runId] as const,
+      queryFn: ({ signal }: QueryFunctionContext) =>
+        fetchV2HouseholdReport(countryId, reportId, { runId, signal }),
+      enabled: !!reportId,
+      staleTime: 30_000,
+      retry: false,
+    })),
+  });
+  return new Map(runIds.map((runId, index) => [runId, reads[index]]));
+}
 
 /** Reads a v2 report at one of its runs, as v2ReportAtRunQuery describes. */
 export function useV2ReportAtRun(...run: Parameters<typeof v2ReportAtRunQuery>) {

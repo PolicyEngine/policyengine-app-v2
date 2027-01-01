@@ -12,6 +12,7 @@ import AllYearsView from '@/components/flagship/report/AllYearsView';
 import ArchivedReportNotice, {
   ArchiveReportButton,
 } from '@/components/flagship/report/ArchivedReportNotice';
+import EconomyRunHistory from '@/components/flagship/report/EconomyRunHistory';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import LeadError from '@/components/flagship/report/LeadError';
@@ -22,7 +23,6 @@ import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportCover from '@/components/flagship/report/ReportCover';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
-import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
@@ -1159,8 +1159,11 @@ export default function V2EconomyReportPage({
                   pythonCode={pythonCode}
                   runHistory={
                     report?.run && hasRunHistory ? (
-                      <ReportRunHistory
+                      <EconomyRunHistory
                         countryId={countryId}
+                        report={report}
+                        // The Overview's first figure: the state's revenue where it leads.
+                        stateRevenue={leadsWithStateRevenue(region, provisions)}
                         shownRunId={report.run.id}
                         runs={listedRuns}
                         runsFailed={runList.isError}

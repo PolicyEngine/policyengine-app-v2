@@ -77,6 +77,31 @@ const valueLabels = (container: HTMLElement) =>
     (label) => label.textContent
   );
 
+/**
+ * Moves the pointer over the first category's bars. jsdom lays nothing out,
+ * so the chart's box is given the size the chart draws at, from which
+ * Recharts places the pointer.
+ */
+function hoverFirstCategory(container: HTMLElement) {
+  const wrapper = container.querySelector('.recharts-wrapper') as HTMLElement;
+  vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    right: size.width,
+    bottom: size.height,
+    width: size.width,
+    height: size.height,
+    toJSON: () => ({}),
+  });
+  Object.defineProperty(wrapper, 'offsetWidth', { configurable: true, value: size.width });
+  Object.defineProperty(wrapper, 'offsetHeight', { configurable: true, value: size.height });
+  const firstBar = container.querySelector('.recharts-bar path.recharts-rectangle')!;
+  const x = Number(firstBar.getAttribute('x')) + Number(firstBar.getAttribute('width')) / 2;
+  fireEvent.mouseMove(wrapper, { clientX: x, clientY: size.height / 2 });
+}
+
 describe('RunComparisonBarChart', () => {
   test('given three runs then each category has three bars, the oldest palest, each with its value', async () => {
     // When
@@ -116,12 +141,7 @@ describe('RunComparisonBarChart', () => {
     await screen.findByText('-7.0%', undefined, LABELS_SHOWN);
 
     // When: the pointer over the first category's bars
-    const firstBar = container.querySelector('.recharts-bar path.recharts-rectangle')!;
-    const x = Number(firstBar.getAttribute('x')) + Number(firstBar.getAttribute('width')) / 2;
-    fireEvent.mouseMove(container.querySelector('.recharts-wrapper')!, {
-      clientX: x,
-      clientY: size.height / 2,
-    });
+    hoverFirstCategory(container);
 
     // Then
     const tooltip = await waitFor(() => {
@@ -161,12 +181,7 @@ describe('RunComparisonBarChart', () => {
     expect(screen.queryByRole('list', { name: 'Versions' })).not.toBeInTheDocument();
 
     // When: the pointer over the first category's bar
-    const firstBar = container.querySelector('.recharts-bar path.recharts-rectangle')!;
-    const x = Number(firstBar.getAttribute('x')) + Number(firstBar.getAttribute('width')) / 2;
-    fireEvent.mouseMove(container.querySelector('.recharts-wrapper')!, {
-      clientX: x,
-      clientY: size.height / 2,
-    });
+    hoverFirstCategory(container);
 
     // Then: the chart's own hover text
     await waitFor(() =>

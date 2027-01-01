@@ -33,6 +33,7 @@ import {
 import PovertyImpactByAgeSubPage from '@/components/flagship/report/charts/PovertyImpactByAgeSubPage';
 import PovertyImpactByGenderSubPage from '@/components/flagship/report/charts/PovertyImpactByGenderSubPage';
 import PovertyImpactByRaceSubPage from '@/components/flagship/report/charts/PovertyImpactByRaceSubPage';
+import type { ComparedRun } from '@/components/flagship/report/charts/RunComparisonBarChart';
 import WinnersLosersIncomeDecileSubPage from '@/components/flagship/report/charts/WinnersLosersIncomeDecileSubPage';
 import ReportChartCard, { ReportFigure } from '@/components/flagship/report/ReportChartCard';
 import ReportDynamics from '@/components/flagship/report/ReportDynamics';
@@ -64,17 +65,34 @@ export interface EconomyChartProperties {
   output: SocietyWideReportOutput;
   /** Takes the whole row of the report page's grid. */
   fullWidth?: boolean;
+  /**
+   * The report's runs to compare, oldest first (Run history). With two or
+   * more, the card draws every run, keeps its switches, enlarged view and
+   * SVG download, and has no link to share or CSV, which are of one run.
+   */
+  comparedRuns?: readonly ComparedRun[];
 }
 
-export function BudgetaryImpactChart({ output, fullWidth }: EconomyChartProperties) {
+/** The runs a card compares: two or more, else none. */
+function runsCompared(comparedRuns: readonly ComparedRun[] | undefined) {
+  return comparedRuns && comparedRuns.length > 1 ? comparedRuns : undefined;
+}
+
+/** The results a card draws: every compared run's, else the one run's. */
+function drawnOutputs(output: SocietyWideReportOutput, comparedRuns?: readonly ComparedRun[]) {
+  return runsCompared(comparedRuns)?.map((run) => run.output) ?? [output];
+}
+
+const hasBudget = ({ budget }: SocietyWideReportOutput) =>
+  Number.isFinite(budget.budgetary_impact) &&
+  Number.isFinite(budget.benefit_spending_impact) &&
+  Number.isFinite(budget.tax_revenue_impact) &&
+  Number.isFinite(budget.state_tax_revenue_impact);
+
+export function BudgetaryImpactChart({ output, fullWidth, comparedRuns }: EconomyChartProperties) {
   const countryId = useCurrentCountry();
-  const { budget } = output;
-  if (
-    !Number.isFinite(budget.budgetary_impact) ||
-    !Number.isFinite(budget.benefit_spending_impact) ||
-    !Number.isFinite(budget.tax_revenue_impact) ||
-    !Number.isFinite(budget.state_tax_revenue_impact)
-  ) {
+  const compared = runsCompared(comparedRuns);
+  if (!drawnOutputs(output, compared).every(hasBudget)) {
     return <ResultsMissing />;
   }
   return (
@@ -83,10 +101,10 @@ export function BudgetaryImpactChart({ output, fullWidth }: EconomyChartProperti
       fullWidth={fullWidth}
       downloadFilename="budgetary-impact.svg"
       csvFilename="budgetary-impact.csv"
-      csvData={getBudgetCsvRows(output, countryId)}
-      share={{ card: 'budgetary_impact', positions: [] }}
+      csvData={compared ? undefined : getBudgetCsvRows(output, countryId)}
+      share={compared ? undefined : { card: 'budgetary_impact', positions: [] }}
     >
-      <BudgetaryImpactSubPage output={output} fillHeight />
+      <BudgetaryImpactSubPage output={output} comparedRuns={compared} fillHeight />
     </ReportChartCard>
   );
 }
@@ -133,25 +151,36 @@ function IncomeChangeChart({
   output,
   fullWidth,
   breakdown,
+  comparedRuns,
 }: EconomyChartProperties & { breakdown: DecileBreakdown }) {
   const card =
     breakdown === 'wealth' ? 'income_change_by_wealth_decile' : 'income_change_by_decile';
   const [linkedMode] = useSharedChart(card).positions;
   const [mode, setMode] = useState((linkedMode as DecileMode | undefined) ?? 'absolute');
   const absolute = mode === 'absolute';
-  const deciles = breakdown === 'wealth' ? output.wealth_decile : output.decile;
-  const values = absolute ? deciles?.average : deciles?.relative;
-  const available =
-    values &&
-    !Array.isArray(values) &&
-    Object.keys(values).length > 0 &&
-    Object.values(values).every(Number.isFinite);
+  const compared = runsCompared(comparedRuns);
+  const available = drawnOutputs(output, compared).every((runOutput) => {
+    const deciles = breakdown === 'wealth' ? runOutput.wealth_decile : runOutput.decile;
+    const values = absolute ? deciles?.average : deciles?.relative;
+    return (
+      !!values &&
+      !Array.isArray(values) &&
+      Object.keys(values).length > 0 &&
+      Object.values(values).every(Number.isFinite)
+    );
+  });
   const Chart = absolute
     ? DistributionalImpactIncomeAverageSubPage
     : DistributionalImpactIncomeRelativeSubPage;
   const chart = (compact: boolean) =>
     available ? (
-      <Chart output={output} breakdown={breakdown} compact={compact} fillHeight />
+      <Chart
+        output={output}
+        comparedRuns={compared}
+        breakdown={breakdown}
+        compact={compact}
+        fillHeight
+      />
     ) : (
       <ResultsMissing />
     );
@@ -159,7 +188,7 @@ function IncomeChangeChart({
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES[card]}
-      share={{ card, positions: [mode] }}
+      share={compared ? undefined : { card, positions: [mode] }}
       fullWidth={fullWidth}
       focusedContent={chart(false)}
       controls={
@@ -174,7 +203,7 @@ function IncomeChangeChart({
       downloadFilename={`${filename}.svg`}
       csvFilename={`${filename}.csv`}
       csvData={
-        !available
+        !available || compared
           ? undefined
           : absolute
             ? getDecileAverageCsvRows(output, breakdown)
@@ -202,15 +231,20 @@ function WinnersAndLosersBreakdownChart({
   output,
   fullWidth,
   breakdown,
+  comparedRuns,
 }: EconomyChartProperties & { breakdown: DecileBreakdown }) {
   const card =
     breakdown === 'wealth' ? 'winners_and_losers_by_wealth_decile' : 'winners_and_losers';
-  const shares = breakdown === 'wealth' ? output.intra_wealth_decile : output.intra_decile;
-  const available = WINNERS_LOSERS_CATEGORIES.every((key) => Number.isFinite(shares?.all?.[key]));
+  const compared = runsCompared(comparedRuns);
+  const available = drawnOutputs(output, compared).every((runOutput) => {
+    const shares = breakdown === 'wealth' ? runOutput.intra_wealth_decile : runOutput.intra_decile;
+    return WINNERS_LOSERS_CATEGORIES.every((key) => Number.isFinite(shares?.all?.[key]));
+  });
   const chart = (compact: boolean) =>
     available ? (
       <WinnersLosersIncomeDecileSubPage
         output={output}
+        comparedRuns={compared}
         breakdown={breakdown}
         compact={compact}
         fillHeight
@@ -221,13 +255,15 @@ function WinnersAndLosersBreakdownChart({
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES[card]}
-      share={{ card, positions: [] }}
+      share={compared ? undefined : { card, positions: [] }}
       fullWidth={fullWidth}
+      // A row for each run needs the height of a card alone in its row.
+      contentHeight={compared ? 'alone' : undefined}
       focusedChartHeight={340}
       focusedContent={chart(false)}
       downloadFilename={`winners-losers-${breakdown}-decile.svg`}
       csvFilename={`winners-losers-${breakdown}-decile.csv`}
-      csvData={getWinnersLosersCsvRows(output, breakdown)}
+      csvData={compared ? undefined : getWinnersLosersCsvRows(output, breakdown)}
     >
       {chart(true)}
     </ReportChartCard>
@@ -272,7 +308,7 @@ function hasRates(rate?: { baseline: number; reform: number }) {
   return Number.isFinite(rate?.baseline) && Number.isFinite(rate?.reform);
 }
 
-export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties) {
+export function PovertyImpactChart({ output, fullWidth, comparedRuns }: EconomyChartProperties) {
   const countryId = useCurrentCountry();
   const [linkedDepth, linkedBreakdown] = useSharedChart('poverty_impact').positions;
   const [povertyDepth, setPovertyDepth] = useState(
@@ -283,16 +319,19 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
   );
   const breakdownOptions = getBreakdownOptions(povertyDepth, countryId);
   const depth = povertyDepth === 'deep' ? 'deep_poverty' : 'poverty';
-  const rates = output.poverty[depth];
-  const gender = output.poverty_by_gender?.[depth];
-  const race = output.poverty_by_race?.poverty;
-  const groups =
-    povertyBreakdown === 'by-age'
-      ? [rates?.child, rates?.adult, rates?.senior]
-      : povertyBreakdown === 'by-gender'
-        ? [gender?.male, gender?.female]
-        : [race?.white, race?.black, race?.hispanic, race?.other];
-  const available = hasRates(rates?.all) && groups.every(hasRates);
+  const compared = runsCompared(comparedRuns);
+  const available = drawnOutputs(output, compared).every((runOutput) => {
+    const rates = runOutput.poverty[depth];
+    const gender = runOutput.poverty_by_gender?.[depth];
+    const race = runOutput.poverty_by_race?.poverty;
+    const groups =
+      povertyBreakdown === 'by-age'
+        ? [rates?.child, rates?.adult, rates?.senior]
+        : povertyBreakdown === 'by-gender'
+          ? [gender?.male, gender?.female]
+          : [race?.white, race?.black, race?.hispanic, race?.other];
+    return hasRates(rates?.all) && groups.every(hasRates);
+  });
 
   const handleDepthChange = (value: string) => {
     const newDepth = value as PovertyDepth;
@@ -310,17 +349,52 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
     }
     if (povertyDepth === 'regular') {
       if (povertyBreakdown === 'by-age') {
-        return <PovertyImpactByAgeSubPage output={output} compact={compact} fillHeight />;
+        return (
+          <PovertyImpactByAgeSubPage
+            output={output}
+            comparedRuns={compared}
+            compact={compact}
+            fillHeight
+          />
+        );
       }
       if (povertyBreakdown === 'by-gender') {
-        return <PovertyImpactByGenderSubPage output={output} compact={compact} fillHeight />;
+        return (
+          <PovertyImpactByGenderSubPage
+            output={output}
+            comparedRuns={compared}
+            compact={compact}
+            fillHeight
+          />
+        );
       }
-      return <PovertyImpactByRaceSubPage output={output} compact={compact} fillHeight />;
+      return (
+        <PovertyImpactByRaceSubPage
+          output={output}
+          comparedRuns={compared}
+          compact={compact}
+          fillHeight
+        />
+      );
     }
     if (povertyBreakdown === 'by-age') {
-      return <DeepPovertyImpactByAgeSubPage output={output} compact={compact} fillHeight />;
+      return (
+        <DeepPovertyImpactByAgeSubPage
+          output={output}
+          comparedRuns={compared}
+          compact={compact}
+          fillHeight
+        />
+      );
     }
-    return <DeepPovertyImpactByGenderSubPage output={output} compact={compact} fillHeight />;
+    return (
+      <DeepPovertyImpactByGenderSubPage
+        output={output}
+        comparedRuns={compared}
+        compact={compact}
+        fillHeight
+      />
+    );
   };
 
   const povertyDownloadFilename = `${povertyDepth === 'deep' ? 'deep-' : ''}poverty-impact-${povertyBreakdown}.svg`;
@@ -341,7 +415,11 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES.poverty_impact}
-      share={{ card: 'poverty_impact', positions: [povertyDepth, povertyBreakdown] }}
+      share={
+        compared
+          ? undefined
+          : { card: 'poverty_impact', positions: [povertyDepth, povertyBreakdown] }
+      }
       fullWidth={fullWidth}
       focusedContent={povertyChart(false)}
       controls={
@@ -364,7 +442,7 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
       }
       downloadFilename={povertyDownloadFilename}
       csvFilename={povertyDownloadFilename.replace(/\.svg$/, '.csv')}
-      csvData={povertyCsvData}
+      csvData={compared ? undefined : povertyCsvData}
     >
       <div
         key={`${povertyDepth}-${povertyBreakdown}`}
@@ -376,22 +454,33 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
   );
 }
 
-export function InequalityImpactChart({ output, fullWidth }: EconomyChartProperties) {
-  const rates = output.inequality;
-  if (![rates?.gini, rates?.top_10_pct_share, rates?.top_1_pct_share].every(hasRates)) {
+export function InequalityImpactChart({ output, fullWidth, comparedRuns }: EconomyChartProperties) {
+  const compared = runsCompared(comparedRuns);
+  const available = drawnOutputs(output, compared).every(({ inequality: rates }) =>
+    [rates?.gini, rates?.top_10_pct_share, rates?.top_1_pct_share].every(hasRates)
+  );
+  if (!available) {
     return <ResultsMissing />;
   }
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES.inequality_impact}
-      share={{ card: 'inequality_impact', positions: [] }}
+      share={compared ? undefined : { card: 'inequality_impact', positions: [] }}
       fullWidth={fullWidth}
-      focusedContent={<InequalityImpactSubPage output={output} trimAxisZeros fillHeight />}
+      focusedContent={
+        <InequalityImpactSubPage output={output} comparedRuns={compared} trimAxisZeros fillHeight />
+      }
       downloadFilename="inequality-impact.svg"
       csvFilename="inequality-impact.csv"
-      csvData={getInequalityCsvRows(output)}
+      csvData={compared ? undefined : getInequalityCsvRows(output)}
     >
-      <InequalityImpactSubPage output={output} compact trimAxisZeros fillHeight />
+      <InequalityImpactSubPage
+        output={output}
+        comparedRuns={compared}
+        compact
+        trimAxisZeros
+        fillHeight
+      />
     </ReportChartCard>
   );
 }
