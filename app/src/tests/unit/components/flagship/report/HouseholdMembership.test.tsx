@@ -150,8 +150,8 @@ test('given a payment that rises as the reform leaves it out then its row keeps 
   const paid = (snap: number, benefits: number, tax: number) => {
     const data = result(benefits);
     delete data.households!['your household'].snap;
-    data.spm_units = { 'your household': { members: [], snap: { [year]: snap } } };
-    data.tax_units = {
+    data.spmUnits = { 'your household': { members: [], snap: { [year]: snap } } };
+    data.taxUnits = {
       'your tax unit': {
         members: [],
         employee_payroll_tax: { [year]: tax },
