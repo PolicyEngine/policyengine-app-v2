@@ -27,6 +27,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { REPORT_4332_OUTPUT } from '@/tests/fixtures/components/flagship/report/charts/reportChartMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { A_MINUTE_LATER_MS, returnToWindowLater } from '@/tests/fixtures/hooks/windowFocusMocks';
 
 // jsdom has no layout, so each chart draws at a fixed size, its bars at once.
 vi.mock('recharts', async () => {
@@ -310,6 +311,19 @@ describe('EconomyRunHistory', () => {
     // Then
     expect(reads()).toHaveLength(1);
     expect(requestsSent(fetchStub).every((request) => request.startsWith('GET '))).toBe(true);
+  });
+
+  test('given a run read once then returning to the browser tab a minute later reads it no more', async () => {
+    // Given
+    const fetchStub = stubReads(V2_ECONOMY_REPORT_ID, { [NEWER_RUN_ID]: () => newerReport() });
+    renderHistory({ runs: [newerRun(), v2EconomyRun()] });
+    await figures(2);
+
+    // When
+    await returnToWindowLater(A_MINUTE_LATER_MS);
+
+    // Then: a succeeded run's result doesn't change
+    expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(1);
   });
 });
 
