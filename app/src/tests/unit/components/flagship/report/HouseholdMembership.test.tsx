@@ -145,3 +145,45 @@ test('given a summary picture then the list explains both changes without a tabl
   expect(screen.getByText('The reform includes SSI')).toBeInTheDocument();
   expect(screen.queryByRole('table')).toBeNull();
 });
+
+test('given a payment that rises as the reform leaves it out then its row keeps its name, also in a picture', () => {
+  const paid = (snap: number, benefits: number, tax: number) => {
+    const data = result(benefits);
+    delete data.households!['your household'].snap;
+    data.spm_units = { 'your household': { members: [], snap: { [year]: snap } } };
+    data.tax_units = {
+      'your tax unit': {
+        members: [],
+        employee_payroll_tax: { [year]: tax },
+        local_income_tax: { [year]: tax },
+      },
+    };
+    data.households!['your household'].household_net_income = { [year]: 5000 + benefits - 2 * tax };
+    return data;
+  };
+  const before = paid(100, 100, 500);
+  const after = paid(150, 0, 900);
+  const compared = compareHouseholds(before, after, year, 'us');
+  const impact = explainHouseholdChanges(
+    { ...run, ...compared, baseline: before, reform: after },
+    'us',
+    year,
+    metadata,
+    policies
+  );
+
+  // The payment's row says what the payment does, and the note what the reform does.
+  expect(impact.changes).toEqual(compared.changes);
+  expect(impact.changes).toContainEqual(expect.objectContaining({ label: 'SNAP', effect: 50 }));
+  expect(impact.netIncome.change).toBe(-900);
+
+  // Three larger changes take the picture's rows; the note still shows.
+  render(
+    <InPicture>
+      <HouseholdImpactResult impact={impact} countryId="us" summary="Single" />
+    </InPicture>
+  );
+  expect(screen.getByText('and 1 more')).toBeInTheDocument();
+  expect(screen.queryByText('SNAP')).toBeNull();
+  expect(screen.getByText('The reform excludes SNAP')).toBeInTheDocument();
+});
