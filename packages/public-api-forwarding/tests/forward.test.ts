@@ -1371,6 +1371,54 @@ describe("createPublicApiForwarder gzip files", () => {
     });
   });
 
+  test("given a gzip file HEAD then it is answered as its GET is, as application/gzip with no Content-Encoding, and with no body", async () => {
+    // Given
+    const apiV2 = await startLocalApiV2();
+    const searchFileHead: PublicApiRequest = {
+      ...SEARCH_FILE_REQUEST,
+      method: "HEAD",
+    };
+
+    // When
+    const response = await forwarderTo(apiV2).forward(searchFileHead, {
+      incomingRequest: searchFileBrowserRequest({ "Accept-Encoding": "br" }),
+      cacheControl: CATALOG_CACHE_CONTROL,
+      gzipBodyAsFile: true,
+    });
+
+    // Then
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/gzip");
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(response.headers.get("etag")).toBe(SEARCH_FILE_GZIP_ETAG);
+    expect(response.headers.get("cache-control")).toBe(CATALOG_CACHE_CONTROL);
+    expect(response.body).toBeNull();
+    expect(apiV2.receivedHeaders[0]["accept-encoding"]).toBe("gzip");
+  });
+
+  test("given a gzip file HEAD and a successful answer that isn't gzip then it answers 502, as its GET would", async () => {
+    // Given
+    const apiV2 = await startLocalApiV2((_request, response) => {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end();
+    });
+    const searchFileHead: PublicApiRequest = {
+      ...SEARCH_FILE_REQUEST,
+      method: "HEAD",
+    };
+
+    // When
+    const response = await forwarderTo(apiV2).forward(searchFileHead, {
+      incomingRequest: searchFileBrowserRequest(),
+      cacheControl: CATALOG_CACHE_CONTROL,
+      gzipBodyAsFile: true,
+    });
+
+    // Then
+    expect(response.status).toBe(502);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   test("given a gzip file read and API v2's gzip-encoded JSON error then the browser gets the JSON decoded, and nothing may keep it", async () => {
     // Given
     const apiV2 = await startLocalApiV2(
