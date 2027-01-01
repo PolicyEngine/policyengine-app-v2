@@ -9,6 +9,7 @@ import {
   catalogVariablesEnvelope,
   VARIABLES_PATH,
 } from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
   jsonResponse,
   stubPublicApiFetch,
@@ -69,7 +70,9 @@ describe('EconomicImpactCharts for the UK with v3 on the v2 routes', () => {
     answerVariables = () => jsonResponse(catalogVariablesEnvelope());
     stubPublicApiFetch({ [VARIABLES_PATH]: () => answerVariables() });
     store.dispatch(clearMetadata());
-    await store.dispatch(fetchMetadataThunk(metadataRequest('uk', 'v2')));
+    await store.dispatch(
+      fetchMetadataThunk(metadataRequest('uk', 'v2', TEST_POLICYENGINE_VERSION))
+    );
   });
 
   afterEach(() => {

@@ -15,7 +15,7 @@ import type { SPMProvenance, SPMSelection } from '@/types/spm';
 import { releaseText } from '@/utils/executionBundle';
 
 function releaseComment(bundle?: PolicyEngineBundle, economy = false): string[] {
-  const release = releaseText(bundle).replace(/[\r\n]+/g, ' ');
+  const release = releaseText(bundle, { usesDataset: economy }).replace(/[\r\n]+/g, ' ');
   if (!release) {
     return [];
   }

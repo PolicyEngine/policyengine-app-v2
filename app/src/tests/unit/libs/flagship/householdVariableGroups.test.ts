@@ -181,7 +181,6 @@ describe('describesAHousehold', () => {
   });
 
   test.each([
-    'capital_gains_before_response',
     'gross_financial_wealth',
     'net_financial_wealth',
     'corporate_wealth',

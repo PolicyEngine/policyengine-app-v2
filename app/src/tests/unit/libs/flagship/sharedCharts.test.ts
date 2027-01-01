@@ -219,6 +219,13 @@ describe('sharedCharts', () => {
     [CALIFORNIA_REPORT, 'poverty_impact.deep.by-gender', 'Poverty impact: deep poverty, by gender'],
     [
       CALIFORNIA_REPORT,
+      'poverty_impact.regular.by-race',
+      'Poverty impact: regular poverty, by race',
+    ],
+    [UK_REPORT, 'poverty_impact.regular.by-age', 'Poverty impact: relative poverty, by age'],
+    [UK_REPORT, 'poverty_impact.deep.by-gender', 'Poverty impact: absolute poverty, by gender'],
+    [
+      CALIFORNIA_REPORT,
       'districts_map.hex.winner-pct',
       'Congressional districts: people gaining income',
     ],

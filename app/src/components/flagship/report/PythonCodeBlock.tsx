@@ -27,6 +27,7 @@ export interface PythonCodeBlockProps {
   policyengineVersion?: string | null;
   policyengineBundle?: PolicyEngineBundle;
   modelVersion?: string | null;
+  /** The dataset the code selects; left out for a household, whose calculation uses none. */
   datasetName?: string | null;
 }
 
@@ -52,12 +53,15 @@ export default function PythonCodeBlock({
   modelVersion,
   datasetName,
 }: PythonCodeBlockProps) {
-  const release = releaseText({
-    ...policyengineBundle,
-    model_package: policyengineBundle?.model_package ?? `policyengine-${countryId}`,
-    model_version: modelVersion,
-    dataset: policyengineBundle?.dataset ?? datasetName,
-  });
+  const release = releaseText(
+    {
+      ...policyengineBundle,
+      model_package: policyengineBundle?.model_package ?? `policyengine-${countryId}`,
+      model_version: modelVersion,
+      dataset: policyengineBundle?.dataset ?? datasetName,
+    },
+    { usesDataset: datasetName !== undefined }
+  );
   const [copied, setCopied] = useState(false);
   const codeText = lines.join('\n');
   const colabLink = getColabLink(countryId);
@@ -133,7 +137,6 @@ export default function PythonCodeBlock({
               ) : null}
               <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
                 {release && `${release}.`}
-                {/* A household calculation uses no dataset, so there is no release to miss. */}
                 {datasetName && !policyengineBundle?.data_version && ' Data release not recorded.'}
                 {datasetName &&
                   ' Python selects the dataset by name and does not pin its revision.'}

@@ -17,6 +17,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import { savedDynamic } from '@/tests/fixtures/api/savedDynamicMocks';
+import { PageWithCatalogVersion } from '@/tests/fixtures/contexts/pageCatalogVersionMocks';
 import {
   failedModelAssumptions,
   loadedUsModelAssumptions,
@@ -58,7 +59,9 @@ function PanelHarness() {
 function renderPanel() {
   render(
     <QueryClientProvider client={testQueryClient()}>
-      <PanelHarness />
+      <PageWithCatalogVersion>
+        <PanelHarness />
+      </PageWithCatalogVersion>
     </QueryClientProvider>
   );
   return screen.getByRole('region', { name: 'Model assumptions' });

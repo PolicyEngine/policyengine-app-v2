@@ -62,6 +62,15 @@ describe('reportMetrics', () => {
   });
 });
 
+describe("reportMetrics' poverty figure", () => {
+  test.each([
+    ['us', 'Child poverty · relative change'],
+    ['uk', 'Child poverty (relative, before housing costs) · percentage change'],
+  ] as const)('given a %s report then its label names the measure', (countryId, label) => {
+    expect(reportMetrics(createMockSocietyWideOutput(), countryId)[2].label).toBe(label);
+  });
+});
+
 describe('winnerShareMetric', () => {
   test('given no one gains or loses then it reads as no one gaining', () => {
     expect(winnerShareMetric(0, 0)).toEqual({ value: '0.0%', label: 'People gaining income' });

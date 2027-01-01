@@ -73,6 +73,8 @@ export interface HouseholdBuilderFormProps {
    * label containing the text, in metadata order.
    */
   searchRanking?: 'substring' | 'relevance';
+  /** Display names and aliases to search alongside the catalogue label. */
+  variableSearchTerms?: ReadonlyMap<string, string>;
   /** Groups the variable search (see VariableSearchDropdown); a plain list when unset. */
   variableGroupOf?: (variable: VariableInfo) => string;
   variableGroupOrder?: readonly string[];
@@ -139,15 +141,20 @@ function wordMatchScore(word: string, label: string, name: string): number | nul
 }
 
 /** Variables matching every word of the search, best matches first, then shorter labels. */
-export function rankVariablesBySearch(variables: VariableInfo[], search: string): VariableInfo[] {
+export function rankVariablesBySearch(
+  variables: VariableInfo[],
+  search: string,
+  searchTerms?: ReadonlyMap<string, string>
+): VariableInfo[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const scored: Array<{ variable: VariableInfo; score: number }> = [];
   for (const variable of variables) {
     const label = variable.label.toLowerCase();
     const name = variable.name.toLowerCase();
+    const terms = searchTerms?.get(variable.name)?.toLowerCase();
     let score = 0;
     for (const word of words) {
-      const wordScore = wordMatchScore(word, label, name);
+      const wordScore = wordMatchScore(word, label, name) ?? (terms?.includes(word) ? 2 : null);
       if (wordScore === null) {
         score = -1;
         break;
@@ -262,6 +269,7 @@ export default function HouseholdBuilderForm({
   suggestedVariables,
   suggestedLabel = 'Suggested',
   searchRanking = 'substring',
+  variableSearchTerms,
   variableGroupOf,
   variableGroupOrder,
   variableFilter,
@@ -387,7 +395,7 @@ export default function HouseholdBuilderForm({
     const search = searchValue.toLowerCase();
     const filtered =
       searchRanking === 'relevance'
-        ? rankVariablesBySearch(inputs, searchValue)
+        ? rankVariablesBySearch(inputs, searchValue, variableSearchTerms)
         : inputs.filter(
             (v) => v.label.toLowerCase().includes(search) || v.name.toLowerCase().includes(search)
           );
