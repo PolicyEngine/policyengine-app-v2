@@ -2056,6 +2056,51 @@ describe('SavedHouseholdReportPage', () => {
       ]);
     });
 
+    test('given the oldest checked run changes a row the newest does not then "Other" stays the last row before Net income', async () => {
+      // Given: the shown, older run's reform also sets local income tax; the newer run's doesn't
+      const shown = householdReportItem();
+      const taxUnits = Object.fromEntries(
+        Object.entries(US_SINGLE_PARENT_REFORM_SITUATION.tax_units).map(([name, unit]) => [
+          name,
+          { ...unit, local_income_tax: { [V2_CODEC_YEAR]: 100 } },
+        ])
+      );
+      mockWaitForReport.mockResolvedValue({
+        ...shown,
+        result: {
+          ...shown.result!,
+          reform: calculationOutput({
+            household: { ...US_SINGLE_PARENT_REFORM_SITUATION, tax_units: taxUnits } as never,
+          }),
+        },
+      });
+      listTwoRuns();
+      mockFetchHouseholdRun.mockResolvedValue(rerunWithNetIncome(14000));
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+      const history = await findHistoryTable();
+      await waitFor(() =>
+        expect(
+          within(history)
+            .getAllByRole('checkbox')
+            .every((box) => !box.hasAttribute('disabled'))
+        ).toBe(true)
+      );
+
+      // When
+      for (const box of within(history).getAllByRole('checkbox')) {
+        await user.click(box);
+      }
+
+      // Then
+      const changes = within(screen.getByRole('region', { name: 'What changes' })).getByRole(
+        'table'
+      );
+      const names = rowTexts(changes).map(([name]) => name);
+      expect(names).toContain('Local income tax');
+      expect(names.slice(-2)).toEqual(['Other', 'Net income']);
+    });
+
     test('given an address naming an economy report’s Breakdowns tab then the Overview opens, with no such tab', async () => {
       // Given
       listTwoRuns();

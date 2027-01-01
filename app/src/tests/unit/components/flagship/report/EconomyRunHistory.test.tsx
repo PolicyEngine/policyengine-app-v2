@@ -97,14 +97,24 @@ function stubReads(reportId: string, readByRun: Record<string, () => unknown>) {
   });
 }
 
+/** Report 4332's results with the households' total net income under current law set to `netIncome`. */
+function withNetIncome(netIncome: number) {
+  return {
+    ...REPORT_4332_OUTPUT,
+    budget: { ...REPORT_4332_OUTPUT.budget, baseline_net_income: netIncome },
+  } as SocietyWideReportOutput;
+}
+
 function renderHistory({
   report = shownReport(),
   runs,
   stateRevenue = false,
+  currentLawOnly = false,
 }: {
   report?: V2EconomyReportItem | V2BudgetWindowReportItem;
   runs: V2ListedRun[];
   stateRevenue?: boolean;
+  currentLawOnly?: boolean;
 }) {
   return render(
     <QueryClientProvider client={testQueryClient()}>
@@ -112,6 +122,7 @@ function renderHistory({
         countryId="us"
         report={report}
         stateRevenue={stateRevenue}
+        currentLawOnly={currentLawOnly}
         shownRunId={report.run!.id}
         runs={runs}
         runsFailed={false}
@@ -311,6 +322,47 @@ describe('EconomyRunHistory', () => {
     // Then
     expect(reads()).toHaveLength(1);
     expect(requestsSent(fetchStub).every((request) => request.startsWith('GET '))).toBe(true);
+  });
+
+  test("given a current-law-only report's runs then each row gives its total household net income, and two checked runs compare the Overview's current-law figures", async () => {
+    // Given: current law against itself, whose Overview is its current-law figures
+    const user = userEvent.setup();
+    stubReads(V2_ECONOMY_REPORT_ID, { [NEWER_RUN_ID]: () => newerReport(withNetIncome(17.9e12)) });
+    renderHistory({
+      report: shownReport(withNetIncome(17420807390172.06)),
+      runs: [newerRun(), v2EconomyRun()],
+      currentLawOnly: true,
+    });
+    expect(
+      within(historyTable())
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Run', 'Total household net income', 'Compare versions']);
+    expect(await figures(2)).toEqual([
+      '$17.9tn total household net income',
+      '$17.4tn total household net income',
+    ]);
+
+    // When
+    for (const box of within(historyTable()).getAllByRole('checkbox')) {
+      await user.click(box);
+    }
+
+    // Then
+    const currentLaw = within(screen.getByRole('region', { name: 'Current law' })).getByRole(
+      'table'
+    );
+    const netIncomeRow = within(currentLaw)
+      .getAllByRole('row')
+      .map((row) => Array.from(row.querySelectorAll('th, td')).map((cell) => cell.textContent))
+      .find(([name]) => name === 'Total household net income');
+    expect(netIncomeRow).toEqual([
+      'Total household net income',
+      '$17,420,807,390,172',
+      '$17,900,000,000,000',
+      '+$479,192,609,828',
+    ]);
+    expect(screen.queryByRole('region', { name: 'Budgetary impact' })).not.toBeInTheDocument();
   });
 
   test('given a run read once then returning to the browser tab a minute later reads it no more', async () => {
