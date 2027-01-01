@@ -562,9 +562,10 @@ export const v2HouseholdReportAtRunQuery = (...run: Parameters<typeof v2ReportAt
 });
 
 /**
- * Each run of a report that `runIds` names, for its "Run history": read as
- * the report's page reads the run it shows, under the same key, so a run
- * read once is not read again within 30 s. Nothing is read without a report.
+ * Each succeeded run of a report that `runIds` names, for its "Run
+ * history": read as the report's page reads the run it shows, under the
+ * same key, and once only, since a succeeded run's result never changes.
+ * Nothing is read without a report.
  */
 export function useV2RunReads(countryId: string, reportId: string, runIds: readonly string[]) {
   const client = useV2ReportClient();
@@ -572,6 +573,8 @@ export function useV2RunReads(countryId: string, reportId: string, runIds: reado
     queries: runIds.map((runId) => ({
       ...v2ReportQuery(countryId, reportId, { runId, client }),
       enabled: !!reportId,
+      staleTime: Infinity,
+      refetchOnWindowFocus: false,
     })),
   });
   return new Map(runIds.map((runId, index) => [runId, reads[index]]));
@@ -593,7 +596,9 @@ export function useV2HouseholdRunReads(
       queryFn: ({ signal }: QueryFunctionContext) =>
         fetchV2HouseholdReport(countryId, reportId, { runId, signal }),
       enabled: !!reportId,
-      staleTime: 30_000,
+      // A succeeded run's result never changes: it is read once.
+      staleTime: Infinity,
+      refetchOnWindowFocus: false,
       retry: false,
     })),
   });

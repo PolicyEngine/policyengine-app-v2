@@ -1,5 +1,5 @@
 import { IconReceipt2, IconUsers } from '@tabler/icons-react';
-import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
+import { uncalculatedVariables, type V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import type { V2ListedRun } from '@/api/v2ReportRuns';
 import { householdMetrics } from '@/components/flagship/report/household/householdMetrics';
 import { money, signedMoney } from '@/components/flagship/report/household/householdMoney';
@@ -14,7 +14,11 @@ import RunFigureCards, {
 import { headlinePhrase } from '@/components/flagship/ReportContents';
 import { useV2HouseholdRunReads } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
-import type { FlagshipHouseholdImpact } from '@/libs/flagship/householdRun';
+import {
+  householdResultRowVariables,
+  householdResultRowVariablesById,
+  type FlagshipHouseholdImpact,
+} from '@/libs/flagship/householdRun';
 import { runKeyTexts } from '@/libs/flagship/reportRunVersions';
 import { householdRunFromV2Report } from '@/libs/flagship/v2HouseholdRun';
 import type { V2HouseholdItem } from '@/types/v2Households';
@@ -70,19 +74,21 @@ export default function HouseholdRunHistory({
     if (runId === history.shownRunId) {
       return shownImpact ?? (shownFailed ? null : undefined);
     }
+    // A read that fails again keeps the result it gave.
     const read = reads.get(runId);
-    if (read?.isError || (!stored && storedFailed)) {
-      return null;
+    if (read?.data && stored) {
+      try {
+        return householdRunFromV2Report(read.data, stored);
+      } catch {
+        return null;
+      }
     }
-    if (!read?.data || !stored) {
-      return undefined;
-    }
-    try {
-      return householdRunFromV2Report(read.data, stored);
-    } catch {
-      return null;
-    }
+    return read?.isError || (!stored && storedFailed) ? null : undefined;
   };
+
+  /** A run's report as stored: the page's read for the one shown. */
+  const storedReportOf = (runId: string): V2HouseholdReportItem | undefined =>
+    runId === history.shownRunId ? shownRead : reads.get(runId)?.data;
 
   /**
    * A run's result as its stored report gives it, as each other run's read
@@ -162,8 +168,22 @@ export default function HouseholdRunHistory({
           lines.push(line);
         }
       }
-      const effectIn = (impact: FlagshipHouseholdImpact, lineId: string) =>
-        impact.changes.find((line) => line.id === lineId)?.effect ?? 0;
+      // A run whose stored result lacks a row's variables has no amount
+      // there, nor in "Other", which would hold what those variables change.
+      const rowVariables = householdResultRowVariablesById(countryId);
+      const allRowVariables = householdResultRowVariables(countryId);
+      const lackedBy = (runId: string) => {
+        const report = storedReportOf(runId);
+        return new Set(report ? uncalculatedVariables(report, allRowVariables) : []);
+      };
+      const oldestLacks = lackedBy(runs[0].id);
+      const newestLacks = lackedBy(runs[runs.length - 1].id);
+      const effectIn = (impact: FlagshipHouseholdImpact, lacks: Set<string>, lineId: string) => {
+        const variables = lineId === 'other' ? allRowVariables : (rowVariables.get(lineId) ?? []);
+        return variables.some((variable) => lacks.has(variable))
+          ? null
+          : (impact.changes.find((line) => line.id === lineId)?.effect ?? 0);
+      };
       sections.push({
         title: 'What changes',
         icon: IconReceipt2,
@@ -172,8 +192,8 @@ export default function HouseholdRunHistory({
         rows: [
           ...lines.map((line) => ({
             name: line.label,
-            oldest: effectIn(oldest, line.id),
-            newest: effectIn(newest, line.id),
+            oldest: effectIn(oldest, oldestLacks, line.id),
+            newest: effectIn(newest, newestLacks, line.id),
           })),
           {
             name: 'Net income',

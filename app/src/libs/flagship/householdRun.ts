@@ -411,6 +411,25 @@ export function householdResultRowVariables(countryId: string): string[] {
     .map((source) => source.variable);
 }
 
+/**
+ * The variables each result row reads, by the row's `id`: a program's own,
+ * and for a tax or the benefits its programs' too, since the rest of it is
+ * the whole without them. None for a country without rows.
+ */
+export function householdResultRowVariablesById(countryId: string): Map<string, string[]> {
+  const variablesOf = (line: LineDefinition) =>
+    [...line.sources, ...(line.reads ?? [])].map((source) => source.variable);
+  const byId = new Map<string, string[]>();
+  for (const part of PARTS[countryId as CountryId] ?? []) {
+    const programs = part.programs ?? [];
+    for (const line of programs) {
+      byId.set(line.id, variablesOf(line));
+    }
+    byId.set(part.id, [...variablesOf(part), ...programs.flatMap(variablesOf)]);
+  }
+  return byId;
+}
+
 /** One tax, credit or benefit that a reform changes for a household. */
 export interface HouseholdLineChange {
   id: string;
