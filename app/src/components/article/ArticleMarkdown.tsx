@@ -310,6 +310,125 @@ function inlineCodeStyle(fontSize: string): CSSProperties {
 /*  Elements                                                           */
 /* ------------------------------------------------------------------ */
 
+function ArticleFrame({
+  url,
+  src,
+  width,
+  height,
+}: {
+  url: URL;
+  src: string;
+  width?: number | string;
+  height?: number | string;
+}) {
+  const [requested, setRequested] = useState(false);
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (requested) {
+      frame.current?.focus();
+    }
+  }, [requested]);
+
+  const host = url.hostname.replace(/\.$/, '');
+  const belongsTo = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+  const video = ['youtube.com', 'youtube-nocookie.com', 'youtu.be'].some(belongsTo);
+
+  const waitsForClick = video || belongsTo('google.com');
+
+  if (!requested && waitsForClick) {
+    const id = video && url.pathname.match(/^\/embed\/([\w-]+)\/?$/)?.[1];
+    return (
+      <div
+        style={{
+          width: width ?? 300,
+          height: height ?? 150,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: blogSpacing.xs,
+          backgroundColor: blogColors.backgroundSecondary,
+          fontFamily: blogTypography.bodyFont,
+          fontSize: blogTypography.smallDesktop,
+          color: blogColors.textSecondary,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setRequested(true)}
+          style={{
+            backgroundColor: blogColors.primary,
+            color: blogColors.backgroundPrimary,
+            padding: `${blogSpacing.xs}px ${blogSpacing.md}px`,
+            borderRadius: blogRadius.sm,
+            border: 'none',
+            cursor: 'pointer',
+            fontWeight: blogFontWeights.semiBold,
+          }}
+        >
+          {video ? 'Play video' : 'Show content'}
+        </button>
+        <span>
+          {video ? 'Playing loads the video from YouTube.' : 'This content loads from Google.'}
+        </span>
+        <a
+          href={
+            id && id !== 'videoseries' && id !== 'live_stream'
+              ? `https://www.youtube.com/watch?v=${id}`
+              : src
+          }
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: blogColors.link, textDecoration: 'underline' }}
+        >
+          {video ? 'Watch on YouTube' : 'Open in a new tab'}
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <iframe
+      // Some charts measure the page only as they load, so a new width loads
+      // them again. An opened video stays as it is.
+      key={waitsForClick ? undefined : width}
+      ref={frame}
+      title="embedded-content"
+      src={src}
+      scrolling="no"
+      style={{ width, objectFit: 'contain', height, border: 'none' }}
+    />
+  );
+}
+
+const MobileFrameContext = React.createContext(false);
+
+function MarkdownFrame({ src, width, height }: React.ComponentProps<'iframe'>) {
+  const mobile = React.useContext(MobileFrameContext);
+  if (!src?.trim()) {
+    return null;
+  }
+  let url: URL;
+  try {
+    // Resolve relative chart paths for the host check only.
+    url = new URL(src, 'https://policyengine.org/');
+  } catch {
+    return null;
+  }
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'center',
+        paddingBottom: blogSpacing.lg,
+        width: '100%',
+      }}
+    >
+      <ArticleFrame key={src} url={url} src={src} width={mobile ? '100%' : width} height={height} />
+    </div>
+  );
+}
+
 function articleComponents({
   mobile,
   backgroundColor,
@@ -452,28 +571,7 @@ function articleComponents({
       </li>
     ),
 
-    iframe: ({ src, width, height }) => (
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'center',
-          paddingBottom: blogSpacing.lg,
-          width: '100%',
-        }}
-      >
-        <iframe
-          title="embedded-content"
-          src={src}
-          scrolling="no"
-          style={{
-            width: mobile ? '100%' : width,
-            objectFit: 'contain',
-            height,
-            border: 'none',
-          }}
-        />
-      </div>
-    ),
+    iframe: MarkdownFrame,
 
     strong: ({ children }) => (
       <span
@@ -978,7 +1076,7 @@ export function ArticleMarkdown({
     remarkHeadingIds,
   ];
 
-  return (
+  const content = (
     <ReactMarkdown
       remarkPlugins={
         footnoteNumbers
@@ -992,6 +1090,7 @@ export function ArticleMarkdown({
       {markdown}
     </ReactMarkdown>
   );
+  return <MobileFrameContext.Provider value={mobile}>{content}</MobileFrameContext.Provider>;
 }
 
 export interface ArticleFootnotesProps {
