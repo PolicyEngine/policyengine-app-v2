@@ -1,10 +1,6 @@
 /**
- * GA4 event tracking utility
- *
- * Wraps window.gtag calls. The gtag script is loaded by the page shell
- * (calculator-app/src/app/layout.tsx).
- * This module provides typed helpers so components don't call window.gtag
- * directly.
+ * Typed calculator events are delivered only to local subscribers.
+ * Without subscribers, events are discarded.
  *
  * v3 (flagship) events. Each fires once per user action, from an event
  * handler (never from render, nor from an effect that strict mode can
@@ -30,15 +26,24 @@
  * constituency, local_authority or other: never the region itself.
  */
 
-declare global {
-  interface Window {
-    gtag?: (...args: unknown[]) => void;
-  }
+type EventListener = (type: 'event', name: string, params?: Record<string, unknown>) => void;
+
+const listeners = new Set<EventListener>();
+
+export function subscribeToEvents(listener: EventListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 function trackEvent(eventName: string, params?: Record<string, unknown>) {
-  if (typeof window !== 'undefined' && window.gtag) {
-    window.gtag('event', eventName, params);
+  for (const listener of listeners) {
+    try {
+      listener('event', eventName, params);
+    } catch {
+      // A subscriber must not interrupt the calculator or other subscribers.
+    }
   }
 }
 

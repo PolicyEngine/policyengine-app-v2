@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, userEvent, within } from '@test-utils';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { normalizeSocietyWideOutput } from '@/adapters/societyWideOutputNormalizer';
 import type { UKBreakdownWithheldAreas } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import UKLocalAreaMaps, {
@@ -74,6 +74,7 @@ import {
   noDataHexagon,
   noDataHexagons,
 } from '@/tests/fixtures/pages/report-output/ukHexMapPlacementMocks';
+import { subscribeToEvents } from '@/utils/analytics';
 
 function hexagon(container: HTMLElement, name: string): Element {
   return container.querySelector(`[data-area-id="${name}"]`)!;
@@ -170,17 +171,16 @@ describe('UKLocalAreaMaps', () => {
 
   test('given the map switched then one event names the area, and the open one sends nothing', async () => {
     const user = userEvent.setup();
-    const gtag = vi.fn();
-    window.gtag = gtag;
+    const listener = vi.fn();
+    onTestFinished(subscribeToEvents(listener));
     render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
 
     await user.click(screen.getByRole('tab', { name: 'Constituencies' }));
     await user.click(screen.getByRole('tab', { name: 'Local authorities' }));
 
-    expect(gtag.mock.calls).toEqual([
+    expect(listener.mock.calls).toEqual([
       ['event', 'local_area_map_toggled', { country_id: 'uk', area: 'local_authorities' }],
     ]);
-    delete window.gtag;
   });
 
   test('given a result in the API list shape then both maps have data', async () => {
@@ -475,8 +475,8 @@ describe('UKLocalAreaMaps geographic map', () => {
   test('given the map type switched then no local area event is sent', async () => {
     // Given
     const user = userEvent.setup();
-    const gtag = vi.fn();
-    window.gtag = gtag;
+    const listener = vi.fn();
+    onTestFinished(subscribeToEvents(listener));
     render(<UKLocalAreaMaps output={UK_LOCAL_AREAS_OUTPUT} />, 'uk');
 
     // When
@@ -484,8 +484,7 @@ describe('UKLocalAreaMaps geographic map', () => {
     await user.click(screen.getByRole('tab', { name: 'Geographic' }));
 
     // Then: as the US district map, whose toggle sends no event.
-    expect(gtag).not.toHaveBeenCalled();
-    delete window.gtag;
+    expect(listener).not.toHaveBeenCalled();
   });
 
   test('given local authorities chosen then their boundaries show, joined by code', async () => {

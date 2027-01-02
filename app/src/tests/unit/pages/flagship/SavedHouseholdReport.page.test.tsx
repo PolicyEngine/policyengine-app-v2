@@ -3,7 +3,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import type { V2HouseholdCalculationOutput } from '@/api/v2HouseholdCalculations';
 import {
@@ -73,6 +73,7 @@ import {
   CTC_AMOUNT,
   V2_REFORM_POLICY,
 } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
+import { subscribeToEvents } from '@/utils/analytics';
 
 /**
  * A saved household report, opened by its link: with accounts, a saved
@@ -2199,8 +2200,8 @@ describe('SavedHouseholdReportPage', () => {
 
     test('given an output tab opened then one event names it, and the Overview sends nothing', async () => {
       // Given
-      const gtag = vi.fn();
-      vi.stubGlobal('gtag', gtag);
+      const listener = vi.fn();
+      onTestFinished(subscribeToEvents(listener));
       const user = userEvent.setup();
       renderSavedReport({ link: SAVED_REPORT_ID });
 
@@ -2209,7 +2210,7 @@ describe('SavedHouseholdReportPage', () => {
       await user.click(screen.getByRole('tab', { name: 'Overview' }));
 
       // Then
-      const outputsViewed = gtag.mock.calls.filter(
+      const outputsViewed = listener.mock.calls.filter(
         ([, eventName]) => eventName === 'household_output_viewed'
       );
       expect(outputsViewed.map(([, , parameters]) => parameters)).toEqual([

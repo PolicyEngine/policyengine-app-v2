@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { ReformNotFoundError } from '@/api/reformStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { V2ApiError } from '@/api/v2UserClient';
@@ -46,6 +46,7 @@ import {
 } from '@/tests/fixtures/libs/flagship/runReportMocks';
 import { US_LAST_SUPPORTED_YEAR } from '@/tests/fixtures/libs/flagship/supportedYearsMocks';
 import type { Reform } from '@/types/ingredients/Reform';
+import { subscribeToEvents } from '@/utils/analytics';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -1444,8 +1445,8 @@ describe('DraftHeader', () => {
 
   test('given Create new report then one event says where and how much it runs, with no values', async () => {
     const user = userEvent.setup();
-    const gtag = vi.fn();
-    window.gtag = gtag;
+    const listener = vi.fn();
+    onTestFinished(subscribeToEvents(listener));
     addDraftProvision('us', {
       path: 'gov.irs.credits.eitc.max',
       breadcrumb: 'IRS → Credits → EITC → Maximum',
@@ -1459,7 +1460,7 @@ describe('DraftHeader', () => {
     await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(gtag.mock.calls).toEqual([
+    expect(listener.mock.calls).toEqual([
       [
         'event',
         'report_run_started',
@@ -1472,8 +1473,7 @@ describe('DraftHeader', () => {
         },
       ],
     ]);
-    expect(JSON.stringify(gtag.mock.calls)).not.toContain('913');
-    delete window.gtag;
+    expect(JSON.stringify(listener.mock.calls)).not.toContain('913');
   });
 
   test('given Create new report then the reform is saved first and the report is linked to it', async () => {

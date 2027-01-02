@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { colors, typography } from '@/designTokens';
@@ -53,6 +53,7 @@ import {
   US_FIRST_SUPPORTED_YEAR,
   US_LAST_SUPPORTED_YEAR,
 } from '@/tests/fixtures/libs/flagship/supportedYearsMocks';
+import { subscribeToEvents } from '@/utils/analytics';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -716,8 +717,8 @@ describe('ReportAdjustPanel', () => {
 
     test('given a name-only Save then no report_adjusted event is sent', async () => {
       // Given
-      const gtag = vi.fn();
-      window.gtag = gtag;
+      const listener = vi.fn();
+      onTestFinished(subscribeToEvents(listener));
       const user = userEvent.setup();
       await renderPanel({ ownRecord: OWN_REPORT_RECORD });
       await renameReport(user);
@@ -727,8 +728,7 @@ describe('ReportAdjustPanel', () => {
 
       // Then
       await waitFor(() => expect(mockReportStore.update).toHaveBeenCalledTimes(1));
-      expect(gtag.mock.calls.filter((call) => call[1] === 'report_adjusted')).toEqual([]);
-      delete window.gtag;
+      expect(listener.mock.calls.filter((call) => call[1] === 'report_adjusted')).toEqual([]);
     });
   });
 
@@ -754,8 +754,8 @@ describe('ReportAdjustPanel', () => {
 
   test('given a recompute then one event says what kind of change, with no values', async () => {
     mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
-    const gtag = vi.fn();
-    window.gtag = gtag;
+    const listener = vi.fn();
+    onTestFinished(subscribeToEvents(listener));
     const user = userEvent.setup();
     await renderPanel({ region: 'state/va', year: '2027' });
 
@@ -765,7 +765,7 @@ describe('ReportAdjustPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
-    expect(gtag.mock.calls).toEqual([
+    expect(listener.mock.calls).toEqual([
       [
         'event',
         'report_adjusted',
@@ -780,8 +780,7 @@ describe('ReportAdjustPanel', () => {
         },
       ],
     ]);
-    expect(JSON.stringify(gtag.mock.calls)).not.toContain('3612');
-    delete window.gtag;
+    expect(JSON.stringify(listener.mock.calls)).not.toContain('3612');
   });
 
   test('given a nationwide report then recompute stays nationwide', async () => {
