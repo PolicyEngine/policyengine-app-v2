@@ -42,6 +42,7 @@ const COUNTRIES = [
 const NAV_ITEM_PADDING_X = 14;
 const NAV_UNDERLINE_INSET = 10; // how far in from each side the underline starts
 const DROPDOWN_GAP = 10; // visual gap between trigger and panel — bridged for hover
+const DROPDOWN_BOTTOM_MARGIN = 12; // space kept below a panel that fills the window
 
 const navItemStyle: React.CSSProperties = {
   color: colors.text.inverse,
@@ -164,6 +165,7 @@ function DropdownPanel({
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentHeight, setContentHeight] = useState(0);
   const [visible, setVisible] = useState(false);
+  const [room, setRoom] = useState(Infinity);
 
   useEffect(() => {
     if (open && contentRef.current) {
@@ -174,6 +176,22 @@ function DropdownPanel({
       const timer = setTimeout(() => setContentHeight(0), 250);
       return () => clearTimeout(timer);
     }
+  }, [open]);
+
+  // The header stays in place when the page scrolls, so a panel taller than
+  // the window below it has to scroll on its own.
+  useEffect(() => {
+    if (!open) return;
+    const measure = () =>
+      setRoom(
+        window.innerHeight -
+          parseFloat(spacing.layout.header) -
+          DROPDOWN_GAP -
+          DROPDOWN_BOTTOM_MARGIN,
+      );
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
   }, [open]);
 
   if (!open && contentHeight === 0) return null;
@@ -199,8 +217,9 @@ function DropdownPanel({
           // longest row instead of wrapping it at the minimum width.
           width: "max-content",
           minWidth: "220px",
-          overflow: "hidden",
-          maxHeight: visible ? `${contentHeight}px` : "0px",
+          overflowX: "hidden",
+          overflowY: contentHeight > room ? "auto" : "hidden",
+          maxHeight: visible ? `${Math.min(contentHeight, room)}px` : "0px",
           opacity: visible ? 1 : 0,
           transition:
             "max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
@@ -767,6 +786,8 @@ export default function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const mobileTrigger = useRef<HTMLButtonElement>(null);
   const toolsMenu = getToolsMenu(countryId);
+  // The model pages exist for the US and the UK. Other countries get the US ones.
+  const modelCountry = countryId === "uk" ? "uk" : "us";
 
   const navItems: NavItemSetup[] = [
     { label: "Research", href: `/${countryId}/research`, hasDropdown: false },
@@ -791,52 +812,52 @@ export default function Header() {
       dropdownItems: [
         {
           label: "How it works",
-          href: `/${countryId}/model`,
+          href: `/${modelCountry}/model`,
           external: true,
         },
         {
           label: "What we cover",
-          href: `/${countryId}/model/rules/coverage`,
+          href: `/${modelCountry}/model/rules/coverage`,
           external: true,
         },
         {
           label: "Data",
-          href: `/${countryId}/model/data/pipeline`,
+          href: `/${modelCountry}/model/data/pipeline`,
           external: true,
         },
         {
           label: "Assumptions",
-          href: `/${countryId}/model/behavioral`,
+          href: `/${modelCountry}/model/behavioral`,
           external: true,
         },
         {
           label: "Checks and limits",
-          href: `/${countryId}/model/data/validation`,
+          href: `/${modelCountry}/model/data/validation`,
           external: true,
         },
         {
           label: "Rules overview",
-          href: `/${countryId}/model/rules`,
+          href: `/${modelCountry}/model/rules`,
           external: true,
         },
         {
           label: "Parameters",
-          href: `/${countryId}/model/rules/parameters`,
+          href: `/${modelCountry}/model/rules/parameters`,
           external: true,
         },
         {
           label: "Variables",
-          href: `/${countryId}/model/rules/variables`,
+          href: `/${modelCountry}/model/rules/variables`,
           external: true,
         },
         {
           label: "Data overview",
-          href: `/${countryId}/model/data`,
+          href: `/${modelCountry}/model/data`,
           external: true,
         },
         {
           label: "Calibration targets",
-          href: `/${countryId}/model/data/calibration`,
+          href: `/${modelCountry}/model/data/calibration`,
           external: true,
         },
       ],
