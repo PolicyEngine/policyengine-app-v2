@@ -81,6 +81,66 @@ function createNonDefaultGroupHousehold(): Household {
   return Household.fromAppInput(household);
 }
 
+/** Metadata with the one household input whose change is tested. */
+function placeMetadata(variableName: string) {
+  return {
+    entities: TEST_METADATA.entities,
+    variables: {
+      [variableName]: { ...TEST_METADATA.variables.state_name, name: variableName },
+    },
+  };
+}
+
+const NEW_YORK_PLACES = {
+  county_fips: '36061',
+  zip_code: '10001',
+  zcta: '10001',
+  tract_geoid: '36061000100',
+  block_geoid: '360610001001000',
+  place_fips: '51000',
+  puma: '03201',
+  cbsa_code: '35620',
+  vtd: '000001',
+  congressional_district_geoid: 3612,
+  sldu: '047',
+  sldl: '075',
+  in_yonkers: false,
+  in_wilmington: false,
+  in_metro_district_or: false,
+};
+
+const EDINBURGH_PLACES = {
+  local_authority: 'CITY_OF_EDINBURGH',
+  brma: 'LOTHIAN',
+  in_rural_fuel_duty_relief_area: false,
+};
+
+/** A household with these inputs for each of these years. */
+function householdWithPlaces(
+  countryId: 'us' | 'uk',
+  places: Record<string, string | number | boolean>,
+  years: string[] = ['2026']
+): Household {
+  return Household.fromAppInput({
+    id: 'household-1',
+    countryId,
+    householdData: {
+      people: { adult: { age: { '2026': 35 } } },
+      households: {
+        household1: {
+          members: ['adult'],
+          ...Object.fromEntries(
+            Object.entries(places).map(([name, value]) => [
+              name,
+              Object.fromEntries(years.map((year) => [year, value])),
+            ])
+          ),
+        },
+      },
+    },
+  });
+}
+
 function createHouseholdWithPersonVariable(): Household {
   const household: AppHouseholdInputEnvelope = {
     id: 'household-1',
@@ -195,6 +255,75 @@ describe('VariableResolver', () => {
     });
     expect(household.householdData.people.child.employment_income).toEqual({
       '2026': 0,
+    });
+  });
+
+  describe('finer places when the state or region changes', () => {
+    it('given New York to California then every finer place goes and other inputs stay', () => {
+      const household = householdWithPlaces('us', {
+        state_name: 'NY',
+        rent: 24000,
+        ...NEW_YORK_PLACES,
+      });
+
+      const moved = setValue(household, 'state_name', 'CA', placeMetadata('state_name'), '2026');
+
+      expect(moved.householdData.households?.household1).toEqual({
+        members: ['adult'],
+        state_name: { '2026': 'CA' },
+        rent: { '2026': 24000 },
+      });
+      // Nothing is sent for a place that went: no key, no empty value.
+      expect(moved.toV1CreationPayload().data.households?.household1).toEqual({
+        members: ['adult'],
+        state_name: { '2026': 'CA' },
+        rent: { '2026': 24000 },
+      });
+      expect(household.householdData.households?.household1?.county_fips).toEqual({
+        '2026': '36061',
+      });
+    });
+
+    it('given Scotland to Wales then every finer place goes', () => {
+      const household = householdWithPlaces('uk', { region: 'SCOTLAND', ...EDINBURGH_PLACES });
+
+      const moved = setValue(household, 'region', 'WALES', placeMetadata('region'), '2026');
+
+      expect(moved.householdData.households?.household1).toEqual({
+        members: ['adult'],
+        region: { '2026': 'WALES' },
+      });
+    });
+
+    it('given the same state again then the finer places stay', () => {
+      const household = householdWithPlaces('us', { state_name: 'NY', ...NEW_YORK_PLACES });
+
+      const same = setValue(household, 'state_name', 'NY', placeMetadata('state_name'), '2026');
+
+      expect(same.householdData).toEqual(household.householdData);
+    });
+
+    it('given a first state then the finer places stay', () => {
+      const household = householdWithPlaces('us', NEW_YORK_PLACES);
+
+      const first = setValue(household, 'state_name', 'NY', placeMetadata('state_name'), '2026');
+
+      expect(first.householdData).toEqual(
+        householdWithPlaces('us', { ...NEW_YORK_PLACES, state_name: 'NY' }).householdData
+      );
+    });
+
+    it("given a change for one year then another year's finer places stay", () => {
+      const years = ['2025', '2026'];
+      const household = householdWithPlaces('us', { state_name: 'NY', ...NEW_YORK_PLACES }, years);
+
+      const moved = setValue(household, 'state_name', 'CA', placeMetadata('state_name'), '2026');
+
+      const inputs = moved.householdData.households?.household1;
+      expect(inputs?.state_name).toEqual({ '2025': 'NY', '2026': 'CA' });
+      for (const [name, value] of Object.entries(NEW_YORK_PLACES)) {
+        expect(inputs?.[name]).toEqual({ '2025': value });
+      }
     });
   });
 });

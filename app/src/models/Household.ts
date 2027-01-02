@@ -433,6 +433,25 @@ function removeVariableFromEntityData(
   }
 }
 
+/** Removes one year's value, and the variable itself when it has no value for any other year. */
+function removeYearValue(
+  entityData: Record<string, HouseholdFieldValue | string[]> | undefined,
+  variableName: string,
+  year: string
+): void {
+  const existing = entityData?.[variableName];
+  if (!entityData || !isYearValueMap(existing)) {
+    return;
+  }
+
+  const { [year]: _removed, ...otherYears } = existing;
+  if (Object.keys(otherYears).length > 0) {
+    entityData[variableName] = otherYears;
+  } else {
+    delete entityData[variableName];
+  }
+}
+
 function applyDefaultHouseholdGroups(
   householdData: AppHouseholdInputData,
   personKey: string
@@ -1533,6 +1552,21 @@ export class Household extends BaseModel<HouseholdModelData> {
     const entityGroupKey = normalizeConfiguredGroupKeyOrThrow(this.countryId, entityName);
     const groups = getGroupCollectionFromData(nextData, entityGroupKey);
     removeVariableFromEntityData(groups?.[entityKey], variableName);
+
+    return this.withHouseholdData(nextData);
+  }
+
+  /** Removes the variable's value for one year; its values for other years stay. */
+  removeGroupVariableAtYear(
+    entityName: string,
+    groupKey: string,
+    variableName: string,
+    year: string
+  ): Household {
+    const nextData = cloneAppHouseholdInputData(this.appInputData);
+    const entityKey = normalizeConfiguredGroupKeyOrThrow(this.countryId, entityName);
+    const groups = getGroupCollectionFromData(nextData, entityKey);
+    removeYearValue(groups?.[groupKey], variableName, normalizeYear(year));
 
     return this.withHouseholdData(nextData);
   }

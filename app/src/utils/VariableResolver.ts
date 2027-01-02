@@ -34,6 +34,32 @@ export interface VariableInfo {
 }
 
 /**
+ * The place inputs inside a US state (`state_name`) or a UK region (`region`).
+ * All are on the household, as the state and region are. A value entered under
+ * one state or region doesn't carry over to another.
+ */
+const FINER_PLACE_VARIABLES: Partial<Record<string, readonly string[]>> = {
+  state_name: [
+    'county_fips',
+    'zip_code',
+    'zcta',
+    'tract_geoid',
+    'block_geoid',
+    'place_fips',
+    'puma',
+    'cbsa_code',
+    'vtd',
+    'congressional_district_geoid',
+    'sldu',
+    'sldl',
+    'in_yonkers',
+    'in_wilmington',
+    'in_metro_district_or',
+  ],
+  region: ['local_authority', 'brma', 'in_rural_fuel_duty_relief_area'],
+};
+
+/**
  * Get entity information for a variable
  */
 export function resolveEntity(variableName: string, metadata: any): EntityInfo | null {
@@ -166,6 +192,10 @@ export function getValue(
  * Set value for a variable at the correct entity location
  * Returns a new household object (immutable update)
  *
+ * Changing a state or region from one value to another also removes that
+ * year's finer places (see FINER_PLACE_VARIABLES), which were in the old one.
+ * Setting it for the first time, or to the same value, removes nothing.
+ *
  * @param household - The household data
  * @param variableName - Name of the variable (snake_case)
  * @param value - Value to set
@@ -198,7 +228,32 @@ export function setValue(
     return household;
   }
 
-  return household.setEntityVariableAtYear(entityType, instanceName, variableName, year, value);
+  const previousValue = household.getEntityVariableAtYear(
+    entityType,
+    instanceName,
+    variableName,
+    year
+  );
+  let nextHousehold = household.setEntityVariableAtYear(
+    entityType,
+    instanceName,
+    variableName,
+    year,
+    value
+  );
+
+  if (previousValue && value && value !== previousValue) {
+    for (const finerPlace of FINER_PLACE_VARIABLES[variableName] ?? []) {
+      nextHousehold = nextHousehold.removeGroupVariableAtYear(
+        entityType,
+        instanceName,
+        finerPlace,
+        year
+      );
+    }
+  }
+
+  return nextHousehold;
 }
 
 /**

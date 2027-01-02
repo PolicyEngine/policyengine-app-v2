@@ -9,7 +9,14 @@ import {
   LOADED_US_BUILDER_METADATA,
   SPM_CHOICE_STAND_IN,
 } from '@/tests/fixtures/components/household/householdBuilderFormMocks';
-import { COUNTY_SPM, LOS_ANGELES_COUNTY, NATIONAL_SPM } from '@/tests/fixtures/spm/spmMocks';
+import { allowSharedSelectPointerEvents } from '@/tests/fixtures/spm/spmChoiceActions';
+import {
+  COUNTY_SPM,
+  householdInState,
+  LOS_ANGELES_COUNTY,
+  NATIONAL_SPM,
+  NEW_YORK_COUNTY,
+} from '@/tests/fixtures/spm/spmMocks';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 // The SPM choice needs the full model metadata; here only its place in the form matters.
@@ -107,6 +114,55 @@ describe('HouseholdBuilderForm', () => {
 
     // Then
     expect(screen.getByText('County FIPS code')).toBeInTheDocument();
+  });
+
+  test('given a county in New York when the state changes to California then the county goes', async () => {
+    // Given
+    allowSharedSelectPointerEvents();
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const metadata = {
+      ...LOADED_US_BUILDER_METADATA,
+      variables: {
+        ...LOADED_US_BUILDER_METADATA.variables,
+        state_name: {
+          name: 'state_name',
+          label: 'State',
+          entity: 'household',
+          isInputVariable: true,
+          valueType: 'Enum',
+          defaultValue: 'CA',
+          possibleValues: [
+            { value: 'CA', label: 'California' },
+            { value: 'NY', label: 'New York' },
+          ],
+        },
+      },
+    };
+    const props = { metadata, basicNonPersonFields: ['state_name'], labelInputs: true, onChange };
+    const household = householdInState(NEW_YORK_COUNTY.state)
+      .withSPM(NATIONAL_SPM)
+      .setGroupVariableAtYear(
+        'households',
+        'your household',
+        'county_fips',
+        YEAR,
+        NEW_YORK_COUNTY.fips
+      );
+    const { unmount } = renderForm({ ...props, household });
+    expect(screen.getByRole('textbox', { name: 'County FIPS code' })).toHaveValue(
+      NEW_YORK_COUNTY.fips
+    );
+
+    // When
+    await user.click(screen.getByRole('combobox', { name: 'State' }));
+    await user.click(await screen.findByRole('option', { name: 'California' }));
+
+    // Then
+    unmount();
+    renderForm({ ...props, household: onChange.mock.lastCall?.[0] as Household });
+    expect(screen.getByRole('combobox', { name: 'State' })).toHaveTextContent('California');
+    expect(screen.queryByRole('textbox', { name: 'County FIPS code' })).not.toBeInTheDocument();
   });
 
   test('given the form then the number of children is typed, any whole number to 10', () => {
