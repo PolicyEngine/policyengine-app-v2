@@ -28,3 +28,18 @@ export const WINNERS_ONLY: PeopleShares = { gaining: 0.141, losing: 0 };
 export const MORE_LOSE: PeopleShares = { gaining: 0.02, losing: 0.3 };
 /** Some people lose, but more gain. */
 export const MORE_GAIN: PeopleShares = { gaining: 0.25, losing: 0.04 };
+/** As many people lose as gain. */
+export const AS_MANY_LOSE_AS_GAIN: PeopleShares = { gaining: 0.1, losing: 0.1 };
+export const NO_ONE_AFFECTED: PeopleShares = { gaining: 0, losing: 0 };
+/** Results whose shares can't be read. */
+export const SHARES_NOT_NUMBERS: PeopleShares = { gaining: Number.NaN, losing: Number.NaN };
+
+/** A year in which more people lose, with one of its shares null or missing. */
+export function mockYearWithUnreadableShare(
+  share: 'Gain less than 5%' | 'Lose less than 5%',
+  value: null | undefined
+): SocietyWideReportOutput {
+  const output = mockYearWithShares(MORE_LOSE);
+  Object.assign(output.intra_decile.all, { [share]: value });
+  return output;
+}

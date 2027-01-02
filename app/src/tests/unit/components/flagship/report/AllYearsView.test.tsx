@@ -4,10 +4,14 @@ import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
 import { reportMetrics } from '@/components/flagship/ReportContents';
 import {
+  AS_MANY_LOSE_AS_GAIN,
   LOSERS_ONLY,
   mockYearWithShares,
+  mockYearWithUnreadableShare,
   MORE_GAIN,
   MORE_LOSE,
+  NO_ONE_AFFECTED,
+  SHARES_NOT_NUMBERS,
   WINNERS_ONLY,
   type PeopleShares,
 } from '@/tests/fixtures/components/flagship/report/allYearsViewMocks';
@@ -153,22 +157,24 @@ describe('AllYearsView', () => {
   describe('the shares of people gaining and losing income', () => {
     const YEARS = ['2026', '2027', '2028'];
 
-    /** The table of these years' shares; a year without shares is still calculating. */
-    function renderShares(sharesByYear: Array<PeopleShares | null>) {
-      const years = YEARS.slice(0, sharesByYear.length);
-      const byYear = sharesByYear.map((shares, index) => [years[index], shares] as const);
+    /** The table of these years' results; a year without results is still calculating. */
+    function renderYears(results: Array<SocietyWideReportOutput | null>) {
+      const byYear = results.map((output, index) => [YEARS[index], output] as const);
       return render(
         <AllYearsView
           countryId="us"
-          years={years}
-          outputs={Object.fromEntries(
-            byYear.map(([year, shares]) => [year, shares && mockYearWithShares(shares)])
-          )}
+          years={byYear.map(([year]) => year)}
+          outputs={Object.fromEntries(byYear)}
           statusByYear={Object.fromEntries(
-            byYear.map(([year, shares]) => [year, shares ? 'done' : 'computing'])
+            byYear.map(([year, output]) => [year, output ? 'done' : 'computing'])
           )}
         />
       );
+    }
+
+    /** The table of these years' shares; a year without shares is still calculating. */
+    function renderShares(sharesByYear: Array<PeopleShares | null>) {
+      return renderYears(sharesByYear.map((shares) => shares && mockYearWithShares(shares)));
     }
 
     /** Each row about people gaining or losing income: its name, then its figure in each year. */
@@ -221,7 +227,7 @@ describe('AllYearsView', () => {
     });
 
     test('given shares that are not numbers then they are unavailable', () => {
-      renderShares([{ gaining: Number.NaN, losing: Number.NaN }]);
+      renderShares([SHARES_NOT_NUMBERS]);
 
       expect(peopleRows()).toEqual({
         'People gaining income': ['Unavailable'],
@@ -230,12 +236,29 @@ describe('AllYearsView', () => {
     });
 
     test.each([
+      ['Gain less than 5%', null, 'Unavailable', '30.0%'],
+      ['Gain less than 5%', undefined, 'Unavailable', '30.0%'],
+      ['Lose less than 5%', null, '2.0%', 'Unavailable'],
+      ['Lose less than 5%', undefined, '2.0%', 'Unavailable'],
+    ] as const)(
+      'given "%s" is %s then only its own row is unavailable',
+      (share, value, gaining, losing) => {
+        renderYears([mockYearWithUnreadableShare(share, value)]);
+
+        expect(peopleRows()).toEqual({
+          'People gaining income': [gaining],
+          'People losing income': [losing],
+        });
+      }
+    );
+
+    test.each([
       ['losers only', LOSERS_ONLY],
       ['winners only', WINNERS_ONLY],
       ['more losers', MORE_LOSE],
       ['more winners', MORE_GAIN],
-      ['as many of each', { gaining: 0.1, losing: 0.1 }],
-      ['no one affected', { gaining: 0, losing: 0 }],
+      ['as many of each', AS_MANY_LOSE_AS_GAIN],
+      ['no one affected', NO_ONE_AFFECTED],
     ])(
       "given a year with %s then the row its own page's headline names has the headline's figure",
       (_case, shares) => {
