@@ -1,6 +1,6 @@
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
-import { winnerShareMetric } from '@/components/flagship/ReportContents';
+import { gainAndLossShares, peopleShareText } from '@/components/flagship/ReportContents';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -53,15 +53,15 @@ const YEARS_IN_FULL_SIZE = 7;
 function rowsFor(countryId: string): Row[] {
   const poverty = povertyFigureWords(countryId);
   return [
+    // Both shares, each in its own row: a year's headline shows the larger, which
+    // can be those gaining in one year and those losing in the next.
     {
       label: 'People gaining income',
-      cell: (output) => {
-        const all = output.intra_decile.all;
-        return winnerShareMetric(
-          all['Gain more than 5%'] + all['Gain less than 5%'],
-          all['Lose more than 5%'] + all['Lose less than 5%']
-        ).value;
-      },
+      cell: (o) => peopleShareText(gainAndLossShares(o).gains),
+    },
+    {
+      label: 'People losing income',
+      cell: (o) => peopleShareText(gainAndLossShares(o).losses),
     },
     {
       label: poverty.everyone,
@@ -83,9 +83,9 @@ function rowsFor(countryId: string): Row[] {
 
 /**
  * A budget window's report, all its years at once. The budget adds up
- * across years, so it has a total; the rest — who gains, poverty,
- * inequality — are rates within a year, which do not add up, so each
- * year shows its own. A year's figures fill in once its results are in.
+ * across years, so it has a total; the rest — who gains and who loses,
+ * poverty, inequality — are rates within a year, which do not add up, so
+ * each year shows its own. A year's figures fill in once its results are in.
  */
 export default function AllYearsView({
   countryId,
