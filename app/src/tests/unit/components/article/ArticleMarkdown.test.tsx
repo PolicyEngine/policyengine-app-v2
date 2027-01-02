@@ -1,4 +1,6 @@
 import { render, screen, within } from '@test-utils';
+import userEvent from '@testing-library/user-event';
+import rehypeRaw from 'rehype-raw';
 import { describe, expect, test } from 'vitest';
 import {
   ArticleFootnotes,
@@ -303,5 +305,67 @@ test('given repeated headings then direct links preserve numbered destinations a
   screen.getAllByLabelText('Direct link to heading').forEach((link, index) => {
     expect(link).toHaveAttribute('href', `#${ids[index]}`);
     expect(document.getElementById(ids[index])).toBe(link.parentElement);
+  });
+});
+
+describe('Raw article frames', () => {
+  function frame(src: string) {
+    return `<iframe width="560" height="315" src="${src}"></iframe>`;
+  }
+
+  test.each(['www.youtube.com', 'youtube-nocookie.com', 'video.youtu.be'])(
+    'given a video on %s then only a click loads and focuses the player',
+    async (host) => {
+      const user = userEvent.setup();
+      const src = `https://${host}/embed/af8Y5J_jLO0?start=10`;
+      const { container } = render(
+        <ArticleMarkdown markdown={frame(src)} rehypePlugins={[rehypeRaw]} />
+      );
+
+      expect(container.querySelector('iframe, [src], [href]:not(a)')).toBeNull();
+      const button = screen.getByRole('button', { name: 'Play video' });
+      expect(button.parentElement).toHaveStyle({ width: '560px', height: '315px' });
+      expect(screen.getByText('Playing loads the video from YouTube.')).toBeInTheDocument();
+      const link = screen.getByRole('link', { name: 'Watch on YouTube' });
+      expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=af8Y5J_jLO0');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+      await user.click(button);
+      const player = screen.getByTitle('embedded-content');
+      expect(player).toHaveAttribute('src', src);
+      expect(player).toHaveFocus();
+    }
+  );
+
+  test('given mixed frames on mobile then only Google content waits for a click', async () => {
+    const user = userEvent.setup();
+    const src = '//maps.google.com/maps/embed';
+    const charts = [
+      '/assets/posts/chart.html',
+      'https://example.org/?x=youtube.com',
+      'https://www.youtube.com.example.org',
+    ];
+    const markdown = [src, ...charts].map(frame).join('\n\n');
+    render(
+      <ArticleMarkdown markdown={markdown} displayCategory="mobile" rehypePlugins={[rehypeRaw]} />
+    );
+
+    const frames = screen.getAllByTitle('embedded-content');
+    expect(frames.map((el) => el.getAttribute('src'))).toEqual(charts);
+    expect(frames[0]).toHaveAttribute('scrolling', 'no');
+    expect(frames[0]).toHaveStyle({ width: '100%', height: '315px' });
+    const button = screen.getByRole('button', { name: 'Show content' });
+    expect(button.parentElement).toHaveStyle({ width: '100%', height: '315px' });
+    expect(screen.getByRole('link', { name: 'Open in a new tab' })).toHaveAttribute('href', src);
+    await user.click(button);
+    expect(screen.getAllByTitle('embedded-content')[0]).toHaveFocus();
+  });
+
+  test('given an invalid frame address then nothing is shown', () => {
+    const { container } = render(
+      <ArticleMarkdown markdown={frame('https://[')} rehypePlugins={[rehypeRaw]} />
+    );
+    expect(container.querySelector('iframe, button, a')).toBeNull();
   });
 });
