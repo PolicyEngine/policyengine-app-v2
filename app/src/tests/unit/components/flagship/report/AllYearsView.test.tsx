@@ -2,6 +2,19 @@ import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import { reportMetrics } from '@/components/flagship/ReportContents';
+import {
+  AS_MANY_LOSE_AS_GAIN,
+  LOSERS_ONLY,
+  mockYearWithShares,
+  mockYearWithUnreadableShare,
+  MORE_GAIN,
+  MORE_LOSE,
+  NO_ONE_AFFECTED,
+  SHARES_NOT_NUMBERS,
+  WINNERS_ONLY,
+  type PeopleShares,
+} from '@/tests/fixtures/components/flagship/report/allYearsViewMocks';
 import {
   expectAppTable,
   expectPostTable,
@@ -139,6 +152,123 @@ describe('AllYearsView', () => {
     expect(budget).toHaveTextContent('£0');
     expect(budget).not.toHaveTextContent('$');
     budgetWindow.perYear = -600e6;
+  });
+
+  describe('the shares of people gaining and losing income', () => {
+    const YEARS = ['2026', '2027', '2028'];
+
+    /** The table of these years' results; a year without results is still calculating. */
+    function renderYears(results: Array<SocietyWideReportOutput | null>) {
+      const byYear = results.map((output, index) => [YEARS[index], output] as const);
+      return render(
+        <AllYearsView
+          countryId="us"
+          years={byYear.map(([year]) => year)}
+          outputs={Object.fromEntries(byYear)}
+          statusByYear={Object.fromEntries(
+            byYear.map(([year, output]) => [year, output ? 'done' : 'computing'])
+          )}
+        />
+      );
+    }
+
+    /** The table of these years' shares; a year without shares is still calculating. */
+    function renderShares(sharesByYear: Array<PeopleShares | null>) {
+      return renderYears(sharesByYear.map((shares) => shares && mockYearWithShares(shares)));
+    }
+
+    /** Each row about people gaining or losing income: its name, then its figure in each year. */
+    function peopleRows(): Record<string, Array<string | null>> {
+      return Object.fromEntries(
+        screen.getAllByRole('row', { name: /^people /i }).map((row) => [
+          within(row).getByRole('rowheader').textContent,
+          within(row)
+            .getAllByRole('cell')
+            .slice(0, -1) // the Total column
+            .map((cell) => cell.textContent),
+        ])
+      );
+    }
+
+    test('given a reform with losers only then the share shows as people losing income', () => {
+      renderShares([LOSERS_ONLY, LOSERS_ONLY]);
+
+      expect(peopleRows()).toEqual({
+        'People gaining income': ['0.0%', '0.0%'],
+        'People losing income': ['1.5%', '1.5%'],
+      });
+    });
+
+    test('given a reform with winners only then the share shows as people gaining income', () => {
+      renderShares([WINNERS_ONLY, WINNERS_ONLY]);
+
+      expect(peopleRows()).toEqual({
+        'People gaining income': ['14.1%', '14.1%'],
+        'People losing income': ['0.0%', '0.0%'],
+      });
+    });
+
+    test('given more people gain in one year and more lose in another then each row keeps to its own share', () => {
+      renderShares([WINNERS_ONLY, MORE_LOSE, MORE_GAIN]);
+
+      expect(peopleRows()).toEqual({
+        'People gaining income': ['14.1%', '2.0%', '25.0%'],
+        'People losing income': ['0.0%', '30.0%', '4.0%'],
+      });
+    });
+
+    test('given a year still calculating then both rows are there and say so', () => {
+      renderShares([LOSERS_ONLY, null]);
+
+      expect(peopleRows()).toEqual({
+        'People gaining income': ['0.0%', 'Calculating…'],
+        'People losing income': ['1.5%', 'Calculating…'],
+      });
+    });
+
+    test('given shares that are not numbers then they are unavailable', () => {
+      renderShares([SHARES_NOT_NUMBERS]);
+
+      expect(peopleRows()).toEqual({
+        'People gaining income': ['Unavailable'],
+        'People losing income': ['Unavailable'],
+      });
+    });
+
+    test.each([
+      ['Gain less than 5%', null, 'Unavailable', '30.0%'],
+      ['Gain less than 5%', undefined, 'Unavailable', '30.0%'],
+      ['Lose less than 5%', null, '2.0%', 'Unavailable'],
+      ['Lose less than 5%', undefined, '2.0%', 'Unavailable'],
+    ] as const)(
+      'given "%s" is %s then only its own row is unavailable',
+      (share, value, gaining, losing) => {
+        renderYears([mockYearWithUnreadableShare(share, value)]);
+
+        expect(peopleRows()).toEqual({
+          'People gaining income': [gaining],
+          'People losing income': [losing],
+        });
+      }
+    );
+
+    test.each([
+      ['losers only', LOSERS_ONLY],
+      ['winners only', WINNERS_ONLY],
+      ['more losers', MORE_LOSE],
+      ['more winners', MORE_GAIN],
+      ['as many of each', AS_MANY_LOSE_AS_GAIN],
+      ['no one affected', NO_ONE_AFFECTED],
+    ])(
+      "given a year with %s then the row its own page's headline names has the headline's figure",
+      (_case, shares) => {
+        const headline = reportMetrics(mockYearWithShares(shares), 'us')[1];
+
+        renderShares([shares]);
+
+        expect(peopleRows()[headline.label]).toEqual([headline.value]);
+      }
+    );
   });
 
   describe('when the budget window failed', () => {

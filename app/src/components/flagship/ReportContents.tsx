@@ -29,21 +29,38 @@ export interface ReportMetric {
   label: string;
 }
 
+/** A share of people as a percentage: "14.1%". */
+export function peopleShareText(share: number): string {
+  return Number.isFinite(share) ? `${(share * 100).toFixed(1)}%` : 'Unavailable';
+}
+
+/**
+ * The shares of people whose net income rises and falls in a society-wide
+ * run, from 0 to 1. They count people, not households: the API weights them
+ * by the people in each household.
+ */
+export function gainAndLossShares(output: SocietyWideReportOutput): {
+  gains: number;
+  losses: number;
+} {
+  const distribution = output.intra_decile.all;
+  const sum = (a: number, b: number) => (Number.isFinite(a) && Number.isFinite(b) ? a + b : NaN);
+  return {
+    gains: sum(distribution['Gain more than 5%'], distribution['Gain less than 5%']),
+    losses: sum(distribution['Lose more than 5%'], distribution['Lose less than 5%']),
+  };
+}
+
 /**
  * The overview's winners figure: the share of people whose net income
  * rises, or the share whose net income falls when more people lose than
- * gain. The winner shares count people, not households: the API weights
- * them by the people in each household.
+ * gain. Its label goes with its value, so show the two together.
  */
 export function winnerShareMetric(gains: number, losses: number): ReportMetric {
-  const share = (value: number) => `${(value * 100).toFixed(1)}%`;
-  if (!Number.isFinite(gains)) {
-    return { value: 'Unavailable', label: 'People gaining income' };
+  if (Number.isFinite(gains) && Number.isFinite(losses) && losses > gains) {
+    return { value: peopleShareText(losses), label: 'People losing income' };
   }
-  if (Number.isFinite(losses) && losses > gains) {
-    return { value: share(losses), label: 'People losing income' };
-  }
-  return { value: share(gains), label: 'People gaining income' };
+  return { value: peopleShareText(gains), label: 'People gaining income' };
 }
 
 /**
@@ -76,10 +93,7 @@ export function reportMetrics(
   countryId: Parameters<typeof formatCurrencyAbbr>[1],
   { stateRevenue = false }: { stateRevenue?: boolean } = {}
 ): ReportMetric[] {
-  const distribution = output.intra_decile.all;
-  const sum = (a: number, b: number) => (Number.isFinite(a) && Number.isFinite(b) ? a + b : NaN);
-  const gains = sum(distribution['Gain more than 5%'], distribution['Gain less than 5%']);
-  const losses = sum(distribution['Lose more than 5%'], distribution['Lose less than 5%']);
+  const { gains, losses } = gainAndLossShares(output);
   const budget = stateRevenue
     ? output.budget.state_tax_revenue_impact
     : output.budget.budgetary_impact;
