@@ -13,8 +13,11 @@ import {
   REFORM_POLICY_ID,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import {
+  STORED_V2_HOUSEHOLD_ID,
   US_SINGLE_PARENT,
+  US_SINGLE_PARENT_WITH_ZERO_TRACT,
   V2_CODEC_YEAR,
+  ZERO_TRACT_REFUSED_MESSAGE,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
@@ -77,5 +80,32 @@ describe('useRequestedHouseholdRun before v3 moves to the v2 routes', () => {
       })
     );
     expect(mockRunV2Household).not.toHaveBeenCalled();
+  });
+
+  test('given a stored report and a tract GEOID of 0 then the household is refused, as API v1 would be sent it', () => {
+    // Given
+    const { result } = renderHook(
+      () =>
+        useRequestedHouseholdRun({
+          year: V2_CODEC_YEAR,
+          baselinePolicyId: BASELINE_POLICY_ID,
+          reformPolicyId: REFORM_POLICY_ID,
+        }),
+      { wrapper }
+    );
+
+    // When
+    act(() => {
+      result.current.request(US_SINGLE_PARENT_WITH_ZERO_TRACT, {
+        reportId: 'report-uuid',
+        runId: 'run-uuid',
+        householdId: STORED_V2_HOUSEHOLD_ID,
+      });
+    });
+
+    // Then
+    expect(result.current.error?.message).toBe(ZERO_TRACT_REFUSED_MESSAGE);
+    expect(result.current.requested).toBeNull();
+    expect(mockRunV1Household).not.toHaveBeenCalled();
   });
 });
