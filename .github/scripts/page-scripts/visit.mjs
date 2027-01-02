@@ -26,6 +26,8 @@ const DEFAULTS = {
   tries: 3,
   loadMs: 60_000,
   watchMs: 5_000,
+  /** How long the browser has to open, read or close a visitor's session. */
+  browserMs: 10_000,
   /** When no more visits start. The workflow stops the job at 40 minutes. */
   limitMs: 30 * 60_000,
 };
@@ -61,21 +63,27 @@ function readDocument() {
   };
 }
 
-/** Opens a page once: `{ findings, problem?, paused? }`. */
-async function visitOnce(browser, page, { services, loadMs, watchMs }) {
-  const findings = [];
-  const keep = (finding) => {
-    if (finding) findings.push(finding);
-    return finding?.kind === "counter";
-  };
+/** Opens a page once: `{ problem?, paused? }`. Findings go to `keep`. */
+async function visitOnce(browser, page, options, keep) {
+  const { services, loadMs, watchMs, browserMs } = options;
   const isCounter = (url, method) => keep(checkRequest(url, method, services));
 
-  const context = await browser.newContext({
+  const opening = browser.newContext({
     serviceWorkers: "block",
     viewport: { width: 1440, height: 1000 },
   });
+  const context = await within(browserMs, opening).catch((error) => {
+    // One that opens after all is closed again.
+    opening.then((late) => late.close()).catch(ignore);
+    throw error;
+  });
   const visit = async () => {
-    // Requests of pages, frames, popups and workers, beacons included.
+    // Requests of pages, frames, popups and workers, beacons included. Two
+    // limits. An address that a request is redirected to comes too late to be
+    // stopped here: a listed host can't be found anyway, but a counter known
+    // by its path only, such as /ingest, is reported and not stopped. And what
+    // a shared worker requests isn't seen, though listed hosts are out of its
+    // reach too.
     await context.route(
       () => true,
       (route) =>
@@ -116,29 +124,34 @@ async function visitOnce(browser, page, { services, loadMs, watchMs }) {
   } catch (error) {
     outcome = { problem: loadProblem(error) };
   }
-  try {
-    const cookies = await within(10_000, context.cookies());
-    cookies.forEach((cookie) => keep(checkCookie(cookie)));
-    await within(10_000, context.close());
-  } catch {
+  const stopped = () => {
     outcome = { problem: outcome.problem ?? "the browser stopped answering" };
-  }
-  return { findings, ...outcome };
+  };
+  await within(browserMs, context.cookies())
+    .then((cookies) => cookies.forEach((cookie) => keep(checkCookie(cookie))))
+    .catch(stopped);
+  await within(browserMs, context.close()).catch(stopped);
+  return outcome;
 }
 
 /** Opens a page, again when it couldn't be checked, and keeps all it found. */
 async function visitPage(browser, page, options, endsAt) {
   const found = new Map();
+  const keep = (finding) => {
+    if (finding) found.set(JSON.stringify(finding), finding);
+    return finding?.kind === "counter";
+  };
   let outcome = { problem: "there was no time left" };
   for (let tried = 0; tried < options.tries; tried += 1) {
     const left = endsAt - Date.now();
     if (left <= 0) break;
-    const { findings, ...rest } = await visitOnce(browser, page, {
-      ...options,
-      loadMs: Math.min(options.loadMs, left),
-    });
-    for (const finding of findings) found.set(JSON.stringify(finding), finding);
-    outcome = rest;
+    const loadMs = Math.min(options.loadMs, left);
+    outcome = await visitOnce(
+      browser,
+      page,
+      { ...options, loadMs },
+      keep,
+    ).catch((error) => ({ problem: loadProblem(error) }));
     if (!outcome.problem) break;
   }
   return { page, findings: [...found.values()], ...outcome };
@@ -153,9 +166,7 @@ export async function visitAll(browser, pages, settings = {}) {
   // The workers share one iterator, so each page goes to one of them.
   const worker = async () => {
     for (const [index, page] of waiting) {
-      results[index] = await visitPage(browser, page, options, endsAt).catch(
-        (error) => ({ page, findings: [], problem: loadProblem(error) }),
-      );
+      results[index] = await visitPage(browser, page, options, endsAt);
     }
   };
   await Promise.all(Array.from({ length: options.atOnce }, worker));

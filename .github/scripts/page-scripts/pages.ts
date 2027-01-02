@@ -4,10 +4,11 @@
  *   bun .github/scripts/page-scripts/pages.ts [sitemap.xml]
  *
  * It reads the routing the sites use: the website's next.config.ts and
- * vercel.json, and the page files of the website and the calculator. Every
- * rule gives a page to open or is named in NOT_PAGES with the reason. A rule
+ * vercel.json, and the page files and public HTML files of both. Every rule
+ * gives a page to open or is named in NOT_PAGES with the reason. A rule
  * in neither comes out as `unclassified`, which fails the check.
  */
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +29,8 @@ export interface Rule {
   /** Where a rewrite or redirect leads; a page file has none. */
   destination?: string;
   redirect?: boolean;
+  /** A public HTML file, served as it is. */
+  file?: boolean;
 }
 
 export interface Page {
@@ -63,9 +66,23 @@ export const ARTICLES = {
   video: "/us/research/us-givecalc-2026-rules",
 };
 
-/** A rule whose name can't be filled in from a list, and the pages to open. */
+/** A policyengine release, as a published article names it. */
+export const RELEASE = {
+  version: "6.30.0",
+  article: "uk-national-media-licence",
+};
+
+/** Pages to open for a rule that a list can't fill in, or not fully. */
 const EXAMPLES: Record<string, string[]> = {
   "website /:countryId/research/:slug": Object.values(ARTICLES),
+  "website /releases/:version": [`/releases/${RELEASE.version}`],
+  "website /us/api/:path*": ["/us/api/terms"],
+  "website /uk/api/:path*": ["/uk/api/terms"],
+  "website /:countryId/model/:path*": ["/uk/model/data"],
+  // The page for a new household; any other name is a saved one's ID.
+  "calculator /:countryId/households/:savedHouseholdId": countryIds.map(
+    (id) => `/${id}/households/new`,
+  ),
 };
 
 /**
@@ -102,10 +119,8 @@ const NOT_PAGES: Record<string, string[]> = {
     "website /ingest/static/:path*",
     "website /ingest/:path*",
   ],
-  "needs an ID or a version": [
-    "website /releases/:version",
+  "needs an ID": [
     "calculator /:countryId/chart-picture-page/:reportId/:runId/:chart",
-    "calculator /:countryId/households/:savedHouseholdId",
     "calculator /:countryId/report/:userReportId",
     "calculator /:countryId/report/:userReportId/publish",
     "calculator /:countryId/report/bill/:billId",
@@ -202,17 +217,18 @@ export function buildList(rules: Rule[], sitemap: string[] | null): PageList {
     const key = `${site} ${path}`;
     const examples = EXAMPLES[key];
     const unknown =
-      /[:*()]/.test(path.replace("/:countryId", "")) ||
-      /^\/api\/|\.\w+$/.test(path) ||
-      // Anything under an address: covered by the address, if it has a page.
-      (!redirect && !isExact(rule) && !exact.has(key));
+      !rule.file &&
+      (/[:*()]/.test(path.replace("/:countryId", "")) ||
+        /^\/api\/|\.\w+$/.test(path) ||
+        // Anything under an address: covered by the address, if it has a page.
+        (!redirect && !isExact(rule) && !exact.has(key)));
     let paths = examples ?? (unknown ? [] : forCountries(site, path));
     // A redirect for every country can lead to a tool that only some have.
     if (redirect && !examples && path.includes("/:countryId")) {
       paths = paths.filter((each) => pages.has(ORIGINS[site] + each));
     }
     if (paths.length === 0) list.unclassified.push(name);
-    for (const each of paths) add(site, each);
+    for (const each of [...paths, ...(EXAMPLES[name] ?? [])]) add(site, each);
   }
 
   // The public sitemap names pages that no rule does: pages further down in
@@ -249,6 +265,28 @@ function pageFiles(site: Site, folder: string): Rule[] {
     .sort((a, b) => (a.source < b.source ? -1 : 1));
 }
 
+/**
+ * The HTML files in the public folders, as git lists them. The website serves
+ * a copy of app/public/assets; the calculator serves the rest of app/public.
+ */
+function publicHtmlFiles(): Rule[] {
+  const folders = ["app/public", "website/public"];
+  const files = execFileSync("git", ["ls-files", "-z", ...folders], {
+    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+    encoding: "utf8",
+  });
+  return files
+    .split("\0")
+    .filter((file) => /\.html?$/i.test(file))
+    .map((file) => ({
+      site: /^(website\/public|app\/public\/assets)\//.test(file)
+        ? "website"
+        : "calculator",
+      source: encodeURI(file.replace(/^(app|website)\/public/, "")),
+      file: true,
+    }));
+}
+
 /** Every routing rule of the two sites that can serve a page. */
 export async function readRules(): Promise<Rule[]> {
   const rewrites = (await nextConfig.rewrites?.()) ?? [];
@@ -268,6 +306,7 @@ export async function readRules(): Promise<Rule[]> {
     ...website(vercelConfig.rewrites, false),
     ...pageFiles("website", "../../../website/src/app"),
     ...pageFiles("calculator", "../../../calculator-app/src/app"),
+    ...publicHtmlFiles(),
     ...website(redirects, true),
     ...website(vercelConfig.redirects, true),
   ];

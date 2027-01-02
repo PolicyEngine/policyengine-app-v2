@@ -150,19 +150,44 @@ export function blockingArguments(hosts = SERVICE_HOSTS) {
   return [`--host-resolver-rules=${maps.join(", ")}`];
 }
 
-/** Why an opened page can't count as checked, or null when it can. */
+/** What our error screens say (the calculator's error.tsx files), and Next's. */
+export const ERROR_SCREENS = [
+  "Something went wrong. Please try again.",
+  "Something went wrong loading this page.",
+  "Something went wrong while we were loading it.",
+];
+const NEXT_ERROR = /^Application error: a (client|server)-side/m;
+
+/** `/` and a country's home page, such as `/us`. */
+const isHome = (pathname) => /^\/([a-z]{2}\/?)?$/.test(pathname);
+
+/**
+ * Why an opened page can't count as checked, or null when it can. `shown` is
+ * what the page shows, and its address, at the end of the watch.
+ */
 export function pageProblem({ page, status, type = "", shown }) {
   if (!status) return "it gave no answer";
   if (status >= 400) return `it answered ${status}`;
   if (!/^text\/html\b/i.test(type)) return "it isn't a web page";
-  const from = new URL(page.url).hostname;
-  const to = URL.canParse(shown.url) ? new URL(shown.url).hostname : "";
-  if (to !== from && !(isOurs(to) && isOurs(from))) {
-    return `it led to another site, ${to || "a blank page"}`;
+  const from = new URL(page.url);
+  const to = new URL(URL.canParse(shown.url) ? shown.url : "about:blank");
+  if (
+    to.hostname !== from.hostname &&
+    !(isOurs(to.hostname) && isOurs(from.hostname))
+  ) {
+    return `it led to another site, ${to.hostname || "a blank page"}`;
+  }
+  // /be is a tool's own address, though it looks like a country's home page.
+  const isOwnHome = page.own && isHome(from.pathname);
+  if (isHome(to.pathname) && !isOwnHome && to.pathname !== from.pathname) {
+    return "it led to our home page";
   }
   if (shown.password) return "it asks for a password";
   if (!shown.text && !shown.picture) return "it is empty";
-  if (/^Application error: a (client|server)-side/m.test(shown.text)) {
+  if (
+    NEXT_ERROR.test(shown.text) ||
+    ERROR_SCREENS.some((words) => shown.text.includes(words))
+  ) {
     return "it shows an application error";
   }
   return null;

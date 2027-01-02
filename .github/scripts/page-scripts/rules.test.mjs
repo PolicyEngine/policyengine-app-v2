@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
   blockingArguments,
   checkCookie,
   checkRequest,
+  ERROR_SCREENS,
   loadProblem,
   pageProblem,
   summarise,
@@ -122,7 +124,10 @@ test("given what a page answered then it is checked or says why not", () => {
 
   assert.equal(problem(), null);
   assert.equal(problem({}, { text: "", picture: true }), null);
-  assert.equal(problem({}, { url: "https://app.policyengine.org/us" }), null);
+  assert.equal(
+    problem({}, { url: "https://app.policyengine.org/us/build" }),
+    null,
+  );
   assert.match(problem({ status: undefined }), /no answer/);
   assert.match(problem({ status: 404 }), /404/);
   assert.match(problem({ type: "application/json" }), /web page/);
@@ -137,6 +142,51 @@ test("given what a page answered then it is checked or says why not", () => {
     problem({}, { text: "Application error: a client-side exception" }),
     /application error/,
   );
+});
+
+test("given a page that ends on a home page then it is not checked", () => {
+  const WWW = "https://www.policyengine.org";
+  const end = (page, url) =>
+    pageProblem({
+      page,
+      status: 200,
+      type: "text/html",
+      shown: { ...SHOWN, url },
+    });
+
+  for (const home of ["/", "/us", "/uk/", "/us?from=tool#top"]) {
+    assert.equal(end(TOOL, WWW + home), "it led to our home page", home);
+  }
+  assert.match(end(TOOL, "https://app.policyengine.org/"), /home page/);
+  assert.match(end({ url: `${WWW}/be`, own: false }, `${WWW}/us`), /home page/);
+
+  assert.equal(end({ url: `${WWW}/be`, own: false }, `${WWW}/be`), null);
+  assert.equal(end({ url: `${WWW}/`, own: true }, `${WWW}/us`), null);
+  assert.equal(end(OWN, OWN.url), null);
+  assert.equal(end(TOOL, `${WWW}/us/research`), null);
+});
+
+test("given our error screens then each is known by the words in its source", () => {
+  const sources = ["website", "calculator-app"].flatMap((app) => {
+    const folder = new URL(`../../../${app}/src/app/`, import.meta.url);
+    return readdirSync(folder, { recursive: true })
+      .filter((file) => /(^|\/)(global-)?error\.[jt]sx?$/.test(file))
+      .map((file) => readFileSync(new URL(encodeURI(file), folder), "utf8"));
+  });
+
+  assert.ok(sources.length > 0);
+  for (const source of sources) {
+    assert.ok(ERROR_SCREENS.some((words) => source.includes(words)));
+  }
+  for (const words of ERROR_SCREENS) {
+    assert.ok(
+      sources.some((source) => source.includes(words)),
+      words,
+    );
+    const shown = { ...SHOWN, text: `Error\n${words}\nTry again` };
+    const answer = { page: TOOL, status: 200, type: "text/html", shown };
+    assert.equal(pageProblem(answer), "it shows an application error");
+  }
 });
 
 test("given a browser error then the reason holds no address", () => {
@@ -328,6 +378,58 @@ test("given a first try that fails then what it found is kept", async () => {
   assert.equal(tries, 2);
   assert.equal(result.problem, null);
   assert.equal(result.findings.length, 1);
+});
+
+test("given a browser that fails later then what was found is kept", async () => {
+  const browser = standIn(async (_, request) => {
+    await request("https://plausible.io/js/script.js");
+    throw new Error("Timeout 60000ms exceeded");
+  });
+  const { newContext } = browser;
+  let sessions = 0;
+  browser.newContext = async () => {
+    sessions += 1;
+    if (sessions > 1) throw new Error("Browser has been closed");
+    return newContext();
+  };
+
+  const [result] = await visitAll(browser, [TOOL]);
+
+  assert.equal(sessions, 3);
+  assert.match(result.problem, /couldn't open it/);
+  assert.equal(result.findings.length, 1);
+});
+
+test("given a browser that never opens a session then the run ends", async () => {
+  const browser = { newContext: () => new Promise(() => {}) };
+  const results = await visitAll(browser, many, { browserMs: 5 });
+  assert.equal(results.length, many.length);
+  assert.ok(results.every(({ problem }) => /in time/.test(problem)));
+});
+
+test("given a session that opens too late then it is closed", async () => {
+  let closed = 0;
+  const late = { close: async () => (closed += 1) };
+  const browser = {
+    newContext: () => new Promise((open) => setTimeout(open, 30, late)),
+  };
+  await visitAll(browser, [TOOL], { browserMs: 5 });
+  await new Promise((done) => setTimeout(done, 60));
+  assert.equal(closed, 3);
+});
+
+test("given cookies that can't be read then the session is still closed", async () => {
+  const browser = standIn(async () => {});
+  const { newContext } = browser;
+  browser.newContext = async () => ({
+    ...(await newContext()),
+    cookies: () => new Promise(() => {}),
+  });
+
+  const [{ problem }] = await visitAll(browser, [TOOL], { browserMs: 5 });
+
+  assert.match(problem, /stopped answering/);
+  assert.equal(browser.state.now, 0);
 });
 
 test("given no time left then the rest is not checked", async () => {

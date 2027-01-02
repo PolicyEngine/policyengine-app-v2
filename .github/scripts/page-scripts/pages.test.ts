@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { postSlugs } from "../../../app/src/data/posts/postSlugs";
 import { appZoneRewrites } from "../../../website/src/data/appZoneRoutes";
-import { ARTICLES, buildList, readRules, type Rule } from "./pages";
+import { ARTICLES, buildList, readRules, RELEASE, type Rule } from "./pages";
 
 const WWW = "https://www.policyengine.org";
 const APP = "https://app.policyengine.org";
@@ -60,16 +62,51 @@ describe("the list built from the repository today", () => {
     }
   });
 
-  test("given the two articles then one has a chart and one a video", () => {
-    const text = (path: string) => {
-      const slug = path.split("/").at(-1)!;
-      expect(postSlugs()).toContain(slug);
-      const folder = "../../../app/src/data/posts/articles/";
-      return readFileSync(new URL(`${folder}${slug}.md`, import.meta.url), {
-        encoding: "utf8",
-      });
-    };
+  test("given pages that no rule names by itself then they are in the list", async () => {
+    const { pages } = buildList(await readRules(), null);
 
+    for (const [url, own] of [
+      [`${APP}/us/households/new`, true],
+      [`${APP}/uk/households/new`, true],
+      [`${WWW}/releases/${RELEASE.version}`, true],
+      [`${WWW}/us/api/terms`, false],
+      [`${WWW}/uk/api/terms`, false],
+      [`${WWW}/uk/model/data`, false],
+    ] as const) {
+      expect(pages).toContainEqual({ url, own });
+    }
+  });
+
+  test("given the public HTML files then each is a page of our own", async () => {
+    const { pages } = buildList(await readRules(), null);
+    const files = execFileSync("git", ["ls-files", "app/public/assets"], {
+      cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter((file) => file.endsWith(".html"));
+
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const url = WWW + file.replace("app/public", "");
+      expect(pages).toContainEqual({ url, own: true });
+    }
+  });
+
+  const text = (path: string) => {
+    const slug = path.split("/").at(-1)!;
+    expect(postSlugs()).toContain(slug);
+    const folder = "../../../app/src/data/posts/articles/";
+    return readFileSync(new URL(`${folder}${slug}.md`, import.meta.url), {
+      encoding: "utf8",
+    });
+  };
+
+  test("given the release then a published article names it", () => {
+    expect(text(RELEASE.article)).toContain(`(policyengine ${RELEASE.version}`);
+  });
+
+  test("given the two articles then one has a chart and one a video", () => {
     expect(text(ARTICLES.chart)).toContain("```chart");
     expect(text(ARTICLES.video)).toContain("https://www.youtube.com/embed/");
   });

@@ -246,7 +246,7 @@ bun .github/scripts/page-scripts/pages.ts /tmp/sitemap.xml > /tmp/pages.json
 node .github/scripts/page-scripts/visit.mjs /tmp/pages.json
 ```
 
-A new route joins the list by itself, from `appZoneRoutes.ts`, `next.config.ts`, `vercel.json` or its `page.tsx`. A route that serves no page (an asset, data, an API, an icon), or whose address needs an ID, goes in `NOT_PAGES` in `pages.ts` with its reason. The tests on the pull request fail until it's there.
+A new route joins the list by itself, from `appZoneRoutes.ts`, `next.config.ts`, `vercel.json` or its `page.tsx`, and so does an HTML file in a public folder. A route that serves no page (an asset, data, an API, an icon), or whose address needs an ID, goes in `NOT_PAGES` in `pages.ts` with its reason. The tests on the pull request fail until it's there.
 
 ### GitHub Pages iframes (legacy)
 

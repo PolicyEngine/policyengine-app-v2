@@ -83,6 +83,14 @@ function answer(path) {
     }
     case "/empty":
       return page("");
+    case "/moves-home":
+      return page(
+        `<p>Hello</p><script>
+           setTimeout(() => location.replace("/us"), 300);
+         </script>`,
+      );
+    case "/us":
+      return page("<h1>Home</h1>");
     case "/login":
       return page(`<p>Sign in</p><input type="password">`);
     case "/error":
@@ -196,6 +204,20 @@ for (const way of [
   });
 }
 
+test("given no blocked names then stopping requests is enough", async () => {
+  const open = await chromium.launch();
+  try {
+    const { report } = await check(["/image", "/socket"], {}, open);
+    for (const way of ["/image", "/socket"]) {
+      assert.ok(report.includes(`Made-up counter, ${COUNTER_HOST}${way}\n`));
+    }
+    assert.doesNotMatch(report, /Not checked/);
+    assert.deepEqual(counterSaw, []);
+  } finally {
+    await open.close();
+  }
+});
+
 test("given our counting address then it fails and nothing is sent", async () => {
   const { passed, report } = await check(["/our-events"]);
   assert.equal(passed, false);
@@ -219,11 +241,12 @@ for (const [path, reason] of [
   ["/missing", "it answered 404"],
   ["/empty", "it is empty"],
   ["/login", "it asks for a password"],
+  ["/moves-home", "it led to our home page"],
   ["/never", "it didn't load in time"],
 ]) {
   test(`given ${path} then it is not checked after three tries`, async () => {
     const { passed, report } = await check([path], {
-      watchMs: 100,
+      watchMs: path === "/moves-home" ? 1_500 : 100,
       loadMs: path === "/never" ? 1_000 : 15_000,
     });
     assert.equal(passed, false);
