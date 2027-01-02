@@ -451,4 +451,30 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       read.mockRestore();
     }
   });
+
+  test('given invalid builder inputs on a shared report then retrying a failed run shows the refused tract without another read', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { HouseholdValidation } = await import('@/utils/HouseholdValidation');
+    const validation = vi
+      .spyOn(HouseholdValidation, 'isReadyForSimulation')
+      .mockReturnValue({ isValid: false, errors: [], warnings: [] });
+    try {
+      storedDocument = US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT;
+      mockWaitForReport.mockRejectedValueOnce(new V2HouseholdReportFailedError(RUN_FAILED_MESSAGE));
+      showSection({ savedHouseholds: { shared: [LISTED_HOUSEHOLD] } });
+      expect(await screen.findByRole('alert')).toHaveTextContent(RUN_FAILED_MESSAGE);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+      // Then
+      expect(screen.getByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+      expect(mockWaitForReport).toHaveBeenCalledOnce();
+      expect(mockStoreHousehold).not.toHaveBeenCalled();
+      expect(mockSubmitReport).not.toHaveBeenCalled();
+    } finally {
+      validation.mockRestore();
+    }
+  });
 });

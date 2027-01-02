@@ -89,6 +89,8 @@ export interface RequestedHousehold {
   sent: Household;
   /** API v1's payload for `sent` (payloadFor). */
   payload: V1HouseholdCreateEnvelope;
+  /** Why a stored household could only be read with its geography ids as held. */
+  refusal?: Error;
   /**
    * On API v2, the household report already created for it, which is read
    * rather than created: a household saved on the report, or listed on its
@@ -307,16 +309,6 @@ function useHouseholdRunQuery({ requested, ...args }: HouseholdRunQueryArgs) {
 const samePayload = (first: V1HouseholdCreateEnvelope, second: V1HouseholdCreateEnvelope) =>
   JSON.stringify(first) === JSON.stringify(second);
 
-/** Whether a household can be sent: not one with a geography id of 0, which is no code. */
-function canBeSent(sent: Household): boolean {
-  try {
-    sent.toV1CreationPayload();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * A v3 household result's run, asked for when the reader presses
  * Calculate, for the report section's households. The household asked
@@ -355,13 +347,21 @@ export function useRequestedHouseholdRun({
   const metadata = useSelector((state: RootState) => state.metadata);
   const routes = useReportCalculationRoutes();
   const sentFor = (household: Household) => householdAsSent(household, metadata, year);
-  // Throws for a household that can't be sent. On API v2 a report already
-  // created is only read, so its household keeps such an id as it holds it,
-  // and its stored result still opens.
-  const payloadFor = (sent: Household, existing?: ExistingHouseholdReport) =>
-    sent.toV1CreationPayload({
-      geographyIdsAsHeld: routes === 'v2' && !!existing && !canBeSent(sent),
-    });
+  // Compare households as sent. Only an existing v2 report can still be
+  // read when the codec refuses an id, so keep the reason for a retry.
+  const payloadFor = (sent: Household, existing?: ExistingHouseholdReport) => {
+    try {
+      return { payload: sent.toV1CreationPayload() };
+    } catch (error) {
+      if (routes !== 'v2' || !existing) {
+        throw error;
+      }
+      return {
+        payload: sent.toV1CreationPayload({ geographyIdsAsHeld: true }),
+        refusal: error instanceof Error ? error : new Error(String(error)),
+      };
+    }
+  };
   const [requested, setRequested] = useState<RequestedHousehold | null>(null);
   // Why the household last asked for can't be sent. The request before it
   // stays, so its result is back once the household is edited (clearError).
@@ -391,7 +391,8 @@ export function useRequestedHouseholdRun({
       return false;
     }
     try {
-      return samePayload(requested.payload, payloadFor(sentFor(household), requested.existing));
+      const { payload } = payloadFor(sentFor(household), requested.existing);
+      return samePayload(requested.payload, payload);
     } catch {
       return false;
     }
@@ -407,15 +408,15 @@ export function useRequestedHouseholdRun({
    * Answers whether it was asked for.
    */
   const request = (household: Household, existing?: ExistingHouseholdReport): boolean => {
-    let sent: Household;
-    let payload: V1HouseholdCreateEnvelope;
+    let next: RequestedHousehold;
     try {
-      sent = sentFor(household);
-      payload = payloadFor(sent, existing);
+      const sent = sentFor(household);
+      next = { household, sent, ...payloadFor(sent, existing), ...(existing ? { existing } : {}) };
     } catch (error) {
       setRequestError(error instanceof Error ? error : new Error(String(error)));
       return false;
     }
+    const { payload } = next;
     setRequestError(null);
     if (placeReport) {
       placements.current += 1;
@@ -426,10 +427,7 @@ export function useRequestedHouseholdRun({
         !!requested &&
         samePayload(requested.payload, payload);
       setRequested({
-        household,
-        sent,
-        payload,
-        ...(existing ? { existing } : {}),
+        ...next,
         placement: { sequence: placements.current, rerun },
       });
       return true;
@@ -441,7 +439,7 @@ export function useRequestedHouseholdRun({
     ) {
       void run.refetch();
     } else {
-      setRequested({ household, sent, payload, ...(existing ? { existing } : {}) });
+      setRequested(next);
     }
     return true;
   };
@@ -468,11 +466,11 @@ export function useRequestedHouseholdRun({
      */
     retry: (household: Household, canRun: boolean): boolean => {
       const again = canRun || requestError ? household : requested?.household;
-      const readFailed =
-        !!requested?.existing &&
-        run.isError &&
-        !(run.error instanceof V2HouseholdReportFailedError);
-      if (again && readFailed && isRequested(again) && !canBeSent(sentFor(again))) {
+      if (again && requested?.refusal && run.isError && isRequested(again)) {
+        if (run.error instanceof V2HouseholdReportFailedError) {
+          setRequestError(requested.refusal);
+          return false;
+        }
         setRequestError(null);
         void run.refetch();
         return true;
