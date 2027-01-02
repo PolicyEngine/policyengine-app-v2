@@ -79,18 +79,27 @@ function HouseholdSimulationCode({
   earningVariation: boolean;
   includeDataFrame: boolean;
 }) {
-  const lines = getHouseholdReproducibilityCode(countryId, simulation, year, {
-    earningVariation,
-    includeDataFrame,
-  });
+  // A household that can't be written as code, such as one with a geography
+  // id of 0, throws here, in render: the reason takes the code's place.
+  let lines: string[] = [];
+  let unavailableReason: string | null;
+  try {
+    unavailableReason = getHouseholdReproductionUnavailableReason(countryId, simulation, year, {
+      earningVariation,
+    });
+    lines = getHouseholdReproducibilityCode(countryId, simulation, year, {
+      earningVariation,
+      includeDataFrame,
+    });
+  } catch (error) {
+    unavailableReason = error instanceof Error ? error.message : String(error);
+  }
   return (
     <PythonCodeBlock
       countryId={countryId}
       title={simulation.role === 'baseline' ? 'Baseline simulation' : 'Reform simulation'}
       lines={lines}
-      unavailableReason={getHouseholdReproductionUnavailableReason(countryId, simulation, year, {
-        earningVariation,
-      })}
+      unavailableReason={unavailableReason}
       policyengineVersion={simulation.policyengineVersion}
       policyengineBundle={simulation.policyengineBundle}
       modelVersion={simulation.modelVersion}

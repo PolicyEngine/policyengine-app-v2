@@ -259,9 +259,10 @@ export function buildV1CreateEnvelopeFromAppInput(args: {
   year?: number | null;
   /**
    * Keep each geography id as the household holds it rather than as its
-   * code. Only the two stored-content comparisons in v2DocumentCodec.ts set
-   * it, for both households they compare. Every payload that is sent leaves
-   * it unset.
+   * code. The two stored-content comparisons in v2DocumentCodec.ts set it,
+   * for both households they compare, and useFlagshipHousehold.ts sets it to
+   * open a stored report whose household holds an id that stands for no
+   * code. Every payload that is sent leaves it unset.
    */
   geographyIdsAsHeld?: boolean;
 }): V1HouseholdCreateEnvelope {
