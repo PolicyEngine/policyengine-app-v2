@@ -87,7 +87,7 @@ export interface RequestedHousehold {
   household: Household;
   /** The household as it was sent (householdAsSent): what its result is for. */
   sent: Household;
-  /** API v1's payload for `sent`. */
+  /** API v1's payload for `sent` (payloadFor). */
   payload: V1HouseholdCreateEnvelope;
   /**
    * On API v2, the household report already created for it, which is read
@@ -308,6 +308,26 @@ const samePayload = (first: V1HouseholdCreateEnvelope, second: V1HouseholdCreate
   JSON.stringify(first) === JSON.stringify(second);
 
 /**
+ * API v1's payload for a household as it is sent. It throws for a household
+ * that can't be sent, such as one with a geography id of 0, which stands for
+ * no code. A household whose report is already created is only read, so that
+ * id stays as the household holds it and its stored result still opens.
+ */
+function payloadFor(
+  sent: Household,
+  existing: ExistingHouseholdReport | undefined
+): V1HouseholdCreateEnvelope {
+  try {
+    return sent.toV1CreationPayload();
+  } catch (error) {
+    if (!existing) {
+      throw error;
+    }
+    return sent.toV1CreationPayload({ geographyIdsAsHeld: true });
+  }
+}
+
+/**
  * A v3 household result's run, asked for when the reader presses
  * Calculate, for the report section's households. The household asked
  * for is fixed when asked, so the result keeps describing it while the
@@ -345,6 +365,8 @@ export function useRequestedHouseholdRun({
   const metadata = useSelector((state: RootState) => state.metadata);
   const sentFor = (household: Household) => householdAsSent(household, metadata, year);
   const [requested, setRequested] = useState<RequestedHousehold | null>(null);
+  // Why the household last asked for can't be sent; nothing is requested then.
+  const [requestError, setRequestError] = useState<Error | null>(null);
   const ownKey = useId();
   const placements = useRef(0);
   // Read a saved run immediately, requesting no extra variables until
@@ -362,7 +384,7 @@ export function useRequestedHouseholdRun({
     saveKey: placeReport ? ownKey : null,
   });
   const running = !!requested && (waiting || run.isFetching);
-  const failed = !!requested && !running && run.isError;
+  const failed = !!requestError || (!!requested && !running && run.isError);
 
   /**
    * Asks for a household's run, or, given `existing`, reads the household
@@ -370,10 +392,20 @@ export function useRequestedHouseholdRun({
    * query, which keeps its error until asked again, so it asks once more.
    * A caller that places each household's report runs every request, and
    * the same household asked for again after its run failed is a re-run.
+   * A household that can't be sent fails at once, and nothing is sent.
    */
   const request = (household: Household, existing?: ExistingHouseholdReport) => {
-    const sent = sentFor(household);
-    const payload = sent.toV1CreationPayload();
+    let sent: Household;
+    let payload: V1HouseholdCreateEnvelope;
+    try {
+      sent = sentFor(household);
+      payload = payloadFor(sent, existing);
+    } catch (error) {
+      setRequested(null);
+      setRequestError(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
+    setRequestError(null);
     if (placeReport) {
       placements.current += 1;
       const rerun =
@@ -403,12 +435,14 @@ export function useRequestedHouseholdRun({
   };
 
   return {
-    /** The household asked for; null until Calculate. */
+    /** The household asked for; null until Calculate, and after one that can't be sent. */
     requested,
     /** The run's query, for its data and error. */
     run,
     running,
     failed,
+    /** Why it failed: the run's error, or why the household can't be sent. */
+    error: requestError ?? run.error,
     /** The run's result, once it has one and is not running again. */
     result: requested && !running ? run.data : undefined,
     request,
@@ -422,17 +456,26 @@ export function useRequestedHouseholdRun({
         request(household);
       } else if (placeReport && requested) {
         request(requested.household);
-      } else {
+      } else if (requested) {
         void run.refetch();
       }
     },
     /** Forgets the request and its result: the next result waits for Calculate. */
-    clear: () => setRequested(null),
+    clear: () => {
+      setRequested(null);
+      setRequestError(null);
+    },
     /** Whether the household on screen, or on its way, is this one. */
-    shows: (household: Household) =>
-      !!requested &&
-      !failed &&
-      samePayload(requested.payload, sentFor(household).toV1CreationPayload()),
+    shows: (household: Household) => {
+      if (!requested || failed) {
+        return false;
+      }
+      try {
+        return samePayload(requested.payload, payloadFor(sentFor(household), requested.existing));
+      } catch {
+        return false;
+      }
+    },
   };
 }
 

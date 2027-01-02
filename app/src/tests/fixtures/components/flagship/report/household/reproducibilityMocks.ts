@@ -103,6 +103,27 @@ export const DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS = {
   ] satisfies HouseholdReproduction[],
 };
 
+/** The default props with the household's tract GEOID as 0, which stands for no code. */
+export const ZERO_TRACT_REPRODUCIBILITY_PROPS = {
+  ...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS,
+  simulations: [
+    {
+      ...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS.simulations[0],
+      household: MOCK_HOUSEHOLD.setGroupVariableAtYear(
+        'households',
+        'your household',
+        'tract_geoid',
+        '2024',
+        0
+      ),
+    },
+  ] satisfies HouseholdReproduction[],
+};
+
+/** Why that household can't be written as code. */
+export const ZERO_TRACT_REFUSED_MESSAGE =
+  'Household input.households.your household.tract_geoid in 2024 must be a string or a whole number from 1 to 99999999999, not 0';
+
 /**
  * UK variant props for HouseholdReproducibility
  */

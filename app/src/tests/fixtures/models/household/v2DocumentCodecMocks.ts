@@ -113,6 +113,19 @@ export const US_SINGLE_PARENT_WITH_TRACT_GEOID = US_SINGLE_PARENT.setGroupVariab
   TRACT_GEOID
 );
 
+/** The single parent with the household's tract GEOID as 0, which stands for no code. */
+export const US_SINGLE_PARENT_WITH_ZERO_TRACT = US_SINGLE_PARENT.setGroupVariableAtYear(
+  'households',
+  'your household',
+  'tract_geoid',
+  V2_CODEC_YEAR,
+  0
+);
+
+/** Why the geography id codec refuses to send that household. */
+export const ZERO_TRACT_REFUSED_MESSAGE =
+  'Household input.households.your household.tract_geoid in 2026 must be a string or a whole number from 1 to 99999999999, not 0';
+
 /** A UK parent with one child in the North East. */
 export const UK_SINGLE_PARENT = Household.starter('uk', V2_CODEC_YEAR)
   .withBuilderChildCount(V2_CODEC_YEAR, 1)

@@ -23,7 +23,9 @@ import {
   storedV2Household,
   US_SINGLE_PARENT,
   US_SINGLE_PARENT_V2_BODY,
+  US_SINGLE_PARENT_WITH_ZERO_TRACT,
   V2_CODEC_YEAR,
+  ZERO_TRACT_REFUSED_MESSAGE,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -159,6 +161,49 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
     expect(mockRunV1Household).not.toHaveBeenCalled();
+  });
+
+  test('given a result and a tract GEOID of 0 on screen then the result is not for it, and asking for it fails with the reason and sends nothing', async () => {
+    // Given: a result for the household without a tract
+    const { result, rerender } = renderHook(
+      ({ household }) => {
+        const run = useRequestedHouseholdRun({
+          year: V2_CODEC_YEAR,
+          baselinePolicyId: String(TEST_CURRENT_LAW_ID),
+          reformPolicyId: V2_REFORM_POLICY_ID,
+        });
+        return { ...run, isShown: run.shows(household) };
+      },
+      { wrapper: wrapperWith(testQueryClient()), initialProps: { household: US_SINGLE_PARENT } }
+    );
+    act(() => result.current.request(US_SINGLE_PARENT));
+    await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(result.current.isShown).toBe(true);
+
+    // When: the household on screen takes a tract that can't be sent
+    rerender({ household: US_SINGLE_PARENT_WITH_ZERO_TRACT });
+
+    // Then
+    expect(result.current.isShown).toBe(false);
+    expect(result.current.result).toEqual(V2_RUN);
+
+    // When: it is asked for
+    act(() => result.current.request(US_SINGLE_PARENT_WITH_ZERO_TRACT));
+
+    // Then
+    expect(result.current.failed).toBe(true);
+    expect(result.current.running).toBe(false);
+    expect(result.current.requested).toBeNull();
+    expect(result.current.error?.message).toBe(ZERO_TRACT_REFUSED_MESSAGE);
+    expect(mockRunV2Household).toHaveBeenCalledOnce();
+    expect(mockRunV1Household).not.toHaveBeenCalled();
+
+    // When: a household that can be sent is asked for next
+    act(() => result.current.request(US_SINGLE_PARENT));
+
+    // Then
+    await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(result.current.failed).toBe(false);
   });
 
   test('given the household as it is sent then the v2 run is given that household and its payload', async () => {

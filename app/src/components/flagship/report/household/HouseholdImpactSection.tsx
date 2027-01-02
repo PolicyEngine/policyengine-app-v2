@@ -1202,7 +1202,7 @@ function HouseholdCard({
   // its UK claimant and partner roles (householdAsSent), and compares the
   // one on screen in that form, so the roles never make a result read as
   // out of date.
-  const { requested, run, running, failed, result, request, retry, shows } =
+  const { requested, run, running, failed, error, result, request, retry, shows } =
     useRequestedHouseholdRun({
       tabVariables,
       year,
@@ -1550,7 +1550,7 @@ function HouseholdCard({
             </Stack>
           ) : (
             <Stack style={{ gap: spacing.lg, minWidth: 0 }}>
-              {!requested && !opening && (
+              {!requested && !opening && !failed && (
                 <div
                   style={{
                     display: 'flex',
@@ -1585,7 +1585,7 @@ function HouseholdCard({
                 />
               )}
 
-              {failed && <HouseholdRunFailure error={run.error} onRetry={tryAgain} />}
+              {failed && <HouseholdRunFailure error={error} onRetry={tryAgain} />}
 
               {stale && (
                 <div

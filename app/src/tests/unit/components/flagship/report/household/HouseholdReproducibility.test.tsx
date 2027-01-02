@@ -8,6 +8,8 @@ import {
   MOCK_POLICYENGINE_VERSION,
   MOCK_REPORT_YEAR,
   UK_HOUSEHOLD_REPRODUCIBILITY_PROPS,
+  ZERO_TRACT_REFUSED_MESSAGE,
+  ZERO_TRACT_REPRODUCIBILITY_PROPS,
 } from '@/tests/fixtures/components/flagship/report/household/reproducibilityMocks';
 import {
   countryPackageVersionRow,
@@ -139,6 +141,27 @@ describe('HouseholdReproducibility', () => {
       expect(
         screen.queryByText(/from policyengine_core\.reforms import Reform/)
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('given a household with a tract GEOID of 0', () => {
+    test('then the reason takes the place of the code, and the switch still works', async () => {
+      // Given
+      const user = userEvent.setup();
+
+      // When
+      render(<HouseholdReproducibility {...ZERO_TRACT_REPRODUCIBILITY_PROPS} />);
+
+      // Then
+      expect(screen.getByRole('heading', { name: 'Reform simulation' })).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+      expect(
+        screen.queryByRole('button', { name: /Copy code to clipboard/i })
+      ).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('switch', { name: EXPECTED_TEXT.EARNING_VARIATION_LABEL }));
+
+      expect(screen.getByRole('status')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
     });
   });
 

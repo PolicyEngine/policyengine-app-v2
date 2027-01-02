@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -20,6 +21,9 @@ import { HOUSEHOLD_YEAR } from '@/tests/fixtures/libs/flagship/householdRunMocks
 import {
   STORED_V2_HOUSEHOLD_ID,
   storedV2Household,
+  US_SINGLE_PARENT_WITH_ZERO_TRACT,
+  US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT,
+  ZERO_TRACT_REFUSED_MESSAGE,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 import type {
   V2HouseholdCreateBody,
@@ -34,10 +38,12 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 }));
 
 const mockStoreHousehold = vi.fn();
+const mockFetchHousehold = vi.fn();
 const mockCalculate = vi.fn();
 vi.mock('@/api/v2Households', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Households')>()),
   storeV2HouseholdBody: (...args: unknown[]) => mockStoreHousehold(...args),
+  fetchV2Household: (...args: unknown[]) => mockFetchHousehold(...args),
 }));
 vi.mock('@/api/v2HouseholdRunCalculations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2HouseholdRunCalculations')>()),
@@ -105,10 +111,11 @@ function calculatedSituation(document: V2HouseholdDocument, netIncome: number) {
   return situation;
 }
 
-/** The household the section stored, as `POST /v2/households` answers with it. */
+/** The household the section stored or lists, as `/v2/households` answers with it. */
 let storedDocument: V2HouseholdDocument;
 
-function renderSection() {
+/** The section as the report page renders it, with more of its props when a test gives them. */
+function showSection(props: Partial<ComponentProps<typeof HouseholdImpactSection>> = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // On an API v2 report's page, whose households calculate on API v2.
   render(
@@ -119,10 +126,16 @@ function renderSection() {
           year={HOUSEHOLD_YEAR}
           baselinePolicyId={String(store.getState().metadata.currentLawId)}
           reformPolicyId={V2_REFORM_POLICY_ID}
+          {...props}
         />
       </ReportCalculationRoutesContext.Provider>
     </QueryClientProvider>
   );
+}
+
+/** The section with a new household set up. */
+function renderSection() {
+  showSection();
   act(() => screen.getByRole('button', { name: 'Set up household' }).click());
 }
 
@@ -133,6 +146,7 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       storedDocument = body.household_data;
       return storedV2Household('us', storedDocument);
     });
+    mockFetchHousehold.mockImplementation(async () => storedV2Household('us', storedDocument));
     mockSubmitReport.mockImplementation(async () => householdReportItem('pending'));
     mockWaitForReport.mockImplementation(async () => ({
       ...householdReportItem('succeeded'),
@@ -196,6 +210,70 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       countryId: 'us',
       household: { id: STORED_V2_HOUSEHOLD_ID, name: expect.any(String) },
     });
+  });
+
+  test('given a tract GEOID of 0 then Calculate and "Try again" show why and send nothing', async () => {
+    // Given
+    const user = userEvent.setup();
+    showSection({
+      requestedHousehold: {
+        id: 'zero-tract',
+        name: 'Single parent',
+        household: US_SINGLE_PARENT_WITH_ZERO_TRACT,
+      },
+    });
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Calculate' }));
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+    expect(screen.queryByText(/Describe this household/)).not.toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(screen.getByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+    expect(mockStoreHousehold).not.toHaveBeenCalled();
+    expect(mockSubmitReport).not.toHaveBeenCalled();
+    expect(mockWaitForReport).not.toHaveBeenCalled();
+  });
+
+  test('given a listed household stored with a tract GEOID of 0 then it opens with its stored result', async () => {
+    // Given
+    storedDocument = US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT;
+
+    // When
+    showSection({
+      savedHouseholds: {
+        shared: [
+          {
+            id: 'zero-tract-link',
+            name: 'Single parent',
+            year: Number(HOUSEHOLD_YEAR),
+            householdId: STORED_V2_HOUSEHOLD_ID,
+            reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+            runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+          },
+        ],
+      },
+    });
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(mockWaitForReport).toHaveBeenCalledWith(
+      'us',
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      V2_HOUSEHOLD_REPORT_IDS.RUN,
+      expect.anything()
+    );
+    expect(
+      screen.queryByText(/The inputs changed after this result was calculated/)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mockStoreHousehold).not.toHaveBeenCalled();
+    expect(mockSubmitReport).not.toHaveBeenCalled();
   });
 
   test('given unreadable policies then Calculate sends one household report with the usual variables', async () => {
