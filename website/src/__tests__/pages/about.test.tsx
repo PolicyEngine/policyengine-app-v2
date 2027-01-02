@@ -6,6 +6,13 @@ import sitemap from "@/app/sitemap";
 import { getSupportersWithTotals } from "@/data/supporters";
 import { buildLlmsFile } from "@/lib/llmsTxt";
 
+// The sitemap also lists the reports published on API v2. These tests never
+// send a request.
+vi.mock("@/lib/publishedReports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/publishedReports")>()),
+  readPublishedReports: async () => [],
+}));
+
 const params = (countryId: string) => Promise.resolve({ countryId });
 
 describe("about page", () => {
@@ -43,18 +50,35 @@ describe("about page", () => {
       "href",
       "/us/model",
     );
+    expect(screen.getByRole("link", { name: "our research" })).toHaveAttribute(
+      "href",
+      "/us/research",
+    );
     expect(
       (await generateMetadata({ params: params("ca") })).alternates,
     ).toEqual({ canonical: "https://www.policyengine.org/us/about" });
   });
 
   test("given the sitemap and llms.txt then both list the page", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
     const urls = (await sitemap()).map((entry) => entry.url);
     expect(urls).toContain("https://www.policyengine.org/uk/about");
     expect(urls).toContain(
       "https://www.policyengine.org/us/model/rules/coverage",
     );
-    expect(buildLlmsFile("llms.txt")).toContain("/us/about)");
+    const llms = buildLlmsFile("llms.txt");
+    for (const country of ["us", "uk"]) {
+      for (const page of [
+        "about",
+        "model",
+        "model/rules/coverage",
+        "model/data/pipeline",
+        "model/behavioral",
+        "model/data/validation",
+      ]) {
+        expect(llms).toContain(
+          `](https://www.policyengine.org/${country}/${page})`,
+        );
+      }
+    }
   });
 });

@@ -529,18 +529,24 @@ ${recent.join("\n")}
 
 ## About
 
-- [About PolicyEngine](${SITE_URL}/us/about): Who we are, legal status, funders, licence and how to cite us (UK at ${SITE_URL}/uk/about)
+- [About PolicyEngine, US](${SITE_URL}/us/about): Who we are, legal status, funders, license and how to cite us
+- [About PolicyEngine, UK](${SITE_URL}/uk/about): The same for UK readers
 
 ## Documentation
 
 - [US household API](${SITE_URL}/us/api): Documentation for the PolicyEngine household API for US households
 - [UK household API](${SITE_URL}/uk/api): Documentation for the PolicyEngine household API for UK households
 - [Python package](${SITE_URL}/us/python): Documentation for the policyengine Python package, with US examples (UK examples at ${SITE_URL}/uk/python)
-- [How it works](${SITE_URL}/us/model): How PolicyEngine turns tax and benefit law into an estimate (UK at ${SITE_URL}/uk/model)
-- [What we cover](${SITE_URL}/us/model/rules/coverage): Every tax and benefit program the US calculator covers, by state, with what is missing (UK at ${SITE_URL}/uk/model/rules/coverage)
-- [Data](${SITE_URL}/us/model/data/pipeline): The household data behind US estimates (UK at ${SITE_URL}/uk/model/data/pipeline)
-- [Assumptions](${SITE_URL}/us/model/behavioral): What a US estimate includes by default and what it leaves out (UK at ${SITE_URL}/uk/model/behavioral)
-- [Checks and limits](${SITE_URL}/us/model/data/validation): How US results compare with other sources (UK at ${SITE_URL}/uk/model/data/validation)
+- [How it works, US](${SITE_URL}/us/model): How PolicyEngine turns US tax and benefit law into an estimate
+- [What we cover, US](${SITE_URL}/us/model/rules/coverage): US taxes and benefits the calculator covers, by state, and known limits
+- [Data, US](${SITE_URL}/us/model/data/pipeline): The household data behind US estimates
+- [Assumptions, US](${SITE_URL}/us/model/behavioral): What a US estimate includes by default and what it leaves out
+- [Checks and limits, US](${SITE_URL}/us/model/data/validation): How US results compare with other sources
+- [How it works, UK](${SITE_URL}/uk/model): How PolicyEngine turns UK tax and benefit law into an estimate
+- [What we cover, UK](${SITE_URL}/uk/model/rules/coverage): UK taxes and benefits the calculator covers, and known limits
+- [Data, UK](${SITE_URL}/uk/model/data/pipeline): The household data behind UK estimates
+- [Assumptions, UK](${SITE_URL}/uk/model/behavioral): What a UK estimate includes by default and what it leaves out
+- [Checks and limits, UK](${SITE_URL}/uk/model/data/validation): How UK results compare with other sources
 - [AI agent skills](${SITE_URL}/us/ai-agents): Policy analysis with AI agents and PolicyEngine
 
 ## Contact

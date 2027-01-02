@@ -815,6 +815,11 @@ export default function Header() {
           external: true,
         },
         {
+          label: "Rules overview",
+          href: `/${countryId}/model/rules`,
+          external: true,
+        },
+        {
           label: "Parameters",
           href: `/${countryId}/model/rules/parameters`,
           external: true,
@@ -822,6 +827,16 @@ export default function Header() {
         {
           label: "Variables",
           href: `/${countryId}/model/rules/variables`,
+          external: true,
+        },
+        {
+          label: "Data overview",
+          href: `/${countryId}/model/data`,
+          external: true,
+        },
+        {
+          label: "Calibration targets",
+          href: `/${countryId}/model/data/calibration`,
           external: true,
         },
       ],

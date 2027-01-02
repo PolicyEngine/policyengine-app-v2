@@ -88,7 +88,7 @@ export default async function AboutPage({ params }: { params: Params }) {
             costs and who gains or loses.
           </li>
           <li>
-            Read <A href={`/${countryId}/research`}>our research</A> on
+            Read <A href={`/${uk ? "uk" : "us"}/research`}>our research</A> on
             {uk ? " UK" : " US"} policy.
           </li>
           <li>

@@ -30,6 +30,31 @@ describe("Header", () => {
     expect(screen.getByTestId("mobile-controls")).toBeInTheDocument();
   });
 
+  test("given the phone menu then Model reaches every model page", () => {
+    const { container } = render(<Header />);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle navigation" }));
+    for (const trigger of screen.getAllByRole("button", { name: /^Model/ })) {
+      fireEvent.click(trigger);
+    }
+    const links = [...container.ownerDocument.querySelectorAll("a")].map(
+      (link) => link.getAttribute("href"),
+    );
+    for (const page of [
+      "",
+      "/rules",
+      "/rules/coverage",
+      "/rules/parameters",
+      "/rules/variables",
+      "/data",
+      "/data/pipeline",
+      "/data/calibration",
+      "/data/validation",
+      "/behavioral",
+    ]) {
+      expect(links).toContain(`/us/model${page}`);
+    }
+  });
+
   test("keeps the mobile menu panel within the viewport", () => {
     render(<Header />);
 
