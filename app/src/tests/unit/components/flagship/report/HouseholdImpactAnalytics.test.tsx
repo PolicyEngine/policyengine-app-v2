@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdImpactSection, {
   nonDefaultInputCount,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
@@ -15,6 +15,7 @@ import {
   REFORM_POLICY_ID,
   REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import { subscribeToEvents } from '@/utils/analytics';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -91,11 +92,13 @@ vi.mock('@/utils/HouseholdValidation', () => ({
   HouseholdValidation: { isReadyForSimulation: () => ({ isValid: true, errors: [] }) },
 }));
 
-const gtag = vi.fn();
+const listener = vi.fn();
 
 /** The events sent, by name, with their parameters. */
 const sent = (name: string) =>
-  gtag.mock.calls.filter((call) => call[0] === 'event' && call[1] === name).map((call) => call[2]);
+  listener.mock.calls
+    .filter((call) => call[0] === 'event' && call[1] === name)
+    .map((call) => call[2]);
 
 function renderSection({ strict = false }: { strict?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -115,16 +118,12 @@ function renderSection({ strict = false }: { strict?: boolean } = {}) {
 describe('HouseholdImpactSection analytics', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    window.gtag = gtag;
     mockCreateHousehold.mockResolvedValue({ result: { household_id: CREATED_HOUSEHOLD_ID } });
     mockFetchHouseholdCalculation.mockImplementation(
       async (_country: string, _household: string, policyId: string) =>
         policyId === BASELINE_POLICY_ID ? BASELINE_RESULT : REFORM_RESULT
     );
-  });
-
-  afterEach(() => {
-    delete window.gtag;
+    return subscribeToEvents(listener);
   });
 
   test('given households added and removed then each action sends one event with the count', async () => {
@@ -161,7 +160,7 @@ describe('HouseholdImpactSection analytics', () => {
       duration_ms: expect.any(Number),
       success: true,
     });
-    expect(JSON.stringify(gtag.mock.calls)).not.toContain(String(PARTNER_EARNINGS));
+    expect(JSON.stringify(listener.mock.calls)).not.toContain(String(PARTNER_EARNINGS));
   });
 
   test('given strict mode then adding and calculating still send one event each', async () => {
@@ -190,7 +189,7 @@ describe('HouseholdImpactSection analytics', () => {
       error_category: 'network',
     });
     // The category only: never the message.
-    expect(JSON.stringify(gtag.mock.calls)).not.toContain('Failed to fetch');
+    expect(JSON.stringify(listener.mock.calls)).not.toContain('Failed to fetch');
 
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     await screen.findByRole('region', { name: 'Household impact' });

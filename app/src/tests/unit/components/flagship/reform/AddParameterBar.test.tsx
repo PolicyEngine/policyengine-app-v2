@@ -1,5 +1,5 @@
 import { render, screen, userEvent } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
 import { typography } from '@/designTokens';
 import { clearDraftReform } from '@/libs/draftReform';
@@ -11,6 +11,7 @@ import {
   seedMetadata,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
+import { subscribeToEvents } from '@/utils/analytics';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -84,15 +85,14 @@ describe('AddParameterBar analytics', () => {
   });
 
   afterEach(() => {
-    delete window.gtag;
     vi.restoreAllMocks();
     store.dispatch(clearMetadata());
   });
 
   test('given a search result picked then one event sends its rank and the query length, not the query', async () => {
     const user = userEvent.setup();
-    const gtag = vi.fn();
-    window.gtag = gtag;
+    const listener = vi.fn();
+    onTestFinished(subscribeToEvents(listener));
     const onPick = vi.fn();
     render(<AddParameterBar onPick={onPick} autoFocus />);
 
@@ -101,14 +101,14 @@ describe('AddParameterBar analytics', () => {
     await user.click(options[0]);
 
     expect(onPick).toHaveBeenCalledTimes(1);
-    expect(gtag.mock.calls).toEqual([
+    expect(listener.mock.calls).toEqual([
       [
         'event',
         'parameter_search_selected',
         { country_id: 'us', rank: 1, is_breakdown: false, in_folder: false, query_length: 18 },
       ],
     ]);
-    expect(JSON.stringify(gtag.mock.calls)).not.toContain('exemption');
+    expect(JSON.stringify(listener.mock.calls)).not.toContain('exemption');
   });
 
   test('given a yes/no parameter found then its value reads as its switch does', async () => {

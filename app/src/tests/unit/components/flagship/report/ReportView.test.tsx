@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import ReportView from '@/components/flagship/report/ReportView';
 import { BillExternalEstimates } from '@/components/flagship/ValidationPanel';
 import { LocationProvider } from '@/contexts/LocationContext';
@@ -43,6 +43,7 @@ import { OTHER_BREAKDOWN_YEAR } from '@/tests/fixtures/hooks/useUKLocalAreaBreak
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
+import { subscribeToEvents } from '@/utils/analytics';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -876,14 +877,10 @@ describe('ReportView US districts from state runs', () => {
 });
 
 describe('ReportView analytics', () => {
-  afterEach(() => {
-    delete window.gtag;
-  });
-
   test('given tabs opened then each sends one event with its tab and the region kind only', async () => {
     const user = userEvent.setup();
-    const gtag = vi.fn();
-    window.gtag = gtag;
+    const listener = vi.fn();
+    onTestFinished(subscribeToEvents(listener));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -905,7 +902,7 @@ describe('ReportView analytics', () => {
     await user.click(screen.getByRole('tab', { name: 'Household' }));
     await user.click(screen.getByRole('tab', { name: 'Districts' }));
 
-    expect(gtag.mock.calls).toEqual([
+    expect(listener.mock.calls).toEqual([
       ['event', 'report_tab_viewed', { country_id: 'us', tab: 'household', region_kind: 'state' }],
       ['event', 'report_tab_viewed', { country_id: 'us', tab: 'districts', region_kind: 'state' }],
     ]);
@@ -924,7 +921,6 @@ describe('ReportView section history', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    delete window.gtag;
   });
 
   const reportView = (extra: Partial<Parameters<typeof ReportView>[0]> = {}) => (
@@ -1112,8 +1108,8 @@ describe('ReportView section history', () => {
 
   test('given Back and Forward restore sections then no tab events are sent', async () => {
     const user = userEvent.setup();
-    const gtag = vi.fn();
-    window.gtag = gtag;
+    const listener = vi.fn();
+    onTestFinished(subscribeToEvents(listener));
     renderWithHistory();
 
     await user.click(screen.getByRole('tab', { name: 'Household' }));
@@ -1122,7 +1118,7 @@ describe('ReportView section history', () => {
     await goForward();
     await waitFor(() => expect(selectedTab()).toHaveAccessibleName('Household'));
 
-    expect(gtag.mock.calls).toEqual([
+    expect(listener.mock.calls).toEqual([
       ['event', 'report_tab_viewed', { country_id: 'us', tab: 'household', region_kind: 'state' }],
     ]);
   });
