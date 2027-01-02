@@ -163,7 +163,7 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
     expect(mockRunV1Household).not.toHaveBeenCalled();
   });
 
-  test('given a result and a tract GEOID of 0 on screen then the result is not for it, and asking for it fails with the reason and sends nothing', async () => {
+  test('given a result and a tract GEOID of 0 on screen then the result is not for it, and asking for it fails with the reason, sends nothing and keeps the result for later', async () => {
     // Given: a result for the household without a tract
     const { result, rerender } = renderHook(
       ({ household }) => {
@@ -193,17 +193,20 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
     // Then
     expect(result.current.failed).toBe(true);
     expect(result.current.running).toBe(false);
-    expect(result.current.requested).toBeNull();
+    expect(result.current.result).toBeUndefined();
     expect(result.current.error?.message).toBe(ZERO_TRACT_REFUSED_MESSAGE);
     expect(mockRunV2Household).toHaveBeenCalledOnce();
     expect(mockRunV1Household).not.toHaveBeenCalled();
 
-    // When: a household that can be sent is asked for next
-    act(() => result.current.request(US_SINGLE_PARENT));
+    // When: it is edited back
+    act(() => result.current.clearError());
+    rerender({ household: US_SINGLE_PARENT });
 
     // Then
-    await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
     expect(result.current.failed).toBe(false);
+    expect(result.current.isShown).toBe(true);
+    expect(result.current.result).toEqual(V2_RUN);
+    expect(mockRunV2Household).toHaveBeenCalledOnce();
   });
 
   test('given the household as it is sent then the v2 run is given that household and its payload', async () => {

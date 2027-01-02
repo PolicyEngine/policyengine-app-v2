@@ -1202,7 +1202,7 @@ function HouseholdCard({
   // its UK claimant and partner roles (householdAsSent), and compares the
   // one on screen in that form, so the roles never make a result read as
   // out of date.
-  const { requested, run, running, failed, error, result, request, retry, shows } =
+  const { requested, run, running, failed, error, result, request, retry, clearError, shows } =
     useRequestedHouseholdRun({
       tabVariables,
       year,
@@ -1336,8 +1336,9 @@ function HouseholdCard({
   }, [requested, shownReport, movedRunId, openingNow, running, request]);
 
   const calculate = () => {
-    startRun();
-    request(household);
+    if (request(household)) {
+      startRun();
+    }
     setView('results');
   };
 
@@ -1416,8 +1417,9 @@ function HouseholdCard({
 
   const tryAgain = () => {
     trackHouseholdCalculationRetried({ countryId });
-    startRun();
-    retry(household, validation.isValid);
+    if (retry(household, validation.isValid)) {
+      startRun();
+    }
   };
   // The household on screen, or on its way, is the one in the builder.
   const sameAsShown = shows(household);
@@ -1538,7 +1540,10 @@ function HouseholdCard({
                 household={household}
                 countryId={countryId}
                 year={year}
-                onChange={setHousehold}
+                onChange={(next) => {
+                  setHousehold(next);
+                  clearError();
+                }}
                 disabled={running || openingNow}
                 suggestedVariables={suggestedVariables}
                 onVariablePickerOpen={(entity) => trackHouseholdPickerOpened({ countryId, entity })}

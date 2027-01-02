@@ -2,11 +2,15 @@ import type { ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import type { V2HouseholdReportRequest } from '@/api/v2HouseholdReports';
+import {
+  V2HouseholdReportFailedError,
+  type V2HouseholdReportRequest,
+} from '@/api/v2HouseholdReports';
 import type { V2HouseholdRunCalculationRequest } from '@/api/v2HouseholdRunCalculations';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { Household } from '@/models/Household';
 import { store } from '@/store';
 import {
   calculationOutput,
@@ -21,6 +25,8 @@ import { HOUSEHOLD_YEAR } from '@/tests/fixtures/libs/flagship/householdRunMocks
 import {
   STORED_V2_HOUSEHOLD_ID,
   storedV2Household,
+  TRACT_GEOID,
+  US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT,
   US_SINGLE_PARENT_WITH_ZERO_TRACT,
   US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT,
   ZERO_TRACT_REFUSED_MESSAGE,
@@ -65,9 +71,46 @@ vi.mock('@/hooks/useFlagshipHousehold', async (importOriginal) => ({
   useSaveCalculatedHousehold: (household: unknown) => mockSaveCalculatedHousehold(household),
 }));
 
-// The household builder is tested on its own.
+// The household builder is tested on its own: here it only offers a few changes to the inputs.
 vi.mock('@/components/household/HouseholdBuilderForm', () => ({
-  default: () => <div aria-label="Household builder" />,
+  default: ({
+    household,
+    year,
+    onChange,
+  }: {
+    household: Household;
+    year: string;
+    onChange: (household: Household) => void;
+  }) => {
+    const earn = (amount: number) =>
+      onChange(household.setPersonVariableAtYear('you', 'employment_income', year, amount));
+    return (
+      <div aria-label="Household builder">
+        <button type="button" onClick={() => earn(40000)}>
+          Earn 40,000
+        </button>
+        <button type="button" onClick={() => earn(0)}>
+          Earn 0
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onChange(
+              household.setGroupVariableAtYear(
+                'households',
+                'your household',
+                'tract_geoid',
+                year,
+                TRACT_GEOID
+              )
+            )
+          }
+        >
+          Set tract code
+        </button>
+      </div>
+    );
+  },
 }));
 vi.mock('@/utils/HouseholdValidation', () => ({
   HouseholdValidation: { isReadyForSimulation: () => ({ isValid: true, errors: [] }) },
@@ -110,6 +153,20 @@ function calculatedSituation(document: V2HouseholdDocument, netIncome: number) {
   }
   return situation;
 }
+
+/** A household its shared link lists, with the report that calculated it. */
+const LISTED_HOUSEHOLD = {
+  id: 'listed-household-link',
+  name: 'Single parent',
+  year: Number(HOUSEHOLD_YEAR),
+  householdId: STORED_V2_HOUSEHOLD_ID,
+  reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+  runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+};
+/** What a result says once the inputs differ from the ones it is for. */
+const INPUTS_CHANGED = /The inputs changed after this result was calculated/;
+const READ_FAILED_MESSAGE = 'The report is temporarily unavailable.';
+const RUN_FAILED_MESSAGE = 'The household function failed.';
 
 /** The household the section stored or lists, as `/v2/households` answers with it. */
 let storedDocument: V2HouseholdDocument;
@@ -212,53 +269,60 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
     });
   });
 
-  test('given a tract GEOID of 0 then Calculate and "Try again" show why and send nothing', async () => {
+  test('given a tract GEOID of 0 then Calculate and "Try again" show why and send nothing, and the corrected household runs', async () => {
     // Given
     const user = userEvent.setup();
-    showSection({
-      requestedHousehold: {
-        id: 'zero-tract',
-        name: 'Single parent',
-        household: US_SINGLE_PARENT_WITH_ZERO_TRACT,
-      },
-    });
+    const prepare = vi.spyOn(Household.prototype, 'toV1CreationPayload');
+    try {
+      showSection({
+        requestedHousehold: {
+          id: 'zero-tract',
+          name: 'Single parent',
+          household: US_SINGLE_PARENT_WITH_ZERO_TRACT,
+        },
+      });
 
-    // When
-    await user.click(await screen.findByRole('button', { name: 'Calculate' }));
+      // When
+      await user.click(await screen.findByRole('button', { name: 'Calculate' }));
 
-    // Then
-    expect(await screen.findByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
-    expect(screen.queryByText(/Describe this household/)).not.toBeInTheDocument();
+      // Then
+      expect(await screen.findByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+      expect(screen.queryByText(/Describe this household/)).not.toBeInTheDocument();
 
-    // When
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+      // When
+      prepare.mockClear();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
 
-    // Then
-    expect(screen.getByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
-    expect(mockStoreHousehold).not.toHaveBeenCalled();
-    expect(mockSubmitReport).not.toHaveBeenCalled();
-    expect(mockWaitForReport).not.toHaveBeenCalled();
+      // Then: the household was prepared, and refused, again
+      expect(prepare).toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+      expect(mockStoreHousehold).not.toHaveBeenCalled();
+      expect(mockSubmitReport).not.toHaveBeenCalled();
+
+      // When: the tract is corrected
+      await user.click(screen.getByRole('tab', { name: 'Inputs' }));
+      await user.click(screen.getByRole('button', { name: 'Set tract code' }));
+      await user.click(screen.getByRole('tab', { name: 'Results' }));
+
+      // Then: the error is gone before another Calculate, which runs it
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('tab', { name: 'Inputs' }));
+      await user.click(screen.getByRole('button', { name: 'Calculate' }));
+      expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(mockStoreHousehold).toHaveBeenCalledOnce();
+      expect(mockSubmitReport).toHaveBeenCalledOnce();
+    } finally {
+      prepare.mockRestore();
+    }
   });
 
-  test('given a listed household stored with a tract GEOID of 0 then it opens with its stored result', async () => {
+  test('given a listed household stored with a tract GEOID of 0 then it opens with its stored result, which a refused edit hides only until it is undone', async () => {
     // Given
+    const user = userEvent.setup();
     storedDocument = US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT;
 
     // When
-    showSection({
-      savedHouseholds: {
-        shared: [
-          {
-            id: 'zero-tract-link',
-            name: 'Single parent',
-            year: Number(HOUSEHOLD_YEAR),
-            householdId: STORED_V2_HOUSEHOLD_ID,
-            reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
-            runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
-          },
-        ],
-      },
-    });
+    showSection({ savedHouseholds: { shared: [LISTED_HOUSEHOLD] } });
 
     // Then
     expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
@@ -268,12 +332,79 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       V2_HOUSEHOLD_REPORT_IDS.RUN,
       expect.anything()
     );
-    expect(
-      screen.queryByText(/The inputs changed after this result was calculated/)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(INPUTS_CHANGED)).not.toBeInTheDocument();
+
+    // When: an edit of it is refused
+    await user.click(screen.getByRole('tab', { name: 'Inputs' }));
+    await user.click(screen.getByRole('button', { name: 'Earn 40,000' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate again' }));
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+
+    // When: the edit is undone
+    await user.click(screen.getByRole('tab', { name: 'Inputs' }));
+    await user.click(screen.getByRole('button', { name: 'Earn 0' }));
+    await user.click(screen.getByRole('tab', { name: 'Results' }));
+
+    // Then
+    expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(screen.queryByText(INPUTS_CHANGED)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(mockStoreHousehold).not.toHaveBeenCalled();
     expect(mockSubmitReport).not.toHaveBeenCalled();
+  });
+
+  test('given a listed household with a tract GEOID of 0 whose report could not be read then "Try again" reads it again', async () => {
+    // Given
+    const user = userEvent.setup();
+    storedDocument = US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT;
+    mockWaitForReport.mockRejectedValueOnce(new Error(READ_FAILED_MESSAGE));
+    showSection({ savedHouseholds: { shared: [LISTED_HOUSEHOLD] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(READ_FAILED_MESSAGE);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(mockWaitForReport).toHaveBeenCalledTimes(2);
+    expect(mockStoreHousehold).not.toHaveBeenCalled();
+    expect(mockSubmitReport).not.toHaveBeenCalled();
+  });
+
+  test('given a listed household with a tract GEOID of 0 whose run failed then "Try again" shows why it can\'t run again', async () => {
+    // Given
+    const user = userEvent.setup();
+    storedDocument = US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT;
+    mockWaitForReport.mockRejectedValueOnce(new V2HouseholdReportFailedError(RUN_FAILED_MESSAGE));
+    showSection({ savedHouseholds: { shared: [LISTED_HOUSEHOLD] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(RUN_FAILED_MESSAGE);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(screen.getByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+    expect(mockWaitForReport).toHaveBeenCalledOnce();
+    expect(mockStoreHousehold).not.toHaveBeenCalled();
+  });
+
+  test('given a listed household whose tract GEOID is stored as a number then its code is the same household', async () => {
+    // Given
+    const user = userEvent.setup();
+    storedDocument = US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT;
+    showSection({ savedHouseholds: { shared: [LISTED_HOUSEHOLD] } });
+    await screen.findByRole('region', { name: 'Household impact' });
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Inputs' }));
+    await user.click(screen.getByRole('button', { name: 'Set tract code' }));
+    await user.click(screen.getByRole('tab', { name: 'Results' }));
+
+    // Then
+    expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(screen.queryByText(INPUTS_CHANGED)).not.toBeInTheDocument();
   });
 
   test('given unreadable policies then Calculate sends one household report with the usual variables', async () => {
