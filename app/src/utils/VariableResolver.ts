@@ -61,6 +61,7 @@ const MOVE_INPUTS: Partial<Record<CountryId, MoveInput>> = {
       'congressional_district_geoid',
       'sldu',
       'sldl',
+      'in_denver',
       'in_yonkers',
       'in_wilmington',
       'in_metro_district_or',

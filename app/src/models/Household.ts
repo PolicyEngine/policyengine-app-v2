@@ -1518,7 +1518,16 @@ export class Household extends BaseModel<HouseholdModelData> {
       (this.countryId === 'uk' && variableName === 'region');
     if (entityKey === 'households' && isStateOrRegion && typeof existing === 'string') {
       const defaultYear = this.year ?? inferYearFromData(this.appInputData);
-      if (defaultYear !== null && String(defaultYear) !== year) {
+      // Dating a plain place must not add a second input year and prevent copying.
+      if (
+        defaultYear !== null &&
+        String(defaultYear) !== year &&
+        Object.values(this.appInputData).some((collection) =>
+          Object.values<AppHouseholdInputPerson | AppHouseholdInputGroup>(collection ?? {}).some(
+            (entity) => Object.values(entity).some((v) => isYearValueMap(v) && defaultYear in v)
+          )
+        )
+      ) {
         group[variableName] = { [defaultYear]: existing };
       }
     }

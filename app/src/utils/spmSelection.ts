@@ -1,6 +1,7 @@
 import { isCountyInState } from '@/libs/usCounties';
 import type { Household } from '@/models/Household';
 import type { MetadataState } from '@/types/metadata';
+import { getHouseholdPlaceCode } from '@/utils/VariableResolver';
 
 export type SPMModelMetadata = Pick<
   MetadataState,
@@ -67,13 +68,11 @@ export function getSPMSelectionError(
   if (household.spm.geography_kind === 'county') {
     const groups = household.getGroups('households');
     const hasCounty = (key: string) => {
-      const state = household.getGroupVariableAtYear('households', key, 'state_name', year);
+      const state = getHouseholdPlaceCode(household, key, 'state_name', year);
       const county = String(
         household.getGroupVariableAtYear('households', key, 'county_fips', year) ?? ''
       );
-      return typeof state === 'string' && state
-        ? isCountyInState(county, state)
-        : /^\d{5}$/.test(county);
+      return state ? isCountyInState(county, state) : /^\d{5}$/.test(county);
     };
     if (!groups.length || groups.some(({ key }) => !hasCounty(key))) {
       return 'Select your county to use a local poverty threshold.';

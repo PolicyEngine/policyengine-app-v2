@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { copyHouseholdToYear, householdCopyRefusal } from '@/libs/flagship/copyHouseholdToYear';
 import { Household } from '@/models/Household';
 import type { AppHouseholdInputEnvelope } from '@/models/household/appTypes';
 import { getValue, removeVariableFromEntity, setValue } from '@/utils/VariableResolver';
@@ -460,6 +461,60 @@ describe('VariableResolver', () => {
       expect(moved.toV1CreationPayload().data.households?.household1?.in_yonkers).toEqual({
         '2025': false,
       });
+    });
+
+    it('given a plain state and only 2026 inputs then a move still allows copying', () => {
+      const household = Household.fromAppInput({
+        id: 'household-1',
+        countryId: 'us',
+        year: 2025,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: { home: { members: ['you'], state_name: 'NY' } },
+        },
+      });
+
+      const moved = setValue(household, 'state_name', 'CA', placeMetadata('state_name'), '2026');
+
+      expect(householdCopyRefusal(moved, '2026')).toBeNull();
+      expect(copyHouseholdToYear(moved, '2026').householdData.households?.home.state_name).toEqual({
+        '2026': 'CA',
+      });
+    });
+
+    it('given a plain state and inputs in both years then a move keeps the earlier state', () => {
+      const household = Household.fromAppInput({
+        id: 'household-1',
+        countryId: 'us',
+        year: 2025,
+        householdData: {
+          people: { you: { age: { '2025': 34, '2026': 35 } } },
+          households: { home: { members: ['you'], state_name: 'NY' } },
+        },
+      });
+
+      const moved = setValue(household, 'state_name', 'CA', placeMetadata('state_name'), '2026');
+
+      expect(moved.householdData.households?.home.state_name).toEqual({
+        '2025': 'NY',
+        '2026': 'CA',
+      });
+    });
+
+    it('given a plain Denver answer then moving out of Colorado removes it', () => {
+      const household = Household.fromAppInput({
+        id: 'household-1',
+        countryId: 'us',
+        year: 2026,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: { home: { members: ['you'], state_name: 'CO', in_denver: true } },
+        },
+      });
+
+      const moved = setValue(household, 'state_name', 'CA', placeMetadata('state_name'), '2026');
+
+      expect(moved.toV1CreationPayload().data.households?.home).not.toHaveProperty('in_denver');
     });
   });
 });

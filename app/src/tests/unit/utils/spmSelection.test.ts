@@ -93,4 +93,27 @@ describe('getSPMSelectionError', () => {
       )
     ).toBe("This version of the model can't use these thresholds.");
   });
+
+  test.each([
+    [{ [SPM_TEST_YEAR]: ' ny ' }, null],
+    ['CA', SPM_COUNTY_SELECTION_MESSAGE],
+  ] as const)('given a saved state %j then a New York county matches the list', (state, error) => {
+    const household = Household.fromAppInput({
+      id: 'household-1',
+      countryId: 'us',
+      year: Number(SPM_TEST_YEAR),
+      householdData: {
+        people: { you: { age: { [SPM_TEST_YEAR]: 35 } } },
+        households: {
+          home: {
+            members: ['you'],
+            state_name: state,
+            county_fips: { [SPM_TEST_YEAR]: NEW_YORK_COUNTY.fips },
+          },
+        },
+      },
+    }).withSPM(COUNTY_SPM);
+
+    expect(getSPMSelectionError(household, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toBe(error);
+  });
 });
