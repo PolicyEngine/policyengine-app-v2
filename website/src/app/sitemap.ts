@@ -75,6 +75,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Static pages
   const staticPages = [
     "research",
+    "about",
     "team",
     "users",
     "donate",
@@ -88,6 +89,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         url: `${BASE_URL}/${country}/${page}`,
         changeFrequency: page === "research" ? "daily" : "monthly",
         priority: page === "research" ? 0.8 : 0.5,
+      });
+    }
+  }
+
+  // Documentation, served from the model, API and Python zones
+  const documentationPages = [
+    "model",
+    "model/rules/coverage",
+    "model/data/pipeline",
+    "model/behavioral",
+    "model/data/validation",
+    "model/rules/parameters",
+    "model/rules/variables",
+    "model/data/calibration",
+    "api",
+    "python",
+  ];
+  for (const country of ["us", "uk"]) {
+    for (const page of documentationPages) {
+      entries.push({
+        url: `${BASE_URL}/${country}/${page}`,
+        changeFrequency: "weekly",
+        priority: 0.6,
       });
     }
   }

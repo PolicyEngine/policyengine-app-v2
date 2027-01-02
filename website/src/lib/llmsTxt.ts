@@ -527,12 +527,26 @@ ${recent.join("\n")}
 - [All research](${SITE_URL}/llms-full.txt): Full text of all ${posts.length} PolicyEngine research articles
 - [Research library](${SITE_URL}/us/research): Browse and search research on the website
 
+## About
+
+- [About PolicyEngine, US](${SITE_URL}/us/about): Who we are, legal status, funders, license and how to cite us
+- [About PolicyEngine, UK](${SITE_URL}/uk/about): The same for UK readers
+
 ## Documentation
 
 - [US household API](${SITE_URL}/us/api): Documentation for the PolicyEngine household API for US households
 - [UK household API](${SITE_URL}/uk/api): Documentation for the PolicyEngine household API for UK households
 - [Python package](${SITE_URL}/us/python): Documentation for the policyengine Python package, with US examples (UK examples at ${SITE_URL}/uk/python)
-- [Model documentation](${SITE_URL}/us/model): The rules, parameters, variables and data behind PolicyEngine's US model (UK at ${SITE_URL}/uk/model)
+- [How it works, US](${SITE_URL}/us/model): How PolicyEngine turns US tax and benefit law into an estimate
+- [What we cover, US](${SITE_URL}/us/model/rules/coverage): US taxes and benefits the calculator covers, by state, and known limits
+- [Data, US](${SITE_URL}/us/model/data/pipeline): The household data behind US estimates
+- [Assumptions, US](${SITE_URL}/us/model/behavioral): What a US estimate includes by default and what it leaves out
+- [Checks and limits, US](${SITE_URL}/us/model/data/validation): How US results compare with other sources
+- [How it works, UK](${SITE_URL}/uk/model): How PolicyEngine turns UK tax and benefit law into an estimate
+- [What we cover, UK](${SITE_URL}/uk/model/rules/coverage): UK taxes and benefits the calculator covers, and known limits
+- [Data, UK](${SITE_URL}/uk/model/data/pipeline): The household data behind UK estimates
+- [Assumptions, UK](${SITE_URL}/uk/model/behavioral): What a UK estimate includes by default and what it leaves out
+- [Checks and limits, UK](${SITE_URL}/uk/model/data/validation): How UK results compare with other sources
 - [AI agent skills](${SITE_URL}/us/ai-agents): Policy analysis with AI agents and PolicyEngine
 
 ## Contact
