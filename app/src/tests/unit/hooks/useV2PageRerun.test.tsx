@@ -189,7 +189,8 @@ describe('useV2PageRerun', () => {
       },
       expect.objectContaining({ force: false })
     );
-    expect(result.current.state).toEqual({ status: 'idle' });
+    // The state goes back to idle in a render after the switch is announced.
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'idle' }));
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: v2ReportRunsQueryKey('us', RERUN_REPORT_ID),
     });
@@ -535,7 +536,8 @@ describe('useV2PageRerun with household reports', () => {
         expect.objectContaining({ force: false })
       )
     );
-    expect(result.current.state).toEqual({ status: 'idle' });
+    // The state goes back to idle in a render after the switch is announced.
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'idle' }));
   });
 
   test("given a household report whose new run fails then the re-run fails with its side's error", async () => {
