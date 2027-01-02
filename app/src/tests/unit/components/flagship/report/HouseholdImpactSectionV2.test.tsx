@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { ApiReportHouseholdStore } from '@/api/reportHouseholdStore';
 import {
   V2HouseholdReportFailedError,
   type V2HouseholdReportRequest,
@@ -21,6 +22,7 @@ import {
   runCalculationItem,
   V2_HOUSEHOLD_REPORT_IDS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { createTestApiContext } from '@/tests/fixtures/api/v2UserMocks';
 import { HOUSEHOLD_YEAR } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import {
   STORED_V2_HOUSEHOLD_ID,
@@ -475,6 +477,95 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       expect(mockSubmitReport).not.toHaveBeenCalled();
     } finally {
       validation.mockRestore();
+    }
+  });
+
+  function listedReport(owner: boolean) {
+    const { context, fetchMock } = createTestApiContext();
+    const list = vi
+      .spyOn(ApiReportHouseholdStore.prototype, 'list')
+      .mockResolvedValue([
+        { ...LISTED_HOUSEHOLD, savedHouseholdId: 'saved-household', isCopy: false },
+      ]);
+    showSection({
+      savedHouseholds: owner
+        ? { owner: { account: context, userReportId: 'own-report' } }
+        : { shared: [LISTED_HOUSEHOLD] },
+    });
+    return { list, fetchMock };
+  }
+
+  test.each(['shared', 'owner'])(
+    'given a failed run on the %s report then two retries after a tract correction still refuse the original household without a poverty threshold',
+    async (report) => {
+      // Given
+      const user = userEvent.setup();
+      storedDocument = { ...US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT };
+      if ('spm' in storedDocument) {
+        delete storedDocument.spm;
+      }
+      const { HouseholdValidation } = await import('@/utils/HouseholdValidation');
+      const actual = await vi.importActual<typeof import('@/utils/HouseholdValidation')>(
+        '@/utils/HouseholdValidation'
+      );
+      const { RESOLVED_CANONICAL_METADATA } = await import('@/tests/fixtures/spm/spmMocks');
+      const validation = vi
+        .spyOn(HouseholdValidation, 'isReadyForSimulation')
+        .mockImplementation((household, country, year) =>
+          actual.HouseholdValidation.isReadyForSimulation(household, country, year, {
+            ...RESOLVED_CANONICAL_METADATA,
+            currentCountry: country,
+          })
+        );
+      mockWaitForReport.mockRejectedValueOnce(new V2HouseholdReportFailedError(RUN_FAILED_MESSAGE));
+      const { list, fetchMock } = listedReport(report === 'owner');
+      try {
+        expect(await screen.findByRole('alert')).toHaveTextContent(RUN_FAILED_MESSAGE);
+        await user.click(screen.getByRole('tab', { name: 'Inputs' }));
+        await user.click(screen.getByRole('button', { name: 'Set tract code' }));
+        expect(screen.getByRole('button', { name: 'Calculate' })).toHaveAttribute(
+          'aria-disabled',
+          'true'
+        );
+        await user.click(screen.getByRole('tab', { name: 'Results' }));
+
+        // When / Then
+        for (let press = 0; press < 2; press++) {
+          await user.click(screen.getByRole('button', { name: 'Try again' }));
+          expect(mockStoreHousehold).not.toHaveBeenCalled();
+          expect(mockSubmitReport).not.toHaveBeenCalled();
+          expect(mockWaitForReport).toHaveBeenCalledOnce();
+          expect(fetchMock).not.toHaveBeenCalled();
+          expect(screen.getByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+        }
+      } finally {
+        validation.mockRestore();
+        list.mockRestore();
+      }
+    }
+  );
+
+  test('given a refused edit on the owner’s report then nothing is placed on it', async () => {
+    // Given
+    const user = userEvent.setup();
+    storedDocument = US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT;
+    const { list, fetchMock } = listedReport(true);
+    try {
+      await screen.findByRole('region', { name: 'Household impact' });
+
+      // When
+      await user.click(screen.getByRole('tab', { name: 'Inputs' }));
+      await user.click(screen.getByRole('button', { name: 'Earn 40,000' }));
+      await user.click(screen.getByRole('button', { name: 'Calculate again' }));
+
+      // Then
+      expect(await screen.findByRole('alert')).toHaveTextContent(ZERO_TRACT_REFUSED_MESSAGE);
+      expect(mockStoreHousehold).not.toHaveBeenCalled();
+      expect(mockSubmitReport).not.toHaveBeenCalled();
+      expect(mockWaitForReport).toHaveBeenCalledOnce();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      list.mockRestore();
     }
   });
 });

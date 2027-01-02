@@ -465,8 +465,11 @@ export function useRequestedHouseholdRun({
      * whether anything was asked for.
      */
     retry: (household: Household, canRun: boolean): boolean => {
-      const again = canRun || requestError ? household : requested?.household;
-      if (again && requested?.refusal && run.isError && isRequested(again)) {
+      const again = canRun ? household : requested?.household;
+      if (!again) {
+        return false;
+      }
+      if (requested?.refusal && run.isError && isRequested(again)) {
         if (run.error instanceof V2HouseholdReportFailedError) {
           setRequestError(requested.refusal);
           return false;
@@ -475,7 +478,7 @@ export function useRequestedHouseholdRun({
         void run.refetch();
         return true;
       }
-      if (again && (canRun || requestError || placeReport)) {
+      if (canRun || placeReport) {
         return request(again);
       }
       void run.refetch();
