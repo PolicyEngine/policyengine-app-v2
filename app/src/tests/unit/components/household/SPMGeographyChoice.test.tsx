@@ -51,7 +51,7 @@ function Choice({ initial = stateOnlyHousehold() }: { initial?: Household }) {
 }
 
 /** The whole builder, with the State list and the real County list. */
-function Builder({ initial }: { initial: Household }) {
+function Builder({ initial, onChange }: { initial: Household; onChange?: (h: Household) => void }) {
   const [household, setHousehold] = useState(initial);
   return (
     <HouseholdBuilderForm
@@ -62,7 +62,10 @@ function Builder({ initial }: { initial: Household }) {
       numChildren={0}
       basicPersonFields={[]}
       basicNonPersonFields={['state_name']}
-      onChange={setHousehold}
+      onChange={(next) => {
+        setHousehold(next);
+        onChange?.(next);
+      }}
       onMaritalStatusChange={vi.fn()}
       onNumChildrenChange={vi.fn()}
       labelInputs
@@ -549,4 +552,41 @@ describe('SPM geography choice', () => {
     expect(screen.getByText(/"forecast_sha256"/)).toHaveTextContent(SPM_RECEIPT.forecast_sha256);
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
   });
+
+  test.each(['NY', ' ny '])(
+    'given plain state "%s" then local thresholds keep the state and ZIP when choosing a county',
+    async (state) => {
+      const user = userEvent.setup();
+      let current = Household.fromAppInput({
+        id: 'household-1',
+        countryId: 'us',
+        year: Number(SPM_TEST_YEAR),
+        householdData: {
+          people: { adult: { age: { [SPM_TEST_YEAR]: 35 } } },
+          households: {
+            home: { members: ['adult'], state_name: state, zip_code: '10001' },
+          },
+        },
+      }).withSPM(NATIONAL_SPM);
+      render(<Builder initial={current} onChange={(next) => (current = next)} />);
+
+      await user.click(screen.getByRole('button', { name: 'Advanced features' }));
+      await chooseThreshold(user, LOCAL_THRESHOLD);
+      const options = await countyOptions(user);
+      expect(options).toHaveLength(62);
+      expect(options).toContain(NEW_YORK_COUNTY.name);
+      expect(options).not.toContain(LOS_ANGELES_COUNTY.name);
+      await user.click(screen.getByRole('option', { name: NEW_YORK_COUNTY.name }));
+
+      expect(current.householdData.households?.home).toMatchObject({
+        state_name: state,
+        zip_code: '10001',
+      });
+      expect(current.toV1CreationPayload().data.households?.home).toMatchObject({
+        state_name: { [SPM_TEST_YEAR]: state },
+        zip_code: { [SPM_TEST_YEAR]: '10001' },
+        county_fips: { [SPM_TEST_YEAR]: NEW_YORK_COUNTY.fips },
+      });
+    }
+  );
 });

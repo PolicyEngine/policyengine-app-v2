@@ -77,6 +77,15 @@ function placeCode(value: unknown): string {
   return typeof value === 'string' ? value.trim().toUpperCase() : '';
 }
 
+export function getHouseholdPlaceCode(
+  household: HouseholdModel,
+  groupKey: string,
+  variableName: string,
+  year: string
+): string {
+  return placeCode(household.getGroupVariableAsSent('households', groupKey, variableName, year));
+}
+
 /**
  * Get entity information for a variable
  */
@@ -259,9 +268,7 @@ export function setValue(
     return nextHousehold;
   }
 
-  const previousPlace = placeCode(
-    household.getGroupVariableAsSent(entityType, instanceName, variableName, year)
-  );
+  const previousPlace = getHouseholdPlaceCode(household, instanceName, variableName, year);
   const nextPlace = placeCode(value);
   if (!previousPlace || !nextPlace || nextPlace === previousPlace) {
     return nextHousehold;

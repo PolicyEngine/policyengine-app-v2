@@ -423,5 +423,43 @@ describe('VariableResolver', () => {
       expect(next.householdData.people.adult.state_name).toEqual({ '2026': 'CA' });
       expect(next.householdData.households).toEqual(household.householdData.households);
     });
+
+    it.each([
+      ['us', 'state_name', 'NY', 'CA'],
+      ['uk', 'region', 'SCOTLAND', 'WALES'],
+    ] as const)(
+      'given plain %s geography then setting %s in another year preserves the default year',
+      (countryId, name, from, to) => {
+        const household = Household.fromAppInput({
+          id: 'household-1',
+          countryId,
+          year: 2025,
+          householdData: {
+            people: { adult: { age: { '2025': 35 } } },
+            households: { home: { members: ['adult'], [name]: from } },
+          },
+        });
+
+        const next = setValue(household, name, to, placeMetadata(name), '2026');
+
+        expect(next.toV1CreationPayload().data.households?.home?.[name]).toEqual({
+          '2025': from,
+          '2026': to,
+        });
+      }
+    );
+
+    it('given a false Yonkers answer then a later move keeps that answer for its year', () => {
+      const household = householdWithPlaces('us', { state_name: 'NY', in_yonkers: false }, [
+        '2025',
+        '2026',
+      ]);
+
+      const moved = setValue(household, 'state_name', 'CA', placeMetadata('state_name'), '2026');
+
+      expect(moved.toV1CreationPayload().data.households?.household1?.in_yonkers).toEqual({
+        '2025': false,
+      });
+    });
   });
 });

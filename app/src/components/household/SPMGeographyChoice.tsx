@@ -17,6 +17,7 @@ import {
   offersSPMGeographyChoice,
   type SPMModelMetadata,
 } from '@/utils/spmSelection';
+import { getHouseholdPlaceCode } from '@/utils/VariableResolver';
 
 /** Each list's box: 320 px wide, or the width there is where that is less. */
 const LIST_BOX = 'tw:w-80 tw:max-w-full';
@@ -109,13 +110,7 @@ export default function SPMGeographyChoice({
             // every county, named with its state, and choosing one sets the
             // State too. It writes the chosen county's FIPS code, which the
             // model's local thresholds read.
-            const state = household.getGroupVariableAtYear(
-              'households',
-              group.key,
-              'state_name',
-              year
-            );
-            const stateCode = typeof state === 'string' && state ? state : null;
+            const stateCode = getHouseholdPlaceCode(household, group.key, 'state_name', year);
             const county = household.getGroupVariableAtYear(
               'households',
               group.key,

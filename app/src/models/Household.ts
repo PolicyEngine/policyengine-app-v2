@@ -1511,7 +1511,18 @@ export class Household extends BaseModel<HouseholdModelData> {
       throw new Error(`Group ${groupKey} not found in ${String(entityKey)}`);
     }
 
-    setYearValue(groups[groupKey], variableName, normalizeYear(year), value);
+    const group = groups[groupKey];
+    const existing = group[variableName];
+    const isStateOrRegion =
+      (this.countryId === 'us' && variableName === 'state_name') ||
+      (this.countryId === 'uk' && variableName === 'region');
+    if (entityKey === 'households' && isStateOrRegion && typeof existing === 'string') {
+      const defaultYear = this.year ?? inferYearFromData(this.appInputData);
+      if (defaultYear !== null && String(defaultYear) !== year) {
+        group[variableName] = { [defaultYear]: existing };
+      }
+    }
+    setYearValue(group, variableName, normalizeYear(year), value);
 
     return this.withHouseholdData(nextData);
   }
