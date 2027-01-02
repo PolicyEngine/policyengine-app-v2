@@ -44,6 +44,16 @@ function within(ms, work) {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
+/** Whether a request is for the page itself, not for something in it. */
+function opensPage(request, tab) {
+  try {
+    return request.isNavigationRequest() && request.frame() === tab.mainFrame();
+  } catch {
+    // Playwright can't name the frame yet, so it isn't the page's own.
+    return false;
+  }
+}
+
 /** Runs inside the page. */
 function scrollToEnd() {
   const top = document.documentElement.scrollHeight;
@@ -65,7 +75,7 @@ function readDocument() {
 
 /** Opens a page once: `{ problem?, paused? }`. Findings go to `keep`. */
 async function visitOnce(browser, page, options, keep) {
-  const { services, loadMs, watchMs, browserMs } = options;
+  const { services, loadMs, watchMs, browserMs, ownPages } = options;
   const isCounter = (url, method) => keep(checkRequest(url, method, services));
 
   const opening = browser.newContext({
@@ -101,6 +111,11 @@ async function visitOnce(browser, page, options, keep) {
     });
 
     const tab = await context.newPage();
+    // The page may move on by itself: what it shows at the end counts.
+    let moved;
+    tab.on("response", (answer) => {
+      if (opensPage(answer.request(), tab)) moved = answer;
+    });
     const response = await tab.goto(page.url, {
       waitUntil: "load",
       timeout: loadMs,
@@ -113,9 +128,10 @@ async function visitOnce(browser, page, options, keep) {
     await tab.evaluate(scrollToEnd).catch(ignore);
     await tab.waitForTimeout(watchMs);
     const shown = await tab.evaluate(readDocument);
-    const status = response?.status();
-    const type = headers["content-type"];
-    return { problem: pageProblem({ page, status, type, shown }) };
+    const last = moved ?? response;
+    const status = last?.status();
+    const type = last?.headers()["content-type"];
+    return { problem: pageProblem({ page, status, type, shown, ownPages }) };
   };
 
   let outcome;
@@ -159,7 +175,9 @@ async function visitPage(browser, page, options, endsAt) {
 
 /** Opens every page, whatever happens to the others. */
 export async function visitAll(browser, pages, settings = {}) {
-  const options = { ...DEFAULTS, ...settings };
+  const own = pages.filter((page) => page.own).map(({ url }) => url);
+  const ownPages = new Set(own.map((url) => url.replace(/\/$/, "")));
+  const options = { ...DEFAULTS, ownPages, ...settings };
   const endsAt = Date.now() + options.limitMs;
   const results = [];
   const waiting = pages.entries();

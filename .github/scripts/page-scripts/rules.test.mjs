@@ -281,7 +281,10 @@ function standIn(open) {
       });
     };
     let answer;
+    const answers = [];
     const tab = {
+      on: (_, listener) => answers.push(listener),
+      mainFrame: () => "page",
       goto: async (url) => {
         state.opened.push(url);
         answer = {
@@ -289,6 +292,17 @@ function standIn(open) {
           type: "text/html",
           ...(await open(url, request)),
         };
+        for (const { frame, status } of answer.later ?? []) {
+          const later = {
+            request: () => ({
+              isNavigationRequest: () => true,
+              frame: () => frame,
+            }),
+            status: () => status,
+            headers: () => ({ "content-type": "text/html" }),
+          };
+          answers.forEach((listener) => listener(later));
+        }
         return {
           status: () => answer.status,
           headers: () => ({
@@ -298,7 +312,10 @@ function standIn(open) {
         };
       },
       waitForTimeout: () => new Promise((done) => setTimeout(done, 2)),
-      evaluate: async () => ({ ...SHOWN, url: state.opened.at(-1) }),
+      evaluate: async () => ({
+        ...SHOWN,
+        url: answer.ends ?? state.opened.at(-1),
+      }),
     };
     state.now += 1;
     state.most = Math.max(state.most, state.now);
@@ -318,6 +335,32 @@ const many = Array.from({ length: 12 }, (_, index) => ({
   url: `https://www.policyengine.org/us/${index}`,
   own: false,
 }));
+
+test("given a page that moves on to an error then it is not checked", async () => {
+  const moved = standIn(() => ({ later: [{ frame: "page", status: 404 }] }));
+  const [{ problem }] = await visitAll(moved, [TOOL]);
+  assert.equal(problem, "it answered 404");
+
+  const framed = standIn(() => ({ later: [{ frame: "inner", status: 404 }] }));
+  const [result] = await visitAll(framed, [TOOL]);
+  assert.equal(result.problem, null);
+});
+
+test("given a tool that ends on a page of ours then it is not checked", async () => {
+  const pages = [
+    TOOL,
+    { url: "https://app.policyengine.org/us/build", own: true },
+  ];
+  const ending = (ends) => standIn((url) => (url === TOOL.url ? { ends } : {}));
+
+  for (const ends of [pages[1].url, `${pages[1].url}/?from=tool`]) {
+    const [tool, own] = await visitAll(ending(ends), pages);
+    assert.equal(tool.problem, "it led to a page that isn't the tool's");
+    assert.equal(own.problem, null);
+  }
+  const [within] = await visitAll(ending(`${TOOL.url}/start`), pages);
+  assert.equal(within.problem, null);
+});
 
 test("given bad pages among many then all are visited, four at once", async () => {
   const browser = standIn(async (url, request) => {

@@ -163,9 +163,16 @@ const isHome = (pathname) => /^\/([a-z]{2}\/?)?$/.test(pathname);
 
 /**
  * Why an opened page can't count as checked, or null when it can. `shown` is
- * what the page shows, and its address, at the end of the watch.
+ * what the page shows, and its address, at the end of the watch. `ownPages`
+ * has the addresses of our own pages on the list.
  */
-export function pageProblem({ page, status, type = "", shown }) {
+export function pageProblem({
+  page,
+  status,
+  type = "",
+  shown,
+  ownPages = new Set(),
+}) {
   if (!status) return "it gave no answer";
   if (status >= 400) return `it answered ${status}`;
   if (!/^text\/html\b/i.test(type)) return "it isn't a web page";
@@ -181,6 +188,10 @@ export function pageProblem({ page, status, type = "", shown }) {
   const isOwnHome = page.own && isHome(from.pathname);
   if (isHome(to.pathname) && !isOwnHome && to.pathname !== from.pathname) {
     return "it led to our home page";
+  }
+  // A page of ours can't stand in for a tool that is gone.
+  if (!page.own && ownPages.has(to.origin + to.pathname.replace(/\/$/, ""))) {
+    return "it led to a page that isn't the tool's";
   }
   if (shown.password) return "it asks for a password";
   if (!shown.text && !shown.picture) return "it is empty";

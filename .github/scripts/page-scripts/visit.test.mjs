@@ -89,6 +89,12 @@ function answer(path) {
            setTimeout(() => location.replace("/us"), 300);
          </script>`,
       );
+    case "/moves-away":
+      return page(
+        `<p>Hello</p><script>
+           setTimeout(() => location.replace("/gone"), 300);
+         </script>`,
+      );
     case "/us":
       return page("<h1>Home</h1>");
     case "/login":
@@ -242,11 +248,12 @@ for (const [path, reason] of [
   ["/empty", "it is empty"],
   ["/login", "it asks for a password"],
   ["/moves-home", "it led to our home page"],
+  ["/moves-away", "it answered 404"],
   ["/never", "it didn't load in time"],
 ]) {
   test(`given ${path} then it is not checked after three tries`, async () => {
     const { passed, report } = await check([path], {
-      watchMs: path === "/moves-home" ? 1_500 : 100,
+      watchMs: path.startsWith("/moves-") ? 1_500 : 100,
       loadMs: path === "/never" ? 1_000 : 15_000,
     });
     assert.equal(passed, false);
