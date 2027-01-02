@@ -6,31 +6,29 @@ const LEGACY_V1_REDIRECT_CASES = [
   {
     description: "US policy route with a focus query",
     inboundUrl: "https://policyengine.org/us/policy?focus=gov",
-    expectedRedirectUrl: "https://legacy.policyengine.org/us/policy?focus=gov",
+    expectedRedirectUrl: "https://policyengine.org/us/retired-report",
   },
   {
     description: "US household route with full v1-style query params",
     inboundUrl:
       "https://policyengine.org/us/household?focus=householdOutput.netIncome&reform=44066&region=us&timePeriod=2023&baseline=2&household=39725",
-    expectedRedirectUrl:
-      "https://legacy.policyengine.org/us/household?focus=householdOutput.netIncome&reform=44066&region=us&timePeriod=2023&baseline=2&household=39725",
+    expectedRedirectUrl: "https://policyengine.org/us/retired-report",
   },
   {
     description: "UK household route using raw reform parameters",
     inboundUrl:
       "https://policyengine.org/uk/household?basic_rate=16&baseline_basic_rate=20",
-    expectedRedirectUrl:
-      "https://legacy.policyengine.org/uk/household?basic_rate=16&baseline_basic_rate=20",
+    expectedRedirectUrl: "https://policyengine.org/uk/retired-report",
   },
   {
     description: "Canada policy route without query params",
     inboundUrl: "https://policyengine.org/ca/policy",
-    expectedRedirectUrl: "https://legacy.policyengine.org/ca/policy",
+    expectedRedirectUrl: "https://policyengine.org/ca/retired-report",
   },
   {
     description: "Nigeria household route with a trailing slash",
     inboundUrl: "https://policyengine.org/ng/household/",
-    expectedRedirectUrl: "https://legacy.policyengine.org/ng/household/",
+    expectedRedirectUrl: "https://policyengine.org/ng/retired-report",
   },
 ] as const;
 
@@ -76,7 +74,7 @@ const ALREADY_LEGACY_URL_CASES = [
 
 describe("getLegacyAppRedirectUrl", () => {
   test.each(LEGACY_V1_REDIRECT_CASES)(
-    "given $description when checking the inbound URL then returns the legacy redirect URL",
+    "given $description when checking the inbound URL then returns the retired report page's URL",
     ({ inboundUrl, expectedRedirectUrl }) => {
       const result = getLegacyAppRedirectUrl(inboundUrl);
 

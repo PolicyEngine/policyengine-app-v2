@@ -11,4 +11,4 @@ The funding will support several major expansions to PolicyEngine UK's modelling
 
 The project includes extensive community engagement through training workshops and a user symposium, helping policy professionals and other stakeholders leverage PolicyEngine's capabilities. This builds on PolicyEngine's existing adoption by think tanks, academics, and parliamentarians.
 
-PolicyEngine's enhanced UK model will remain free and open-source, advancing our mission to democratise policy analysis tools. Organisations interested in using or contributing to PolicyEngine can learn more at [policyengine.org/uk](policyengine.org/uk).
+PolicyEngine's enhanced UK model will remain free and open-source, advancing our mission to democratise policy analysis tools. Organisations interested in using or contributing to PolicyEngine can learn more at [policyengine.org/uk](https://policyengine.org/uk).

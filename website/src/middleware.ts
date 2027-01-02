@@ -11,7 +11,8 @@ export const config = {
 export default function middleware(request: NextRequest) {
   const legacyRedirectUrl = getLegacyAppRedirectUrl(request.url);
   if (legacyRedirectUrl) {
-    return NextResponse.redirect(legacyRedirectUrl, 308);
+    // Temporary, so that browsers don't store it.
+    return NextResponse.redirect(legacyRedirectUrl, 307);
   }
 
   // Only the list of posts tells a research post from a published report,
