@@ -3,3 +3,4 @@ node_modules
 .vercel
 .env*.local
 *.tsbuildinfo
+/public/usage/v1.js
