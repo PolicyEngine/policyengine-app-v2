@@ -138,6 +138,13 @@ const refused: [string, string, Surface][] = [
   [app, "/us/households/..", "screen"],
   [app, "/us/households/a/b", "screen"],
   [app, "/us/research/private", "published_report"],
+  [www, "/us/embed/org-logos", "page"],
+  [app, "/us/account/data", "screen"],
+  [app, "/us/admin/users", "screen"],
+  [app, "/us/admin/invitations", "screen"],
+  [app, "/us/callback", "screen"],
+  [app, "/us/invitations/accept", "screen"],
+  [app, "/invitations/accept", "screen"],
 ];
 
 test.each(refused)("refuses %s%s on %s", (origin, pathname, surface) => {

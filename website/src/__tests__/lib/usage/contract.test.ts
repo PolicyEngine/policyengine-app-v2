@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import * as usage from "../../../lib/usage/contract";
 
 const www = "https://www.policyengine.org";
@@ -162,7 +162,12 @@ test.each([
   ["2027-03-31", "2027-09-30"],
   ["2027-01-02T23:30:00-03:00", "2027-07-03"],
 ])("six UTC months from %s end on %s", (start, end) => {
-  expect(usage.lastDayOf(new Date(start))).toBe(end);
+  // Far from UTC, a local day would give another answer.
+  for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+    vi.stubEnv("TZ", zone);
+    expect(usage.lastDayOf(new Date(start)), zone).toBe(end);
+  }
+  vi.unstubAllEnvs();
 });
 
 test("reads one exact cookie, preserving equals and refusing duplicates", () => {
@@ -170,6 +175,8 @@ test("reads one exact cookie, preserving equals and refusing duplicates", () => 
   expect(usage.readCookie("ab=x", "a")).toBeNull();
   expect(usage.readCookie("a=x; a=x", "a")).toBeNull();
   expect(usage.readCookie("a=; b=y; a=z", "a")).toBeNull();
+  expect(usage.readCookie("b=w;\ta = x ", "a")).toBe("x");
+  expect(usage.readCookie("\u00a0a=x", "a")).toBeNull();
 });
 
 test.each([

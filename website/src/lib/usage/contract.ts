@@ -59,10 +59,7 @@ export function parsePolicy(value: unknown): UsagePolicy | null {
       !value ||
       typeof value !== "object" ||
       Array.isArray(value) ||
-      Reflect.ownKeys(value).length !== 3 ||
-      !Object.hasOwn(value, "protocol") ||
-      !Object.hasOwn(value, "purpose") ||
-      !Object.hasOwn(value, "enabled")
+      Reflect.ownKeys(value).sort().join() !== "enabled,protocol,purpose"
     ) {
       return null;
     }
@@ -147,11 +144,13 @@ export function lastDayOf(now: Date): string {
 
 export function readCookie(header: string, name: string): string | null {
   let result: string | null = null;
+  // Only spaces and tabs surround a cookie; trim() would take more.
+  const strip = (text: string) => text.replace(/^[ \t]+|[ \t]+$/g, "");
   for (const pair of header.split(";")) {
     const index = pair.indexOf("=");
-    if (index < 0 || pair.slice(0, index).trim() !== name) continue;
+    if (index < 0 || strip(pair.slice(0, index)) !== name) continue;
     if (result !== null) return null;
-    result = pair.slice(index + 1).trim();
+    result = strip(pair.slice(index + 1));
   }
   return result;
 }

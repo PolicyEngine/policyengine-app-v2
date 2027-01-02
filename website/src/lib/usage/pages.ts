@@ -113,34 +113,51 @@ export function approvedPage({
   return null;
 }
 
-const app = "calculator-app/src/app";
-const workspace = app + "/[countryId]/(workspace)";
-
+// Whole strings, so that a bundle of approvedPage leaves the list out.
 export const NOT_COUNTED = [
   {
     file: "website/src/app/[countryId]/embed/org-logos/page.tsx",
     reason: "Made for other sites to embed",
   },
-  { file: app + "/page.tsx", reason: "Country redirect" },
+  { file: "calculator-app/src/app/page.tsx", reason: "Country redirect" },
   {
-    file: app + "/[countryId]/(public)/research/[slug]/page.tsx",
+    file: "calculator-app/src/app/[countryId]/(public)/research/[slug]/page.tsx",
     reason: "Published reports count on the website",
   },
   {
-    file:
-      app +
-      "/[countryId]/(picture)/chart-picture-page/[reportId]/[runId]/[chart]/page.tsx",
+    file: "calculator-app/src/app/[countryId]/(picture)/chart-picture-page/[reportId]/[runId]/[chart]/page.tsx",
     reason: "Picture of a chart",
   },
-  { file: app + "/invitations/accept/page.tsx", reason: "Invitation" },
-  { file: workspace + "/account/page.tsx", reason: "Account" },
-  { file: workspace + "/account/data/page.tsx", reason: "Account data" },
-  { file: workspace + "/admin/invitations/page.tsx", reason: "Admins only" },
-  { file: workspace + "/admin/users/page.tsx", reason: "Admins only" },
-  { file: workspace + "/callback/page.tsx", reason: "Sign-in return" },
-  { file: workspace + "/invitations/accept/page.tsx", reason: "Invitation" },
   {
-    file: workspace + "/report/[userReportId]/publish/page.tsx",
+    file: "calculator-app/src/app/invitations/accept/page.tsx",
+    reason: "Invitation",
+  },
+  {
+    file: "calculator-app/src/app/[countryId]/(workspace)/account/page.tsx",
+    reason: "Account",
+  },
+  {
+    file: "calculator-app/src/app/[countryId]/(workspace)/account/data/page.tsx",
+    reason: "Account data",
+  },
+  {
+    file: "calculator-app/src/app/[countryId]/(workspace)/admin/invitations/page.tsx",
+    reason: "Admins only",
+  },
+  {
+    file: "calculator-app/src/app/[countryId]/(workspace)/admin/users/page.tsx",
+    reason: "Admins only",
+  },
+  {
+    file: "calculator-app/src/app/[countryId]/(workspace)/callback/page.tsx",
+    reason: "Sign-in return",
+  },
+  {
+    file: "calculator-app/src/app/[countryId]/(workspace)/invitations/accept/page.tsx",
+    reason: "Invitation",
+  },
+  {
+    file: "calculator-app/src/app/[countryId]/(workspace)/report/[userReportId]/publish/page.tsx",
     reason: "Restricted publishing screen",
   },
 ] as const;
