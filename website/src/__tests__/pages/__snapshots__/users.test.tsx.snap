@@ -27,6 +27,14 @@ exports[`users page entries > given the entries then they match the reviewed cop
           "https://www.jec.senate.gov/public/index.cfm/republicans/2026/3/immigration-fiscal-impact-calculator",
         ],
       },
+      {
+        "name": "Rhode Island Office of the Governor",
+        "sentence": "Rhode Island Governor Dan McKee's office used PolicyEngine's Rhode Island Child Tax Credit Calculator, commissioned by the Niskanen Center, to evaluate reform options and design the Child Tax Credit proposal included in his fiscal year 2027 budget.",
+        "sources": [
+          "https://www.policyengine.org/us/research/ri-ctc-calculator-press-release",
+          "https://www.policyengine.org/us/research/ri-governor-mckee-child-tax-credit",
+        ],
+      },
     ],
     "group": "Government",
   },
