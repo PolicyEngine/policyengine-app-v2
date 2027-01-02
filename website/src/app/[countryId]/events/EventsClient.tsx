@@ -403,27 +403,25 @@ function VideoPreview({
   );
 }
 
-/** Links its children to `href`, or renders them alone without one. */
+/** Links its children to `href`, or only groups them without one. */
 function CardLink({
   href,
   style,
-  className,
   children,
 }: {
   href?: string;
   style: React.CSSProperties;
-  className?: string;
   children: React.ReactNode;
 }) {
   if (!href) {
-    return children;
+    return <div style={style}>{children}</div>;
   }
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={className}
+      className="tw:focus-visible:outline-3 tw:focus-visible:-outline-offset-3 tw:focus-visible:outline-primary-500"
       style={{ textDecoration: "none", color: "inherit", ...style }}
     >
       {children}
@@ -434,18 +432,20 @@ function CardLink({
 function EventCardInner({
   event,
   videoId,
-  interactive,
+  primaryHref,
   hovered,
   playing,
   onPlay,
 }: {
   event: PolicyEngineEvent;
   videoId: string | null;
-  interactive: boolean;
+  primaryHref?: string;
   hovered: boolean;
   playing: boolean;
   onPlay: () => void;
 }) {
+  const hasLinks = !!event.recordingUrl || !!event.slidesUrl;
+
   return (
     <div
       style={{
@@ -454,7 +454,7 @@ function EventCardInner({
         border: `1px solid ${hovered ? colors.primary[300] : colors.border.light}`,
         transition:
           "box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s ease",
-        cursor: interactive ? "pointer" : "default",
+        cursor: primaryHref ? "pointer" : "default",
         backgroundColor: colors.white,
         height: "100%",
         display: "flex",
@@ -469,12 +469,12 @@ function EventCardInner({
         boxShadow: hovered
           ? "0 20px 50px rgba(0, 0, 0, 0.25), 0 8px 16px rgba(0, 0, 0, 0.12)"
           : "none",
-        willChange: interactive ? "transform" : "auto",
+        willChange: primaryHref ? "transform" : "auto",
         backfaceVisibility: "hidden",
         WebkitFontSmoothing: "antialiased",
       }}
     >
-      {videoId ? (
+      {videoId && (
         <VideoPreview
           videoId={videoId}
           thumbnail={event.image}
@@ -483,54 +483,53 @@ function EventCardInner({
           playing={playing}
           onPlay={onPlay}
         />
-      ) : event.image ? (
-        <div
-          style={{
-            width: "100%",
-            aspectRatio: "16 / 9",
-            backgroundColor: colors.gray[100],
-            overflow: "hidden",
-          }}
-        >
-          <OptimisedImage
-            src={`/assets/events/${event.image}`}
-            alt={`${event.title} — ${event.host}`}
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-            }}
-            onError={(e) => {
-              const target = e.currentTarget;
-              target.style.display = "none";
-              const parent = target.parentElement;
-              if (parent) {
-                parent.style.display = "flex";
-                parent.style.alignItems = "center";
-                parent.style.justifyContent = "center";
-                parent.style.padding = "24px";
-                parent.innerHTML = `<span style="color: ${colors.gray[400]}; font-family: ${typography.fontFamily.primary}; font-size: 18px; font-weight: 600; text-align: center;">${event.host}</span>`;
-              }
-            }}
-          />
-        </div>
-      ) : event.slidesUrl ? (
-        <SlidesPreview
-          src={event.slidesUrl}
-          title={event.title}
-          interactive={hovered}
-        />
-      ) : null}
-      {/* A card with a play button links only its text, so that the button
-          doesn't sit inside the link. */}
+      )}
+      {/* No link sits in another, and the play button sits in none. */}
       <CardLink
-        href={videoId ? event.recordingUrl : undefined}
-        className="tw:focus-visible:outline-3 tw:focus-visible:-outline-offset-3 tw:focus-visible:outline-primary-500"
+        href={primaryHref}
         style={{ flex: 1, display: "flex", flexDirection: "column" }}
       >
+        {videoId ? null : event.image ? (
+          <div
+            style={{
+              width: "100%",
+              aspectRatio: "16 / 9",
+              backgroundColor: colors.gray[100],
+              overflow: "hidden",
+            }}
+          >
+            <OptimisedImage
+              src={`/assets/events/${event.image}`}
+              alt={`${event.title} — ${event.host}`}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+              }}
+              onError={(e) => {
+                const target = e.currentTarget;
+                target.style.display = "none";
+                const parent = target.parentElement;
+                if (parent) {
+                  parent.style.display = "flex";
+                  parent.style.alignItems = "center";
+                  parent.style.justifyContent = "center";
+                  parent.style.padding = "24px";
+                  parent.innerHTML = `<span style="color: ${colors.gray[400]}; font-family: ${typography.fontFamily.primary}; font-size: 18px; font-weight: 600; text-align: center;">${event.host}</span>`;
+                }
+              }}
+            />
+          </div>
+        ) : event.slidesUrl ? (
+          <SlidesPreview
+            src={event.slidesUrl}
+            title={event.title}
+            interactive={hovered}
+          />
+        ) : null}
         <div
           style={{
-            padding: spacing.lg,
+            padding: hasLinks ? `${spacing.lg} ${spacing.lg} 0` : spacing.lg,
             display: "flex",
             flexDirection: "column",
             gap: spacing.sm,
@@ -590,25 +589,25 @@ function EventCardInner({
           <Text size="xs" style={{ color: colors.gray[500] }}>
             {formatDate(event.date)} · {event.location}
           </Text>
-          {(event.recordingUrl || event.slidesUrl) && (
-            <div
-              style={{
-                display: "flex",
-                gap: spacing.lg,
-                marginTop: "auto",
-                paddingTop: spacing.sm,
-              }}
-            >
-              {event.recordingUrl ? (
-                <EventLink href={event.recordingUrl} label="Recording" />
-              ) : null}
-              {event.slidesUrl ? (
-                <EventLink href={event.slidesUrl} label="Slides" />
-              ) : null}
-            </div>
-          )}
         </div>
       </CardLink>
+      {hasLinks && (
+        <div
+          style={{
+            display: "flex",
+            gap: spacing.lg,
+            marginTop: spacing.sm,
+            padding: `${spacing.sm} ${spacing.lg} ${spacing.lg}`,
+          }}
+        >
+          {event.recordingUrl ? (
+            <EventLink href={event.recordingUrl} label="Recording" />
+          ) : null}
+          {event.slidesUrl ? (
+            <EventLink href={event.slidesUrl} label="Slides" />
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
@@ -658,19 +657,14 @@ function EventCard({
         setPlayingEvent((current) => (current === event ? current : null))
       }
     >
-      <CardLink
-        href={videoId ? undefined : primaryHref}
-        style={{ height: "100%", display: "block" }}
-      >
-        <EventCardInner
-          event={event}
-          videoId={videoId}
-          interactive={!!primaryHref}
-          hovered={hovered}
-          playing={playing}
-          onPlay={() => setPlayingEvent(event)}
-        />
-      </CardLink>
+      <EventCardInner
+        event={event}
+        videoId={videoId}
+        primaryHref={primaryHref}
+        hovered={hovered}
+        playing={playing}
+        onPlay={() => setPlayingEvent(event)}
+      />
     </div>
   );
 }

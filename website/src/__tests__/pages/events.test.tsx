@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import EventsClient from "../../app/[countryId]/events/EventsClient";
@@ -85,8 +86,38 @@ describe("event recordings", () => {
 
     await user.hover(screen.getByAltText("First webinar — PolicyEngine"));
     expect(frames()).toEqual([]);
+    await user.hover(playButton("First webinar"));
+    expect(frames()).toEqual([]);
     await user.hover(screen.getByText("First webinar"));
     expect(frames()).toEqual([]);
+  });
+
+  test("given a touch on the button that is called off then no player loads", () => {
+    render(<EventsClient countryId="us" />);
+    const button = playButton("First webinar");
+
+    fireEvent.pointerDown(button, { pointerType: "touch" });
+    fireEvent.touchStart(button);
+    fireEvent.touchCancel(button);
+    fireEvent.pointerCancel(button, { pointerType: "touch" });
+
+    expect(frames()).toEqual([]);
+  });
+
+  test("given the page as the server sends it then no link sits in another and nothing loads from YouTube", () => {
+    const page = new DOMParser().parseFromString(
+      renderToString(<EventsClient countryId="all" />),
+      "text/html",
+    );
+
+    // A browser closes a link that meets another one and leaves an empty copy.
+    const links = Array.from(page.querySelectorAll("a"));
+    expect(links.map((link) => link.textContent)).not.toContain("");
+    expect(links).toHaveLength(7);
+    expect(page.querySelector("a button")).toBeNull();
+    expect(
+      page.querySelector('[src*="youtu"], link[href*="youtu"]'),
+    ).toBeNull();
   });
 
   test("given the focus on a card's link or button then no player loads", () => {
@@ -164,6 +195,8 @@ describe("event recordings", () => {
     await user.click(playButton("First webinar"));
     const player = screen.getByTitle("First webinar recording");
 
+    // The pointer is on the player before it leaves the card.
+    await user.hover(player);
     await user.hover(screen.getByText("Second webinar"));
     act(() => screen.getByRole("button", { name: "US" }).focus());
 
