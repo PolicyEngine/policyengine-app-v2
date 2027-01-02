@@ -9,6 +9,7 @@ import {
 } from "@/contexts/NavigationContext";
 import { useAppPathname } from "@/contexts/LocationContext";
 import BuildPage from "@/pages/flagship/Build.page";
+import ExplorePage from "@/pages/flagship/Explore.page";
 import ReformsPage from "@/pages/flagship/Reforms.page";
 import SavedHouseholdsPage from "@/pages/flagship/SavedHouseholds.page";
 import TrackedBillsPage from "@/pages/flagship/TrackedBills.page";
@@ -33,6 +34,7 @@ const BillReportPage = dynamic(
 const screens = {
   build: BuildPage,
   reforms: ReformsPage,
+  explore: ExplorePage,
   households: SavedHouseholdsPage,
   bills: TrackedBillsPage,
 };

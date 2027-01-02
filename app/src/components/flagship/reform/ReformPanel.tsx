@@ -9,11 +9,14 @@ export default function ReformPanel({
   draft,
   loader,
   onPick,
+  initialQuery,
 }: {
   draft: DraftReform;
   /** What the reform's table waits on; null once it is all in. */
   loader: ParametersLoader | null;
   onPick: (entry: ParameterSearchEntry) => void;
+  /** A search term the search starts with (a link from Explore). */
+  initialQuery?: string;
 }) {
   return (
     <DraftListSection
@@ -30,6 +33,7 @@ export default function ReformPanel({
       }}
       loader={loader}
       onPick={onPick}
+      initialQuery={initialQuery}
     />
   );
 }

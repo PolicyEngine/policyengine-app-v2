@@ -103,6 +103,16 @@ async function chooseScope(user: ReturnType<typeof userEvent.setup>, option: Reg
 }
 
 describe('ParameterSearchBox', () => {
+  test('given a starting query then the box opens on it with its results', async () => {
+    // Given / When
+    render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} initialQuery="child tax" />);
+
+    // Then
+    expect(screen.getByRole('combobox', { name: /search parameters/i })).toHaveValue('child tax');
+    expect(await screen.findByText('gov.irs.credits.ctc.amount')).toBeInTheDocument();
+    expect(folderHeading('IRS → Credits → Child tax credit')).toBeInTheDocument();
+  });
+
   test('given a matching query then each result shows under its folder, with its path', async () => {
     // Given
     const user = userEvent.setup();

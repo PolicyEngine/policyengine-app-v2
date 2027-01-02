@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   IconAdjustments,
   IconBuildingBank,
@@ -6,6 +6,7 @@ import {
   IconFilePencil,
   IconGavel,
   IconHome,
+  IconMap,
   IconMenu2,
 } from '@tabler/icons-react';
 import {
@@ -21,6 +22,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { clearDraftReform, useDraftReform } from '@/libs/draftReform';
+import { isExploreEnabled } from '@/libs/featureFlags';
 import { getToolsMenuEntries } from '@/utils/toolsMenu';
 import AuthMenu from '../auth/AuthMenu';
 import CountrySelector from '../homeHeader/CountrySelector';
@@ -31,6 +33,9 @@ const NAV_ITEMS = [
   { slug: 'reforms', label: 'Reforms', icon: IconGavel },
   { slug: 'households', label: 'Households', icon: IconHome },
 ];
+
+/** Current law on a map, first when its flag is on (US only). */
+const EXPLORE_ITEM = { slug: 'explore', label: 'Explore', icon: IconMap };
 
 /** Tracked bills: the bill reports a review approved. The tracker files US bills only. */
 const BILLS_ITEM = { slug: 'bills', label: 'Tracked bills', icon: IconBuildingBank };
@@ -86,12 +91,22 @@ export default function FlagshipTopBar() {
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const location = useAppLocation();
-  const navItems = navItemsFor(countryId);
+
+  // The flag can live in localStorage, so it is read after mount: the
+  // server's markup and the first client render agree.
+  const [exploreOn, setExploreOn] = useState(false);
+  useEffect(() => {
+    setExploreOn(isExploreEnabled(countryId));
+  }, [countryId]);
+  const navItems = useMemo(
+    () => (exploreOn ? [EXPLORE_ITEM, ...navItemsFor(countryId)] : navItemsFor(countryId)),
+    [exploreOn, countryId]
+  );
 
   // Warm the section routes so the first click on each is instant.
   useEffect(() => {
-    navItemsFor(countryId).forEach(({ slug }) => nav.prefetch?.(`/${countryId}/${slug}`));
-  }, [nav, countryId]);
+    navItems.forEach(({ slug }) => nav.prefetch?.(`/${countryId}/${slug}`));
+  }, [nav, countryId, navItems]);
 
   // Highlight the clicked item immediately — router navigation can take
   // a beat (route compile in dev, RSC fetch in prod) and the bar should

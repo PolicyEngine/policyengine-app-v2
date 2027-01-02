@@ -10,6 +10,7 @@ import {
   resumeDraftFor,
   startDraftReform,
 } from '@/libs/draftReform';
+import { setExploreEnabled } from '@/libs/featureFlags';
 import {
   BILL_REPORT_PATH_WITH_BUILD,
   CHANGED_CTC_BASE_AMOUNT,
@@ -100,6 +101,22 @@ describe('FlagshipTopBar', () => {
     expect(primary).toContainElement(
       screen.getByRole('button', { name: /more policyengine links/i })
     );
+  });
+
+  test('given the Explore flag then Explore is the first section', async () => {
+    setExploreEnabled(true);
+    renderTopBar();
+
+    const explore = await screen.findByRole('button', { name: 'Explore' });
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+    expect(primary.querySelectorAll('button')[0]).toBe(explore);
+    setExploreEnabled(false);
+  });
+
+  test('given no Explore flag then the bar has no Explore section', () => {
+    renderTopBar();
+
+    expect(screen.queryByRole('button', { name: 'Explore' })).not.toBeInTheDocument();
   });
 
   test('given the US then Tracked bills is the last section', () => {

@@ -26,6 +26,7 @@ export default function DraftListSection({
   loader,
   onPick,
   autoFocusSearch = false,
+  initialQuery,
 }: {
   draft: DraftReform;
   title: string;
@@ -38,6 +39,8 @@ export default function DraftListSection({
   onPick: (entry: ParameterSearchEntry) => void;
   /** Puts the cursor in the search when it first shows. */
   autoFocusSearch?: boolean;
+  /** A search term the search starts with. */
+  initialQuery?: string;
 }) {
   const changes = draftListOf(draft, editor?.list ?? 'provisions');
   const [open, setOpen] = useState(true);
@@ -72,7 +75,14 @@ export default function DraftListSection({
           open && (
             <DraftTable
               draft={draft}
-              addRow={<AddParameterBar onPick={onPick} inTable autoFocus={autoFocusSearch} />}
+              addRow={
+                <AddParameterBar
+                  onPick={onPick}
+                  inTable
+                  autoFocus={autoFocusSearch}
+                  initialQuery={initialQuery}
+                />
+              }
             />
           )
         )}

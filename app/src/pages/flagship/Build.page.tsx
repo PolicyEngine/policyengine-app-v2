@@ -7,6 +7,7 @@ import HouseholdPanel from '@/components/flagship/reform/HouseholdPanel';
 import ReformPanel from '@/components/flagship/reform/ReformPanel';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
 import { Title } from '@/components/ui';
+import { useAppLocation } from '@/contexts/LocationContext';
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -117,6 +118,10 @@ export default function BuildPage() {
   const [householdChoices, setHouseholdChoices] = useState(0);
   const loadParameters = useLoadV3Parameters();
   const [pickError, setPickError] = useState<string | null>(null);
+  // A search term from a link (Explore's program buttons: `?q=SNAP`),
+  // read once, so the box opens on it.
+  const { search } = useAppLocation();
+  const [initialQuery] = useState(() => new URLSearchParams(search).get('q') ?? undefined);
   // How many picks are waiting for their parameters to load. A load that
   // fails is retried first, so the wait can run to several seconds.
   const [picksLoading, setPicksLoading] = useState(0);
@@ -188,7 +193,12 @@ export default function BuildPage() {
             className={cn(draftSaving && 'tw:opacity-50')}
             style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}
           >
-            <ReformPanel draft={current} loader={loader} onPick={pick} />
+            <ReformPanel
+              draft={current}
+              loader={loader}
+              onPick={pick}
+              initialQuery={initialQuery}
+            />
             {showAssumptions && (
               <AssumptionsPanel
                 draft={current}
@@ -206,7 +216,7 @@ export default function BuildPage() {
             <Title order={1} style={{ letterSpacing: '-0.02em', textAlign: 'center' }}>
               Build a reform
             </Title>
-            <AddParameterBar onPick={pick} autoFocus />
+            <AddParameterBar onPick={pick} autoFocus initialQuery={initialQuery} />
           </>
         )}
         {/* What a pick says while its parameter loads, or once it has failed:
