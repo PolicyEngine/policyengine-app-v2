@@ -92,7 +92,7 @@ export default async function AboutPage({ params }: { params: Params }) {
             {uk ? " UK" : " US"} policy.
           </li>
           <li>
-            Run the same models yourself with{" "}
+            Run our models yourself with{" "}
             <A href={`/${uk ? "uk" : "us"}/python`}>our Python package</A>, or
             add them to your product with{" "}
             <A href={`/${uk ? "uk" : "us"}/api`}>our household API</A>.
