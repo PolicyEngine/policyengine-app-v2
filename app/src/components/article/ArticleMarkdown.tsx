@@ -370,7 +370,11 @@ function ArticleFrame({
           {video ? 'Playing loads the video from YouTube.' : 'This content loads from Google.'}
         </span>
         <a
-          href={id ? `https://www.youtube.com/watch?v=${id}` : src}
+          href={
+            id && id !== 'videoseries' && id !== 'live_stream'
+              ? `https://www.youtube.com/watch?v=${id}`
+              : src
+          }
           target="_blank"
           rel="noopener noreferrer"
           style={{ color: blogColors.link, textDecoration: 'underline' }}
