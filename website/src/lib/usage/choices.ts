@@ -9,21 +9,26 @@ const copy = [
 const styles = `
   :host { all: initial; display: block; height: 0; }
   section {
-    position: fixed; inset: auto 0 0; z-index: 2147483647;
+    position: fixed; inset: auto 0 0; display: flex; flex-direction: column;
     margin: auto; box-sizing: border-box; max-width: 56rem;
-    max-height: 50vh; max-height: 50dvh; overflow: auto;
-    padding: 1rem; background: white; color: #101828;
+    max-height: 50vh; max-height: 50dvh;
+    background: white; color: #101828;
     border: 1px solid #285e61; overflow-wrap: anywhere;
     font: 1rem/1.55 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-  h2 { font-size: 1.25rem; margin: 0; }
+  h2 { font-size: 1.25rem; margin: 0; padding-top: 16px; }
   p { margin: 0.75rem 0; }
-  div { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+  article { overflow: auto; padding: 0 16px; }
+  footer { flex: none; border-top: 1px solid #285e61; padding: 8px; }
+  div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  div + nav { margin-top: 8px; }
   button {
-    font: inherit; cursor: pointer; width: 6em; min-height: 44px;
-    background: #285e61; color: white; border: 0; border-radius: 0.375rem;
+    font: inherit; line-height: 1.2; cursor: pointer; min-height: 44px; padding: 0 8px;
+    background: #285e61; color: white; border: 1px solid transparent; border-radius: 0.375rem;
   }
-  a { color: #285e61; }
+  a { color: #285e61; line-height: 1.2; }
+  @media print { :host { display: none; } }
   :focus-visible { outline: 3px solid #101828; outline-offset: 3px; }
   [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 `;
@@ -31,8 +36,11 @@ const styles = `
 type Answer = StoredChoice["answer"];
 type State = Answer | "ask" | "signal" | "off";
 
-export function createChoices(answer: (value: Answer) => void) {
-  const host = document.createElement("div");
+export function createChoices(
+  answer: (value: Answer) => void,
+  onClose = () => {},
+) {
+  const host = document.createElement("policyengine-usage");
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = styles;
@@ -41,7 +49,12 @@ export function createChoices(answer: (value: Answer) => void) {
   status.setAttribute("aria-live", "polite");
   const panel = document.createElement("section");
   panel.setAttribute("aria-labelledby", "question");
-  const space = document.createElement("div");
+  const space = document.createElement("policyengine-usage-space");
+  space.style.display = "block";
+  const print = document.createElement("style");
+  print.textContent =
+    "@media print { policyengine-usage-space { display: none !important; } }";
+  space.append(print);
   const error = document.createElement("p");
   error.setAttribute("role", "alert");
   root.append(style, status);
@@ -53,7 +66,25 @@ export function createChoices(answer: (value: Answer) => void) {
   const observer =
     typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
 
+  function reveal(event: FocusEvent) {
+    const target = event.target;
+    if (!(target instanceof Element) || target === host || !panel.isConnected)
+      return;
+    const box = panel.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    if (
+      rect.bottom > box.top &&
+      rect.top < box.bottom &&
+      rect.right > box.left &&
+      rect.left < box.right
+    ) {
+      target.scrollIntoView({ block: "start", inline: "nearest" });
+    }
+  }
+
   function close() {
+    document.removeEventListener("focusin", reveal);
+    onClose();
     observer?.disconnect();
     panel.remove();
     space.remove();
@@ -67,6 +98,8 @@ export function createChoices(answer: (value: Answer) => void) {
 
   function show(state: State, manual: boolean) {
     if (manual) previous ??= document.activeElement;
+    panel.style.zIndex = manual ? "2147483647" : "20";
+    document.addEventListener("focusin", reveal);
     document.body.prepend(host);
     status.textContent = "";
     const heading = document.createElement("h2");
@@ -74,18 +107,26 @@ export function createChoices(answer: (value: Answer) => void) {
     heading.textContent = manual
       ? "Cookie choices"
       : "May we count your visits?";
-    panel.replaceChildren(heading);
-    const actions = document.createElement("div");
-    function paragraph(text: string) {
+    const text = document.createElement("article");
+    text.tabIndex = 0;
+    text.append(heading);
+    const footer = document.createElement("footer");
+    const answers = document.createElement("div");
+    const links = document.createElement("nav");
+    panel.replaceChildren(text, footer);
+    function paragraph(content: string) {
       const p = document.createElement("p");
-      p.textContent = text;
-      panel.append(p);
+      p.textContent = content;
+      text.append(p);
     }
     function button(label: string, click: () => void) {
       const control = document.createElement("button");
       control.textContent = label;
-      control.onclick = click;
-      actions.append(control);
+      control.onclick = () => {
+        error.textContent = "";
+        click();
+      };
+      (label === "Close" ? links : answers).append(control);
     }
     if (state === "signal") {
       paragraph(
@@ -98,17 +139,18 @@ export function createChoices(answer: (value: Answer) => void) {
       copy.forEach(paragraph);
       if (state !== "ask") paragraph(`You said ${state}.`);
       error.textContent = "";
-      panel.append(error);
+      text.append(error);
+      footer.append(answers);
       button("Yes", () => answer("yes"));
       button("No", () => answer("no"));
       const link = document.createElement("a");
       const country = location.pathname.split("/")[1] === "uk" ? "uk" : "us";
       link.href = `${USAGE_ORIGIN}/${country}/privacy`;
       link.textContent = "Privacy policy";
-      actions.append(link);
+      links.append(link);
     }
     if (manual) button("Close", close);
-    panel.append(actions);
+    footer.append(links);
     root.append(panel);
     document.body.append(space);
     resize();
@@ -122,16 +164,19 @@ export function createChoices(answer: (value: Answer) => void) {
   return {
     show,
     close,
-    failed() {
-      if (!panel.isConnected) show("ask", false);
+    failed(state: State = "ask") {
+      show(state, !!previous);
       error.textContent = "That didn't work. Please try again.";
+      error.parentElement!.scrollTop = error.parentElement!.scrollHeight;
     },
-    thanks(value: Answer) {
+    thanks(value: Answer | "missing") {
       close();
       status.textContent =
-        value === "yes"
-          ? "Thanks. We'll count your visits."
-          : "We won't count your visits.";
+        value === "missing"
+          ? "Your browser didn't keep your answer, so we won't count your visits."
+          : value === "yes"
+            ? "Thanks. We'll count your visits."
+            : "We won't count your visits.";
     },
   };
 }
