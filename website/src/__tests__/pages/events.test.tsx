@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import EventsClient from "../../app/[countryId]/events/EventsClient";
 
 vi.mock("@/data/events.json", () => ({
@@ -69,6 +69,23 @@ const focused = () =>
   document.activeElement?.getAttribute("title") ??
   document.activeElement?.getAttribute("href");
 
+beforeAll(() => {
+  // jsdom has no PointerEvent, so fired pointer events lose pointerType.
+  if (!("PointerEvent" in window)) {
+    class PointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? "";
+      }
+    }
+    Object.defineProperty(window, "PointerEvent", {
+      value: PointerEvent,
+      configurable: true,
+    });
+  }
+});
+
 beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
@@ -98,6 +115,7 @@ describe("event recordings", () => {
 
     fireEvent.pointerDown(button, { pointerType: "touch" });
     fireEvent.touchStart(button);
+    expect(frames()).toEqual([]);
     fireEvent.touchCancel(button);
     fireEvent.pointerCancel(button, { pointerType: "touch" });
 
@@ -115,9 +133,15 @@ describe("event recordings", () => {
     expect(links.map((link) => link.textContent)).not.toContain("");
     expect(links).toHaveLength(7);
     expect(page.querySelector("a button")).toBeNull();
-    expect(
-      page.querySelector('[src*="youtu"], link[href*="youtu"]'),
-    ).toBeNull();
+    const loaded = Array.from(
+      page.querySelectorAll("[src], [srcset], link[href]"),
+      (element) =>
+        ["src", "srcset", "href"]
+          .map((name) => element.getAttribute(name) ?? "")
+          .join(" "),
+    );
+    expect(loaded).not.toHaveLength(0);
+    expect(loaded.join("\n")).not.toMatch(/youtu|ytimg/);
   });
 
   test("given the focus on a card's link or button then no player loads", () => {
@@ -187,6 +211,18 @@ describe("event recordings", () => {
     for (const button of buttons) {
       expect(button.closest("a")).toBeNull();
     }
+  });
+
+  test("given the foot of a card then only its links take a click from the card's own link", () => {
+    render(<EventsClient countryId="us" />);
+
+    const slides = screen.getByRole("link", { name: "Slides →" });
+    expect(slides).toHaveStyle({ pointerEvents: "auto" });
+    expect(slides.parentElement).toHaveStyle({
+      position: "absolute",
+      pointerEvents: "none",
+    });
+    expect(cardLink("First webinar")).not.toContainElement(slides);
   });
 
   test("given a playing recording then it keeps its player when the pointer or the focus leaves the card", async () => {

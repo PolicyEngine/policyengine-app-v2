@@ -124,6 +124,7 @@ function EventLink({ href, label }: { href: string; label: string }) {
         fontSize: "13px",
         textDecoration: "none",
         fontFamily: typography.fontFamily.primary,
+        pointerEvents: "auto",
       }}
       className="tw:hover:underline"
     >
@@ -403,6 +404,9 @@ function VideoPreview({
   );
 }
 
+/** One line of the small links at the foot of a card. */
+const CARD_LINKS_HEIGHT = "20px";
+
 /** Links its children to `href`, or only groups them without one. */
 function CardLink({
   href,
@@ -459,6 +463,7 @@ function EventCardInner({
         height: "100%",
         display: "flex",
         flexDirection: "column",
+        position: "relative",
         transformOrigin: "center center",
         // Modest scale + translateZ to force GPU compositing layer.
         // Larger scales blur text via bitmap interpolation; 1.18 keeps text
@@ -529,7 +534,11 @@ function EventCardInner({
         ) : null}
         <div
           style={{
-            padding: hasLinks ? `${spacing.lg} ${spacing.lg} 0` : spacing.lg,
+            padding: spacing.lg,
+            // Room for the links at the foot of the card.
+            paddingBottom: hasLinks
+              ? `calc(${spacing.lg} + 2 * ${spacing.sm} + ${CARD_LINKS_HEIGHT})`
+              : spacing.lg,
             display: "flex",
             flexDirection: "column",
             gap: spacing.sm,
@@ -592,12 +601,18 @@ function EventCardInner({
         </div>
       </CardLink>
       {hasLinks && (
+        // These links lie over the card's own link, which a click beside them
+        // still opens.
         <div
           style={{
+            position: "absolute",
+            left: spacing.lg,
+            right: spacing.lg,
+            bottom: spacing.lg,
             display: "flex",
             gap: spacing.lg,
-            marginTop: spacing.sm,
-            padding: `${spacing.sm} ${spacing.lg} ${spacing.lg}`,
+            lineHeight: CARD_LINKS_HEIGHT,
+            pointerEvents: "none",
           }}
         >
           {event.recordingUrl ? (
