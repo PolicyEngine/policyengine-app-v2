@@ -72,6 +72,7 @@ describe("the list built from the repository today", () => {
       [`${WWW}/us/api/terms`, false],
       [`${WWW}/uk/api/terms`, false],
       [`${WWW}/uk/model/data`, false],
+      [`${WWW}/us/model/rules`, false],
     ] as const) {
       expect(pages).toContainEqual({ url, own });
     }

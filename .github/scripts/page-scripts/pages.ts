@@ -78,7 +78,12 @@ const EXAMPLES: Record<string, string[]> = {
   "website /releases/:version": [`/releases/${RELEASE.version}`],
   "website /us/api/:path*": ["/us/api/terms"],
   "website /uk/api/:path*": ["/uk/api/terms"],
-  "website /:countryId/model/:path*": ["/uk/model/data"],
+  "website /:countryId/model/:path*": [
+    "/us/model/data",
+    "/us/model/rules",
+    "/uk/model/data",
+    "/uk/model/rules",
+  ],
   // The page for a new household; any other name is a saved one's ID.
   "calculator /:countryId/households/:savedHouseholdId": countryIds.map(
     (id) => `/${id}/households/new`,
