@@ -119,6 +119,7 @@ const PAGE_HEADERS = [
  */
 export const DIRECT_HOST_REDIRECTS = [
   "/uk/marriage",
+  "/us/aca-calc",
   "/us/ballot-measures-2026",
   "/us/cliffwatch",
   "/us/marriage",
