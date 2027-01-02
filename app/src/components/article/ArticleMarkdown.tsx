@@ -392,6 +392,34 @@ function ArticleFrame({
   );
 }
 
+const MobileFrameContext = React.createContext(false);
+
+function MarkdownFrame({ src, width, height }: React.ComponentProps<'iframe'>) {
+  const mobile = React.useContext(MobileFrameContext);
+  if (!src?.trim() || /\s/.test(src.trim())) {
+    return null;
+  }
+  let url: URL;
+  try {
+    // Resolve relative chart paths for the host check only.
+    url = new URL(src, 'https://policyengine.org/');
+  } catch {
+    return null;
+  }
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'center',
+        paddingBottom: blogSpacing.lg,
+        width: '100%',
+      }}
+    >
+      <ArticleFrame key={src} url={url} src={src} width={mobile ? '100%' : width} height={height} />
+    </div>
+  );
+}
+
 function articleComponents({
   mobile,
   backgroundColor,
@@ -534,36 +562,7 @@ function articleComponents({
       </li>
     ),
 
-    iframe: ({ src, width, height }) => {
-      if (!src?.trim() || /\s/.test(src.trim())) {
-        return null;
-      }
-      let url: URL;
-      try {
-        // Resolve relative chart paths for the host check only.
-        url = new URL(src, 'https://policyengine.org/');
-      } catch {
-        return null;
-      }
-      return (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            paddingBottom: blogSpacing.lg,
-            width: '100%',
-          }}
-        >
-          <ArticleFrame
-            key={src}
-            url={url}
-            src={src}
-            width={mobile ? '100%' : width}
-            height={height}
-          />
-        </div>
-      );
-    },
+    iframe: MarkdownFrame,
 
     strong: ({ children }) => (
       <span
@@ -1068,7 +1067,7 @@ export function ArticleMarkdown({
     remarkHeadingIds,
   ];
 
-  return (
+  const content = (
     <ReactMarkdown
       remarkPlugins={
         footnoteNumbers
@@ -1082,6 +1081,7 @@ export function ArticleMarkdown({
       {markdown}
     </ReactMarkdown>
   );
+  return <MobileFrameContext.Provider value={mobile}>{content}</MobileFrameContext.Provider>;
 }
 
 export interface ArticleFootnotesProps {
