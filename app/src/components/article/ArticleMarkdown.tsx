@@ -333,7 +333,9 @@ function ArticleFrame({
   const belongsTo = (domain: string) => host === domain || host.endsWith(`.${domain}`);
   const video = ['youtube.com', 'youtube-nocookie.com', 'youtu.be'].some(belongsTo);
 
-  if (!requested && (video || belongsTo('google.com'))) {
+  const waitsForClick = video || belongsTo('google.com');
+
+  if (!requested && waitsForClick) {
     const id = video && url.pathname.match(/^\/embed\/([\w-]+)\/?$/)?.[1];
     return (
       <div
@@ -387,6 +389,9 @@ function ArticleFrame({
 
   return (
     <iframe
+      // Some charts measure the page only as they load, so a new width loads
+      // them again. An opened video stays as it is.
+      key={waitsForClick ? undefined : width}
       ref={frame}
       title="embedded-content"
       src={src}

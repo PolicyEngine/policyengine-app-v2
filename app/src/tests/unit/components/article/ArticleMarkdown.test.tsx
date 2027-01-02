@@ -405,6 +405,30 @@ describe('Raw article frames', () => {
     expect(button.parentElement).toHaveStyle({ width: '560px' });
   });
 
+  test('given a chart then a new width loads it again', () => {
+    const chart = (displayCategory: 'mobile' | 'tablet') => (
+      <ArticleMarkdown
+        markdown={frame('/assets/posts/chart.html')}
+        displayCategory={displayCategory}
+        rehypePlugins={[rehypeRaw]}
+      />
+    );
+    const { rerender } = render(chart('mobile'));
+    const first = screen.getByTitle('embedded-content');
+
+    rerender(chart('tablet'));
+
+    expect(screen.getByTitle('embedded-content')).not.toBe(first);
+    expect(screen.getByTitle('embedded-content')).toHaveStyle({ width: '560px' });
+  });
+
+  test('given a frame without an address then nothing is shown', () => {
+    const { container } = render(
+      <ArticleMarkdown markdown={frame('')} rehypePlugins={[rehypeRaw]} />
+    );
+    expect(container.querySelector('iframe, button, a')).toBeNull();
+  });
+
   test('given a chart address with a space then the frame keeps its address', () => {
     const src = '/assets/posts/income chart.html';
     render(<ArticleMarkdown markdown={frame(src)} rehypePlugins={[rehypeRaw]} />);
