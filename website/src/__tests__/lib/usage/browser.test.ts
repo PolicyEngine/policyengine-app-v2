@@ -5,12 +5,14 @@ import {
   PROTOCOL,
   PURPOSE,
   USAGE_URLS,
+  VISIT_COOKIE,
   VISITOR_COOKIE,
 } from "@/lib/usage/contract";
 import {
   clearChoice,
   currentPermission,
   saveChoice,
+  storedChoice,
 } from "@/lib/usage/permission";
 import { openCookieChoices, usageReady } from "@/lib/usage/ready";
 
@@ -53,8 +55,8 @@ beforeEach(() => {
       !init.signal?.aborted
     ) {
       const yes = JSON.parse(String(init.body)).choice === "yes";
-      if (yes) saveChoice("yes");
-      else clearChoice();
+      saveChoice(yes ? "yes" : "no");
+      if (!yes) document.cookie = `${VISIT_COOKIE}=; Max-Age=0; Secure; Path=/`;
       document.cookie = `${VISITOR_COOKIE}=${yes ? ++visitor : "; Max-Age=0"}; Secure; Path=/`;
     }
     return response;
@@ -66,6 +68,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   clearChoice();
+  document.cookie = `${VISIT_COOKIE}=; Max-Age=0; Secure; Path=/`;
   document.cookie = `${VISITOR_COOKIE}=; Max-Age=0; Secure; Path=/`;
   delete window.policyengineUsage;
   delete window.policyengineUsagePending;
@@ -381,38 +384,26 @@ test("repair: a hung Yes aborts and releases No after eight seconds", async () =
   expect(currentPermission()).toBe("no");
 });
 
-test("repair: two tabs share a lock until the response cookies arrive", async () => {
-  let tail = Promise.resolve();
-  const lock = vi.fn((_name: string, work: () => Promise<void>) => {
-    tail = tail.then(work);
-    return tail;
-  });
-  vi.stubGlobal("navigator", { locks: { request: lock } });
+test("second repair: a shared No survives the Yes response cookies", async () => {
   await start();
-  const first = api();
-  delete window.policyengineUsage;
-  vi.resetModules();
-  await start();
+  vi.useFakeTimers();
+  document.cookie = `${VISIT_COOKIE}=123; Secure; Path=/`;
   const slow = deferred();
   request.mockReturnValueOnce(slow.response);
-  first.openChoices();
-  first.ready("page");
+  api().ready("page");
   click("Yes");
-  await tick();
-  api().openChoices();
-  click("No");
-  await tick();
+  document.cookie = `${CHOICE_COOKIE}=1.no.2099-01-01; Domain=policyengine.org; Path=/`;
+  await vi.advanceTimersByTimeAsync(200);
   expect(currentPermission()).toBe("no");
-  expect(request).toHaveBeenCalledTimes(3);
+  expect(panel()).toBeFalsy();
+  expect(request).toHaveBeenCalledTimes(2);
   slow.finish(ok());
-  await tail;
-  await tick();
-  expect(lock).toHaveBeenCalledTimes(3);
-  expect(lock.mock.calls[0][0]).toBe(lock.mock.calls[1][0]);
-  expect(lock.mock.calls[2][0]).toBe(lock.mock.calls[0][0]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(request.mock.calls[2][1]?.body).toContain('"choice":"no"');
   expect(events()).toHaveLength(0);
   expect(currentPermission()).toBe("no");
   expect(document.cookie).not.toContain(VISITOR_COOKIE);
+  expect(document.cookie).not.toContain(VISIT_COOKIE);
 });
 
 test("repair: Yes, Yes, No, Yes counts one ready once", async () => {
@@ -541,4 +532,74 @@ test("repair: policy timeout cancels pending Yes and shows off", async () => {
   expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
   expect(panel()?.textContent).toContain("We aren't counting");
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("second repair: leaving a pending Yes asks again on restart", async () => {
+  await start();
+  vi.useFakeTimers();
+  request.mockReturnValueOnce(deferred().response);
+  click("Yes");
+  document.body.replaceChildren();
+  delete window.policyengineUsage;
+  vi.resetModules();
+  await import("@/lib/usage/browser");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(panel()).toBeTruthy();
+  expect(currentPermission()).toBe("ask");
+});
+
+test("second repair: failed Yes restores the original last day", async () => {
+  saveChoice("no", "2099-01-01");
+  await start();
+  api().openChoices();
+  request.mockRejectedValueOnce(new Error());
+  click("Yes");
+  expect(currentPermission()).toBe("ask");
+  await tick();
+  expect(storedChoice()).toMatchObject({ answer: "no", lastDay: "2099-01-01" });
+});
+
+test("second repair: No just before failure wins before the first poll", async () => {
+  await start();
+  request.mockRejectedValueOnce(new Error());
+  click("Yes");
+  saveChoice("no");
+  await tick();
+  expect(request.mock.calls[2]?.[1]?.body).toContain('"choice":"no"');
+  expect(panel()).toBeFalsy();
+});
+
+test("second repair: blocked cookies and throwing locks", async () => {
+  vi.spyOn(document, "cookie", "set").mockImplementation(() => {});
+  vi.stubGlobal("navigator", {
+    get locks() {
+      throw new Error("blocked");
+    },
+  });
+  await start();
+  click("Yes");
+  await tick();
+  window.dispatchEvent(new Event("pageshow"));
+  api().ready("page");
+  expect(root()?.querySelector("[role=status]")?.textContent).toBe(
+    "Your browser didn't keep your answer, so we won't count your visits.",
+  );
+  expect(panel()).toBeFalsy();
+  expect(events()).toHaveLength(0);
+});
+
+test("second repair: off after stored Yes respects focus outside", async () => {
+  saveChoice("yes");
+  const slow = deferred();
+  request.mockReturnValueOnce(slow.response);
+  await start();
+  api().openChoices();
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  outside.focus();
+  slow.finish(Response.json({ ...policy, enabled: false }));
+  await tick();
+  expect(panel()?.textContent).toContain("We aren't counting");
+  expect(document.activeElement).toBe(outside);
+  expect(currentPermission()).toBe("no");
 });

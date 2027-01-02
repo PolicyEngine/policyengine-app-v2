@@ -24,8 +24,6 @@ const options: RequestInit = {
   cache: "no-store",
 };
 
-const choiceLock = "policyengine-usage";
-
 async function timed(
   ms: number,
   run: (signal: AbortSignal) => Promise<boolean>,
@@ -129,13 +127,13 @@ function start() {
     send();
   }
 
-  function answer(choice: Answer) {
+  function answer(choice: Answer, announce = true) {
     if (privacySignal()) return;
     if (choice === "no") {
       answered = true;
       saveChoice("no");
       blocked = currentPermission() === "yes";
-      choices?.thanks("no");
+      if (announce) choices?.thanks("no");
     } else if (path !== location.pathname) {
       page = null;
     }
@@ -145,6 +143,11 @@ function start() {
     void drain();
   }
 
+  function checkForNo() {
+    if (answering === "yes" && !queued && currentPermission() === "no")
+      answer("no");
+  }
+
   async function drain() {
     if (answering || !queued || (queued === "yes" && !settled)) return;
     const choice = queued;
@@ -152,52 +155,38 @@ function start() {
     if (privacySignal() || (choice === "yes" && !active)) return;
     answering = choice;
     const prior = currentPermission() === "no" ? storedChoice() : null;
-    const finish = (success: boolean) => {
-      // The response can overwrite the immediate No or delete it altogether.
-      if (choice === "no" || queued) {
-        saveChoice("no");
-        blocked = currentPermission() === "yes";
-      } else if (!queued && !success) {
-        if (prior) saveChoice("no", prior.lastDay);
-        else if (currentPermission() !== "no") clearChoice();
-        blocked = currentPermission() === "yes";
-        shownAnswer = currentPermission();
-        choices?.failed(shownAnswer);
-      }
-      answering = undefined;
-      if (queued) {
-        void drain();
-      } else if (choice === "yes" && success) {
-        answered = true;
-        blocked = false;
-        const state = currentPermission();
-        if (state === "no") choices?.close();
-        else choices?.thanks(state === "yes" ? "yes" : "missing");
-        // A No from another tab may already be waiting behind this Yes.
-        if (navigator.locks && page) {
-          void navigator.locks.request(choiceLock, send).catch(() => {});
-        } else send();
-      }
-    };
-    const run = async () => {
-      if (choice === "no" || !queued) saveChoice(choice);
-      const success = await timed(8000, (signal) =>
-        post(
-          USAGE_URLS.choice,
-          { protocol: PROTOCOL, purpose: PURPOSE, choice },
-          signal,
-        ),
-      );
-      finish(success);
-    };
-    if (navigator.locks) {
-      try {
-        await navigator.locks.request(choiceLock, run);
-      } catch {
-        finish(false);
-      }
+    let poll: ReturnType<typeof setInterval> | undefined;
+    if (choice === "yes") {
+      clearChoice();
+      poll = setInterval(checkForNo, 200);
+    }
+    const success = await timed(8000, (signal) =>
+      post(
+        USAGE_URLS.choice,
+        { protocol: PROTOCOL, purpose: PURPOSE, choice },
+        signal,
+      ),
+    );
+    clearInterval(poll);
+    checkForNo();
+    answering = undefined;
+    if (choice === "no" || queued) {
+      // The response cookies may have overwritten a more recent No.
+      saveChoice("no");
+      blocked = currentPermission() === "yes";
+      if (queued) void drain();
+    } else if (!success) {
+      if (prior) saveChoice("no", prior.lastDay);
+      else clearChoice();
+      blocked = currentPermission() === "yes";
+      shownAnswer = currentPermission();
+      choices?.failed(shownAnswer);
     } else {
-      await run();
+      saveChoice("yes");
+      answered = true;
+      blocked = false;
+      choices?.thanks(currentPermission() === "yes" ? "yes" : "missing");
+      send();
     }
   }
 
@@ -210,8 +199,7 @@ function start() {
       if (manual) choices.show("signal", true);
     } else if (settled && !active) {
       if (manual) {
-        if (currentPermission() === "yes") void answer("no");
-        manual = true;
+        if (currentPermission() === "yes") answer("no", false);
         choices.show("off", true);
       }
     } else {
@@ -239,6 +227,7 @@ function start() {
 
   function refresh() {
     if (!active) return;
+    if (answering === "yes") return checkForNo();
     const state = currentPermission();
     if (state === shownAnswer && !answering) return;
     if (state === "no" || (!answering && state === "yes")) {
