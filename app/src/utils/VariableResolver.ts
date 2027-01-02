@@ -5,6 +5,7 @@
  * getters/setters that access the correct location in household data.
  */
 
+import type { CountryId } from '@/libs/countries';
 import { Household as HouseholdModel } from '@/models/Household';
 import { getNormalizedVariableMetadata } from './variableMetadata';
 
@@ -33,31 +34,48 @@ export interface VariableInfo {
   quantityType?: string;
 }
 
+interface MoveInput {
+  variableName: string;
+  finerPlaces: readonly string[];
+}
+
 /**
- * The place inputs inside a US state (`state_name`) or a UK region (`region`).
- * All are on the household, as the state and region are. A value entered under
- * one state or region doesn't carry over to another.
+ * Each country's household input whose change is a move, with the place inputs
+ * inside it. All are on the household. A value entered under one state or
+ * region doesn't carry over to another, not even a metro area (`cbsa_code`)
+ * that crosses state lines.
  */
-const FINER_PLACE_VARIABLES: Partial<Record<string, readonly string[]>> = {
-  state_name: [
-    'county_fips',
-    'zip_code',
-    'zcta',
-    'tract_geoid',
-    'block_geoid',
-    'place_fips',
-    'puma',
-    'cbsa_code',
-    'vtd',
-    'congressional_district_geoid',
-    'sldu',
-    'sldl',
-    'in_yonkers',
-    'in_wilmington',
-    'in_metro_district_or',
-  ],
-  region: ['local_authority', 'brma', 'in_rural_fuel_duty_relief_area'],
+const MOVE_INPUTS: Partial<Record<CountryId, MoveInput>> = {
+  us: {
+    variableName: 'state_name',
+    finerPlaces: [
+      'county_fips',
+      'zip_code',
+      'zcta',
+      'tract_geoid',
+      'block_geoid',
+      'place_fips',
+      'puma',
+      'cbsa_code',
+      'vtd',
+      'congressional_district_geoid',
+      'sldu',
+      'sldl',
+      'in_yonkers',
+      'in_wilmington',
+      'in_metro_district_or',
+    ],
+  },
+  uk: {
+    variableName: 'region',
+    finerPlaces: ['local_authority', 'brma', 'in_rural_fuel_duty_relief_area'],
+  },
 };
+
+/** A state's or region's code, however it is spelled; empty when none is set. */
+function placeCode(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toUpperCase() : '';
+}
 
 /**
  * Get entity information for a variable
@@ -193,7 +211,7 @@ export function getValue(
  * Returns a new household object (immutable update)
  *
  * Changing a state or region from one value to another also removes that
- * year's finer places (see FINER_PLACE_VARIABLES), which were in the old one.
+ * year's finer places (see MOVE_INPUTS), which were in the old one.
  * Setting it for the first time, or to the same value, removes nothing.
  *
  * @param household - The household data
@@ -228,13 +246,7 @@ export function setValue(
     return household;
   }
 
-  const previousValue = household.getEntityVariableAtYear(
-    entityType,
-    instanceName,
-    variableName,
-    year
-  );
-  let nextHousehold = household.setEntityVariableAtYear(
+  const nextHousehold = household.setEntityVariableAtYear(
     entityType,
     instanceName,
     variableName,
@@ -242,18 +254,20 @@ export function setValue(
     value
   );
 
-  if (previousValue && value && value !== previousValue) {
-    for (const finerPlace of FINER_PLACE_VARIABLES[variableName] ?? []) {
-      nextHousehold = nextHousehold.removeGroupVariableAtYear(
-        entityType,
-        instanceName,
-        finerPlace,
-        year
-      );
-    }
+  const move = MOVE_INPUTS[household.countryId];
+  if (!move || entityInfo.entity !== 'household' || variableName !== move.variableName) {
+    return nextHousehold;
   }
 
-  return nextHousehold;
+  const previousPlace = placeCode(
+    household.getGroupVariableAsSent(entityType, instanceName, variableName, year)
+  );
+  const nextPlace = placeCode(value);
+  if (!previousPlace || !nextPlace || nextPlace === previousPlace) {
+    return nextHousehold;
+  }
+
+  return nextHousehold.removeGroupVariablesAtYear(entityType, instanceName, move.finerPlaces, year);
 }
 
 /**

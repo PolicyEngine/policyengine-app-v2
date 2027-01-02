@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
+import HouseholdBuilderForm from '@/components/household/HouseholdBuilderForm';
 import SPMGeographyChoice from '@/components/household/SPMGeographyChoice';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
 import { Household } from '@/models/Household';
+import { US_BUILDER_METADATA_WITH_STATES } from '@/tests/fixtures/components/household/householdBuilderFormMocks';
 import {
   allowSharedSelectPointerEvents,
   chooseCounty,
@@ -44,6 +46,26 @@ function Choice({ initial = stateOnlyHousehold() }: { initial?: Household }) {
       year={SPM_TEST_YEAR}
       metadata={RESOLVED_CANONICAL_METADATA}
       onChange={setHousehold}
+    />
+  );
+}
+
+/** The whole builder, with the State list and the real County list. */
+function Builder({ initial }: { initial: Household }) {
+  const [household, setHousehold] = useState(initial);
+  return (
+    <HouseholdBuilderForm
+      household={household}
+      metadata={US_BUILDER_METADATA_WITH_STATES}
+      year={SPM_TEST_YEAR}
+      maritalStatus="single"
+      numChildren={0}
+      basicPersonFields={[]}
+      basicNonPersonFields={['state_name']}
+      onChange={setHousehold}
+      onMaritalStatusChange={vi.fn()}
+      onNumChildrenChange={vi.fn()}
+      labelInputs
     />
   );
 }
@@ -203,6 +225,49 @@ describe('SPM geography choice', () => {
     );
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
+
+  test('given a county chosen first when the state changes then a new county is chosen, and the thresholds keep it', async () => {
+    // Given the whole builder, with no state
+    const user = userEvent.setup();
+    render(<Builder initial={Household.starter('us', SPM_TEST_YEAR).withSPM(COUNTY_SPM)} />);
+    const list = (name: string) => screen.getByRole('combobox', { name });
+    const countyCode = () => screen.queryByRole('textbox', { name: 'County FIPS code' });
+    const chooseState = async (state: string) => {
+      await user.click(list('State'));
+      await user.click(await screen.findByRole('option', { name: state }));
+    };
+    const searchForCounty = async (search: string, option: string) => {
+      await waitFor(() => expect(list('County')).toBeEnabled());
+      await user.click(list('County'));
+      fireEvent.change(screen.getByPlaceholderText(COUNTY_SEARCH_PLACEHOLDER), {
+        target: { value: search },
+      });
+      await user.click(await screen.findByRole('option', { name: option }));
+    };
+
+    // When a county is chosen first, then it sets the state and stays
+    await searchForCounty(NEW_YORK_COUNTY.name, NEW_YORK_COUNTY.withState);
+    expect(list('State')).toHaveTextContent('New York');
+    expect(list('County')).toHaveTextContent(NEW_YORK_COUNTY.name);
+
+    // When the state changes, then the county goes and one in the new state can be chosen
+    await chooseState('California');
+    expect(list('County')).toHaveTextContent(SELECT_PLACEHOLDER);
+    await searchForCounty(LOS_ANGELES_COUNTY.name, LOS_ANGELES_COUNTY.name);
+    expect(list('County')).toHaveTextContent(LOS_ANGELES_COUNTY.name);
+
+    // When the thresholds switch to national and back, then the county stays
+    await chooseThreshold(user, NATIONAL_THRESHOLD);
+    expect(countyCode()).toHaveValue(LOS_ANGELES_COUNTY.fips);
+    await chooseThreshold(user, LOCAL_THRESHOLD);
+    expect(list('County')).toHaveTextContent(LOS_ANGELES_COUNTY.name);
+
+    // When the state changes back, then the first county isn't there again
+    await chooseState('New York');
+    expect(list('County')).toHaveTextContent(SELECT_PLACEHOLDER);
+    await chooseThreshold(user, NATIONAL_THRESHOLD);
+    expect(countyCode()).not.toBeInTheDocument();
+  }, 20000);
 
   test("given another state then the county list holds that state's counties", async () => {
     // Given

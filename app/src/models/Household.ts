@@ -433,23 +433,42 @@ function removeVariableFromEntityData(
   }
 }
 
-/** Removes one year's value, and the variable itself when it has no value for any other year. */
+/**
+ * A value as it is sent for the year: a year's own value, or a value without a year, which is sent
+ * for the household's default year (see buildV1FieldValueFromAppInput).
+ */
+function getYearValueAsSent(
+  value: HouseholdFieldValue | string[] | undefined,
+  year: string,
+  defaultYear: number | null
+): HouseholdScalar | undefined {
+  if (value === undefined || Array.isArray(value)) {
+    return undefined;
+  }
+
+  if (isYearValueMap(value)) {
+    return value[year];
+  }
+
+  return defaultYear === null || String(defaultYear) === year ? value : undefined;
+}
+
+/** Removes a year's value, or a value without a year; the variable goes when no value is left. */
 function removeYearValue(
   entityData: Record<string, HouseholdFieldValue | string[]> | undefined,
   variableName: string,
   year: string
 ): void {
   const existing = entityData?.[variableName];
-  if (!entityData || !isYearValueMap(existing)) {
-    return;
+  if (entityData && isYearValueMap(existing)) {
+    const { [year]: _removed, ...otherYears } = existing;
+    if (Object.keys(otherYears).length > 0) {
+      entityData[variableName] = otherYears;
+      return;
+    }
   }
 
-  const { [year]: _removed, ...otherYears } = existing;
-  if (Object.keys(otherYears).length > 0) {
-    entityData[variableName] = otherYears;
-  } else {
-    delete entityData[variableName];
-  }
+  removeVariableFromEntityData(entityData, variableName);
 }
 
 function applyDefaultHouseholdGroups(
@@ -676,6 +695,21 @@ export class Household extends BaseModel<HouseholdModelData> {
   ): HouseholdScalar | undefined {
     const groups = getGroupCollectionFromData(this.appInputData, entityName);
     return getYearValue(groups?.[groupKey]?.[variableName], year);
+  }
+
+  /** The group's value as it is sent for the year, held by year or without one. */
+  getGroupVariableAsSent(
+    entityName: string,
+    groupKey: string,
+    variableName: string,
+    year: string
+  ): HouseholdScalar | undefined {
+    const groups = getGroupCollectionFromData(this.appInputData, entityName);
+    return getYearValueAsSent(
+      groups?.[groupKey]?.[variableName],
+      year,
+      this.year ?? inferYearFromData(this.appInputData)
+    );
   }
 
   getEntityVariableAtYear(
@@ -1556,17 +1590,25 @@ export class Household extends BaseModel<HouseholdModelData> {
     return this.withHouseholdData(nextData);
   }
 
-  /** Removes the variable's value for one year; its values for other years stay. */
-  removeGroupVariableAtYear(
+  /** Removes the variables' values for one year, as sent; their values for other years stay. */
+  removeGroupVariablesAtYear(
     entityName: string,
     groupKey: string,
-    variableName: string,
+    variableNames: readonly string[],
     year: string
   ): Household {
+    const heldNames = variableNames.filter(
+      (name) => this.getGroupVariableAsSent(entityName, groupKey, name, year) !== undefined
+    );
+    if (heldNames.length === 0) {
+      return this;
+    }
+
     const nextData = cloneAppHouseholdInputData(this.appInputData);
-    const entityKey = normalizeConfiguredGroupKeyOrThrow(this.countryId, entityName);
-    const groups = getGroupCollectionFromData(nextData, entityKey);
-    removeYearValue(groups?.[groupKey], variableName, normalizeYear(year));
+    const group = getGroupCollectionFromData(nextData, entityName)?.[groupKey];
+    for (const name of heldNames) {
+      removeYearValue(group, name, year);
+    }
 
     return this.withHouseholdData(nextData);
   }
