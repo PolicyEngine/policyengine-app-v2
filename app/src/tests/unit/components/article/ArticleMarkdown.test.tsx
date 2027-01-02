@@ -368,4 +368,57 @@ describe('Raw article frames', () => {
     );
     expect(container.querySelector('iframe, button, a')).toBeNull();
   });
+
+  function centeredVideo(displayCategory: 'mobile' | 'tablet') {
+    const markdown = `<center><div>${frame('https://www.youtube.com/embed/af8Y5J_jLO0')}</div></center>`;
+    return (
+      <ArticleMarkdown
+        markdown={markdown}
+        displayCategory={displayCategory}
+        rehypePlugins={[rehypeRaw]}
+      />
+    );
+  }
+
+  test('given an opened video then resizing keeps the same player', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(centeredVideo('mobile'));
+    await user.click(screen.getByRole('button', { name: 'Play video' }));
+    const player = screen.getByTitle('embedded-content');
+    expect(player).toHaveStyle({ width: '100%' });
+
+    rerender(centeredVideo('tablet'));
+
+    expect(screen.getByTitle('embedded-content')).toBe(player);
+    expect(player).toHaveStyle({ width: '560px' });
+  });
+
+  test('given an unopened video then resizing keeps the same placeholder', () => {
+    const { rerender } = render(centeredVideo('mobile'));
+    const button = screen.getByRole('button', { name: 'Play video' });
+    expect(button.parentElement).toHaveStyle({ width: '100%' });
+
+    rerender(centeredVideo('tablet'));
+
+    expect(screen.queryByTitle('embedded-content')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play video' })).toBe(button);
+    expect(button.parentElement).toHaveStyle({ width: '560px' });
+  });
+
+  test('given a chart address with a space then the frame keeps its address', () => {
+    const src = '/assets/posts/income chart.html';
+    render(<ArticleMarkdown markdown={frame(src)} rehypePlugins={[rehypeRaw]} />);
+
+    expect(screen.getByTitle('embedded-content')).toHaveAttribute('src', src);
+  });
+
+  test.each(['videoseries?list=PL123', 'live_stream?channel=UC123'])(
+    'given a YouTube embed without a video ID then the link keeps %s',
+    (path) => {
+      const src = `https://www.youtube.com/embed/${path}`;
+      render(<ArticleMarkdown markdown={frame(src)} rehypePlugins={[rehypeRaw]} />);
+
+      expect(screen.getByRole('link', { name: 'Watch on YouTube' })).toHaveAttribute('href', src);
+    }
+  );
 });
