@@ -57,6 +57,17 @@ export function createChoices(
   space.append(print);
   const error = document.createElement("p");
   error.setAttribute("role", "alert");
+  const last = document.createElement("span");
+  last.id = "answer";
+  function describe(state: State) {
+    if (state === "yes" || state === "no") {
+      last.textContent = `You said ${state}.`;
+      panel.setAttribute("aria-describedby", last.id);
+    } else {
+      last.textContent = "";
+      panel.removeAttribute("aria-describedby");
+    }
+  }
   root.append(style, status);
   let previous: Element | null = null;
 
@@ -66,29 +77,50 @@ export function createChoices(
   const observer =
     typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
 
+  let keyboard = false;
+  function input(event: Event) {
+    keyboard = event.type === "keydown";
+  }
   function reveal(event: FocusEvent) {
     const target = event.target;
-    if (!(target instanceof Element) || target === host || !panel.isConnected)
+    if (
+      !keyboard ||
+      !(target instanceof HTMLElement) ||
+      target === host ||
+      !panel.isConnected
+    )
       return;
     const box = panel.getBoundingClientRect();
     const rect = target.getBoundingClientRect();
+    const left = Math.max(rect.left, box.left);
+    const right = Math.min(rect.right, box.right);
+    const top = Math.max(rect.top, box.top);
+    const bottom = Math.min(rect.bottom, box.bottom);
     if (
-      rect.bottom > box.top &&
-      rect.top < box.bottom &&
-      rect.right > box.left &&
-      rect.left < box.right
-    ) {
-      target.scrollIntoView({ block: "start", inline: "nearest" });
+      left >= right ||
+      top >= bottom ||
+      document.elementFromPoint((left + right) / 2, (top + bottom) / 2) !== host
+    )
+      return;
+    const margin = target.style.scrollMarginBottom;
+    try {
+      target.style.scrollMarginBottom = box.height + 8 + "px";
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } finally {
+      target.style.scrollMarginBottom = margin;
     }
   }
 
   function close() {
+    const inside = !!root.activeElement;
+    document.removeEventListener("keydown", input, true);
+    document.removeEventListener("pointerdown", input, true);
     document.removeEventListener("focusin", reveal);
     onClose();
     observer?.disconnect();
     panel.remove();
     space.remove();
-    if (previous instanceof HTMLElement) previous.focus();
+    if (inside && previous instanceof HTMLElement) previous.focus();
     previous = null;
   }
 
@@ -96,11 +128,23 @@ export function createChoices(
     if (previous && event.key === "Escape") close();
   };
 
+  const front = "2147483647";
+  host.onfocus = () => {
+    panel.style.zIndex = front;
+  };
+  host.onblur = () => {
+    if (!previous) panel.style.zIndex = "20";
+  };
+
   function show(state: State, manual: boolean) {
+    const focus =
+      manual && (state !== "off" || !previous || !!root.activeElement);
     if (manual) previous ??= document.activeElement;
-    panel.style.zIndex = manual ? "2147483647" : "20";
+    panel.style.zIndex = manual ? front : "20";
+    document.addEventListener("keydown", input, true);
+    document.addEventListener("pointerdown", input, true);
     document.addEventListener("focusin", reveal);
-    document.body.prepend(host);
+    if (!host.isConnected) document.body.prepend(host);
     status.textContent = "";
     const heading = document.createElement("h2");
     heading.id = "question";
@@ -108,12 +152,14 @@ export function createChoices(
       ? "Cookie choices"
       : "May we count your visits?";
     const text = document.createElement("article");
+    text.setAttribute("aria-labelledby", heading.id);
     text.tabIndex = 0;
     text.append(heading);
     const footer = document.createElement("footer");
     const answers = document.createElement("div");
     const links = document.createElement("nav");
     panel.replaceChildren(text, footer);
+    describe(state);
     function paragraph(content: string) {
       const p = document.createElement("p");
       p.textContent = content;
@@ -137,10 +183,9 @@ export function createChoices(
     } else {
       if (manual) paragraph("May we count your visits?");
       copy.forEach(paragraph);
-      if (state !== "ask") paragraph(`You said ${state}.`);
       error.textContent = "";
       text.append(error);
-      footer.append(answers);
+      footer.append(last, answers);
       button("Yes", () => answer("yes"));
       button("No", () => answer("no"));
       const link = document.createElement("a");
@@ -155,7 +200,7 @@ export function createChoices(
     document.body.append(space);
     resize();
     observer?.observe(panel);
-    if (manual) {
+    if (focus) {
       panel.tabIndex = -1;
       panel.focus();
     }
@@ -165,7 +210,7 @@ export function createChoices(
     show,
     close,
     failed(state: State = "ask") {
-      show(state, !!previous);
+      describe(state);
       error.textContent = "That didn't work. Please try again.";
       error.parentElement!.scrollTop = error.parentElement!.scrollHeight;
     },
