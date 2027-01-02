@@ -5,13 +5,14 @@ import {
   PROTOCOL,
   PURPOSE,
   USAGE_URLS,
+  VISITOR_COOKIE,
 } from "@/lib/usage/contract";
 import {
   clearChoice,
   currentPermission,
   saveChoice,
 } from "@/lib/usage/permission";
-import { usageReady } from "@/lib/usage/ready";
+import { openCookieChoices, usageReady } from "@/lib/usage/ready";
 
 const policy = { protocol: PROTOCOL, purpose: PURPOSE, enabled: true };
 const request = vi.fn<typeof fetch>();
@@ -42,13 +43,30 @@ beforeEach(() => {
   request.mockReset().mockImplementation(async (url) => {
     return url === USAGE_URLS.policy ? Response.json(policy) : ok();
   });
-  vi.stubGlobal("fetch", request);
+  // Model Set-Cookie before fetch resolves, including on deferred responses.
+  let visitor = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const response = await request(url, init);
+    if (
+      url === USAGE_URLS.choice &&
+      response.status === 204 &&
+      !init.signal?.aborted
+    ) {
+      const yes = JSON.parse(String(init.body)).choice === "yes";
+      if (yes) saveChoice("yes");
+      else clearChoice();
+      document.cookie = `${VISITOR_COOKIE}=${yes ? ++visitor : "; Max-Age=0"}; Secure; Path=/`;
+    }
+    return response;
+  });
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   clearChoice();
+  document.cookie = `${VISITOR_COOKIE}=; Max-Age=0; Secure; Path=/`;
   delete window.policyengineUsage;
   delete window.policyengineUsagePending;
 });
@@ -124,6 +142,7 @@ test("ignoring and loading twice leave only the credentialless lookup", async ()
       USAGE_URLS.policy,
       {
         credentials: "omit",
+        signal: expect.any(AbortSignal),
         referrerPolicy: "no-referrer",
         redirect: "error",
         cache: "no-store",
@@ -157,7 +176,11 @@ test("Yes sends exact bytes then only the latest approved screen after 204", asy
   expect(request.mock.calls.slice(1)).toEqual([
     [
       USAGE_URLS.choice,
-      { ...post, body: '{"protocol":1,"purpose":1,"choice":"yes"}' },
+      {
+        ...post,
+        signal: expect.any(AbortSignal),
+        body: '{"protocol":1,"purpose":1,"choice":"yes"}',
+      },
     ],
     [
       USAGE_URLS.events,
@@ -189,12 +212,13 @@ test.each([204, 500])("failed No beats late Yes (%i)", async (status) => {
   click("Yes");
   click("No");
   expect(currentPermission()).toBe("no");
-  expect(request.mock.calls[2][1]?.body).toBe(
-    '{"protocol":1,"purpose":1,"choice":"no"}',
-  );
+  expect(request).toHaveBeenCalledTimes(2);
   await tick();
   reply.finish(new Response(null, { status }));
   await tick();
+  expect(request.mock.calls[2][1]?.body).toBe(
+    '{"protocol":1,"purpose":1,"choice":"no"}',
+  );
   api().ready("page");
   expect(request).toHaveBeenCalledTimes(3);
   expect(currentPermission()).toBe("no");
@@ -235,23 +259,18 @@ test.each(signals)("%s synchronizes another tab", async (event) => {
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-test("a late first Yes cannot release a second pending Yes", async () => {
+test("double Yes shares one request and holds views until it ends", async () => {
   await start();
   const first = deferred();
-  const last = deferred();
-  request
-    .mockReturnValueOnce(first.response)
-    .mockReturnValueOnce(last.response);
+  request.mockReturnValueOnce(first.response);
   click("Yes");
   click("Yes");
+  api().ready("page");
+  expect(request).toHaveBeenCalledTimes(2);
   first.finish(ok());
   await tick();
-  api().ready("page");
   expect(request).toHaveBeenCalledTimes(3);
-  last.finish(ok());
-  await tick();
-  expect(request).toHaveBeenCalledTimes(4);
-  expect(request.mock.calls[3][0]).toBe(USAGE_URLS.events);
+  expect(request.mock.calls[2][0]).toBe(USAGE_URLS.events);
 });
 
 test("another tab's Yes during policy never counts the pending view", async () => {
@@ -314,4 +333,212 @@ test("blocked cookies do not cause another question or an event", async () => {
   api().ready("page");
   expect(panel()).toBeFalsy();
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+const events = () =>
+  request.mock.calls.filter(([url]) => url === USAGE_URLS.events);
+
+test("repair: a fast No response must wait for a slow Yes", async () => {
+  await start();
+  const slow = deferred();
+  request.mockReturnValueOnce(slow.response);
+  click("Yes");
+  click("No");
+  await tick();
+  expect(request).toHaveBeenCalledTimes(2);
+  slow.finish(ok());
+  await tick();
+  expect(currentPermission()).toBe("no");
+  expect(document.cookie).not.toContain(VISITOR_COOKIE);
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("repair: a pending No finishes before a later Yes", async () => {
+  await start();
+  const slow = deferred();
+  request.mockReturnValueOnce(slow.response);
+  click("No");
+  api().openChoices();
+  click("Yes");
+  expect(request).toHaveBeenCalledTimes(2);
+  slow.finish(ok());
+  await tick();
+  expect(currentPermission()).toBe("yes");
+  expect(document.cookie).toContain(VISITOR_COOKIE);
+});
+
+test("repair: a hung Yes aborts and releases No after eight seconds", async () => {
+  await start();
+  vi.useFakeTimers();
+  request.mockReturnValueOnce(deferred().response);
+  click("Yes");
+  click("No");
+  await vi.advanceTimersByTimeAsync(7999);
+  expect(request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(currentPermission()).toBe("no");
+});
+
+test("repair: two tabs share a lock until the response cookies arrive", async () => {
+  let tail = Promise.resolve();
+  const lock = vi.fn((_name: string, work: () => Promise<void>) => {
+    tail = tail.then(work);
+    return tail;
+  });
+  vi.stubGlobal("navigator", { locks: { request: lock } });
+  await start();
+  const first = api();
+  delete window.policyengineUsage;
+  vi.resetModules();
+  await start();
+  const slow = deferred();
+  request.mockReturnValueOnce(slow.response);
+  first.openChoices();
+  first.ready("page");
+  click("Yes");
+  await tick();
+  api().openChoices();
+  click("No");
+  await tick();
+  expect(currentPermission()).toBe("no");
+  expect(request).toHaveBeenCalledTimes(3);
+  slow.finish(ok());
+  await tail;
+  await tick();
+  expect(lock).toHaveBeenCalledTimes(3);
+  expect(lock.mock.calls[0][0]).toBe(lock.mock.calls[1][0]);
+  expect(lock.mock.calls[2][0]).toBe(lock.mock.calls[0][0]);
+  expect(events()).toHaveLength(0);
+  expect(currentPermission()).toBe("no");
+  expect(document.cookie).not.toContain(VISITOR_COOKIE);
+});
+
+test("repair: Yes, Yes, No, Yes counts one ready once", async () => {
+  await start();
+  api().ready("page");
+  for (const label of ["Yes", "Yes", "No", "Yes"]) {
+    api().openChoices();
+    click(label);
+    await tick();
+  }
+  expect(events()).toHaveLength(1);
+});
+
+test("repair: navigation without ready invalidates the open view", async () => {
+  await start();
+  api().ready("page");
+  history.pushState(null, "", "/uk");
+  click("Yes");
+  await tick();
+  expect(events()).toHaveLength(0);
+});
+
+test("repair: failed retries restore No and announce each failure", async () => {
+  saveChoice("no");
+  await start();
+  api().openChoices();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    request.mockRejectedValueOnce(new Error());
+    click("Yes");
+    expect(panel()?.textContent).not.toContain("try again");
+    await tick();
+    expect(currentPermission()).toBe("no");
+    expect(panel()?.textContent).toContain("You said no.");
+    expect(panel()?.textContent).toContain("try again");
+  }
+});
+
+test("repair: another tab can allow the next screen after a failure", async () => {
+  await start();
+  request.mockRejectedValueOnce(new Error());
+  click("Yes");
+  await tick();
+  saveChoice("yes");
+  window.dispatchEvent(new Event("focus"));
+  expect(events()).toHaveLength(0);
+  api().ready("page");
+  expect(events()).toHaveLength(1);
+});
+
+test("repair: blocked storage gets an accurate announcement", async () => {
+  vi.spyOn(document, "cookie", "set").mockImplementation(() => {});
+  await start();
+  click("Yes");
+  await tick();
+  expect(root()?.querySelector("[role=status]")?.textContent).toBe(
+    "Your browser didn't keep your answer, so we won't count your visits.",
+  );
+});
+
+test("repair: prerender waits for activation", async () => {
+  Object.defineProperty(document, "prerendering", {
+    configurable: true,
+    value: true,
+  });
+  try {
+    await start();
+    expect(api()).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(document, "prerendering");
+  }
+  document.dispatchEvent(new Event("prerenderingchange"));
+  await tick();
+  expect(panel()).toBeTruthy();
+});
+
+test("repair: nothing mounts while the parser is loading", async () => {
+  const state = vi
+    .spyOn(document, "readyState", "get")
+    .mockReturnValue("loading");
+  await start();
+  openCookieChoices();
+  expect(document.body.childElementCount).toBe(0);
+  state.mockReturnValue("interactive");
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  await tick();
+  expect(panel()?.textContent).toContain("Cookie choices");
+});
+
+test("repair: choices requested before the script can decline during policy", async () => {
+  saveChoice("yes");
+  openCookieChoices();
+  const slow = deferred();
+  request.mockReturnValueOnce(slow.response);
+  await start();
+  expect(panel()?.textContent).toContain("You said yes.");
+  click("No");
+  expect(currentPermission()).toBe("no");
+  expect(request).toHaveBeenCalledTimes(2);
+  slow.finish(Response.json(policy));
+  await tick();
+  expect(panel()).toBeFalsy();
+});
+
+test("repair: Yes waits for policy and runs once enabled", async () => {
+  const slow = deferred();
+  request.mockReturnValueOnce(slow.response);
+  await start();
+  api().openChoices();
+  click("Yes");
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(currentPermission()).toBe("ask");
+  slow.finish(Response.json(policy));
+  await tick();
+  expect(currentPermission()).toBe("yes");
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test("repair: policy timeout cancels pending Yes and shows off", async () => {
+  vi.useFakeTimers();
+  request.mockReturnValueOnce(deferred().response);
+  await import("@/lib/usage/browser");
+  api().openChoices();
+  click("Yes");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(panel()?.textContent).toContain("We aren't counting");
+  expect(request).toHaveBeenCalledTimes(1);
 });

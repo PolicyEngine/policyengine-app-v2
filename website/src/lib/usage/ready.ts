@@ -3,6 +3,7 @@ import type { PolicyEngineUsage, Surface } from "./contract";
 declare global {
   interface Window {
     policyengineUsage?: PolicyEngineUsage;
+    policyengineChoicesPending?: boolean;
     policyengineUsagePending?: { surface: Surface; pathname: string };
   }
 }
@@ -15,5 +16,7 @@ export function usageReady(surface: Surface) {
 }
 
 export function openCookieChoices() {
-  if (typeof window !== "undefined") window.policyengineUsage?.openChoices();
+  if (typeof window === "undefined") return;
+  if (window.policyengineUsage) window.policyengineUsage.openChoices();
+  else window.policyengineChoicesPending = true;
 }

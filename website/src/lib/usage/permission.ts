@@ -33,8 +33,10 @@ export function clearLegacyCookies() {
   }
 }
 
-export function saveChoice(answer: StoredChoice["answer"]) {
-  const lastDay = lastDayOf(new Date());
+export function saveChoice(
+  answer: StoredChoice["answer"],
+  lastDay = lastDayOf(new Date()),
+) {
   const value = formatChoice({ purpose: PURPOSE, answer, lastDay });
   const expires = new Date(lastDay + "T23:59:59Z").toUTCString();
   write(`${CHOICE_COOKIE}=${value}${attributes}; Expires=${expires}`);
@@ -44,15 +46,18 @@ export function clearChoice() {
   write(CHOICE_COOKIE + "=; Max-Age=0" + attributes);
 }
 
-export function currentPermission() {
-  let value;
+export function storedChoice() {
   try {
-    value = readCookie(document.cookie, CHOICE_COOKIE);
+    const value = readCookie(document.cookie, CHOICE_COOKIE);
+    return value ? parseChoice(value) : null;
   } catch {
-    value = null;
+    return null;
   }
+}
+
+export function currentPermission() {
   return permission({
-    choice: value ? parseChoice(value) : null,
+    choice: storedChoice(),
     purpose: PURPOSE,
     today: new Date().toISOString().slice(0, 10),
     privacySignal: privacySignal(),
