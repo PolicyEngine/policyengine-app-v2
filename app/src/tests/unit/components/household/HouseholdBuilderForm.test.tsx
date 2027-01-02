@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import HouseholdBuilderForm, {
@@ -6,6 +7,11 @@ import HouseholdBuilderForm, {
 } from '@/components/household/HouseholdBuilderForm';
 import { newV3Household } from '@/libs/flagship/householdReport';
 import { Household } from '@/models/Household';
+import {
+  haveSameStoredContent,
+  householdToV2CreateBody,
+  wouldStoreSameContent,
+} from '@/models/household/v2DocumentCodec';
 import {
   LOADED_US_BUILDER_METADATA,
   SPM_CHOICE_STAND_IN,
@@ -814,5 +820,120 @@ describe('rankVariablesBySearch', () => {
 
   test('given no match then the list is empty', () => {
     expect(rankVariablesBySearch(VARIABLES, 'pension')).toEqual([]);
+  });
+});
+
+describe('free text household inputs', () => {
+  function setup(country: 'us' | 'uk' = 'us') {
+    const initial =
+      country === 'us'
+        ? householdInState(NEW_YORK_COUNTY.state).withSPM(NATIONAL_SPM)
+        : Household.starter('uk', YEAR);
+    const base =
+      country === 'us' ? US_BUILDER_METADATA_WITH_STATES : UK_BUILDER_METADATA_WITH_PLACES;
+    const text = { valueType: 'str', isInputVariable: true };
+    const metadata = {
+      ...base,
+      variables: {
+        ...base.variables,
+        zip_code: {
+          ...text,
+          name: 'zip_code',
+          label: 'ZIP code',
+          entity: 'household',
+          defaultValue: null,
+        },
+        reference: { ...text, name: 'reference', label: 'Reference', entity: 'person' },
+      },
+    };
+    const changed = vi.fn();
+    function Builder() {
+      const [household, setHousehold] = useState(initial);
+      return (
+        <HouseholdBuilderForm
+          household={household}
+          metadata={metadata}
+          year={YEAR}
+          maritalStatus="single"
+          numChildren={0}
+          basicPersonFields={['age', 'employment_income']}
+          basicNonPersonFields={country === 'us' ? ['state_name'] : ['region']}
+          labelInputs
+          searchByEntity
+          onChange={(next) => {
+            changed(next);
+            setHousehold(next);
+          }}
+          onMaritalStatusChange={vi.fn()}
+          onNumChildrenChange={vi.fn()}
+        />
+      );
+    }
+    render(<Builder />);
+    const user = userEvent.setup();
+    const search = async () => {
+      const name = country === 'us' ? 'Add variable to your household' : 'Add variable to you';
+      await user.click(screen.getByRole('button', { name }));
+      await user.type(
+        screen.getByPlaceholderText(/Search for a variable/),
+        country === 'us' ? 'zip' : 'ref'
+      );
+    };
+    return { initial, user, search, current: () => changed.mock.lastCall?.[0] as Household };
+  }
+
+  test('a null default opens an empty row and only entered text is sent or saved', async () => {
+    const { initial, user, search, current } = setup();
+    await search();
+    await user.click(screen.getByRole('option', { name: /ZIP code/i }));
+    expect(screen.queryByPlaceholderText(/Search for a variable/)).toBeNull();
+    const zip = screen.getByRole('textbox', { name: /ZIP code/i });
+    expect(zip).toHaveValue('');
+    expect(current().toV1CreationPayload()).toEqual(initial.toV1CreationPayload());
+    expect(householdToV2CreateBody(current())).toEqual(householdToV2CreateBody(initial));
+    expect(haveSameStoredContent(current(), initial)).toBe(true);
+    expect(wouldStoreSameContent(current(), initial)).toBe(true);
+    expect(current().toPythonPackage()).toEqual(initial.toPythonPackage());
+
+    await user.type(zip, '02139{Enter}');
+    expect(current().toV1CreationPayload().data.households?.['your household'].zip_code).toEqual({
+      [YEAR]: '02139',
+    });
+    expect(wouldStoreSameContent(current(), initial)).toBe(false);
+    await user.clear(zip);
+    await user.tab();
+    expect(householdToV2CreateBody(current())).toEqual(householdToV2CreateBody(initial));
+    await search();
+    expect(screen.queryByRole('option', { name: /ZIP code/i })).toBeNull();
+  });
+
+  test('moving removes even an empty ZIP code and makes it available again', async () => {
+    allowSharedSelectPointerEvents();
+    const { user, search } = setup();
+    await search();
+    await user.click(screen.getByRole('option', { name: /ZIP code/i }));
+    await user.click(screen.getByRole('combobox', { name: 'State' }));
+    await user.click(await screen.findByRole('option', { name: 'California' }));
+    expect(screen.queryByRole('textbox', { name: /ZIP code/i })).toBeNull();
+    await search();
+    expect(screen.getByRole('option', { name: /ZIP code/i })).toBeVisible();
+  });
+
+  test('a UK person input without a default can be left empty, edited and removed', async () => {
+    const { initial, user, search, current } = setup('uk');
+    await search();
+    await user.click(screen.getByRole('option', { name: /Reference/ }));
+    const input = screen.getByRole('textbox', { name: /Reference, you/i });
+    expect(input).toHaveValue('');
+    expect(current().toPythonPackage()).toEqual(initial.toPythonPackage());
+    expect(householdToV2CreateBody(current())).toEqual(householdToV2CreateBody(initial));
+    await user.type(input, 'AB12{Enter}');
+    expect(current().toPythonPackage().people.you.reference).toEqual({ [YEAR]: 'AB12' });
+    await user.clear(input);
+    await user.tab();
+    await user.click(
+      within(screen.getByRole('region', { name: 'People' })).getByRole('button', { name: '' })
+    );
+    expect(current().getPersonLevelVariables('you')).not.toContain('reference');
   });
 });
