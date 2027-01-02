@@ -128,7 +128,7 @@ const VERIFICATION_COPY: Record<NonNullable<BillValidation['verification']>['ove
   unverifiable: 'Sources could not be independently re-verified',
 };
 
-/** A link to an estimate's source, under its name. */
+/** A link to an estimate's source, under its name, in a new tab. */
 function ReadSource({ href }: { href: string }) {
   return (
     <CellNote>
@@ -139,6 +139,7 @@ function ReadSource({ href }: { href: string }) {
         style={{ ...linkStyle, fontSize: typography.fontSize.xs }}
       >
         Read source
+        <span className="tw:sr-only"> (opens in a new tab)</span>
       </a>
     </CellNote>
   );
@@ -149,6 +150,10 @@ function ReadSource({ href }: { href: string }) {
  * the range verdict and what the pipeline noted about the comparison.
  * A fiscal note stored without a single estimate still names and links
  * its source: under the accepted range it sets, or in a row of its own.
+ * The review's comparison rows leave out a finding with no amount, so a
+ * fiscal note without one keeps its own row beside them; only a row that
+ * is the note takes its place. The range stays while the chip under the
+ * table gives a verdict on it.
  */
 export function BillExternalEstimates({
   billId,
@@ -162,15 +167,28 @@ export function BillExternalEstimates({
   const claims = claimsFromBillValidation(billId, validation);
   const symbol = currencySymbol(useCurrentCountry());
   const peEstimate = validation.peEstimate;
+  const comparisons = validation.comparisons ?? [];
+  // Beside the review's comparison rows, each row's gap takes the range's
+  // place, unless the chip under the table gives a verdict on the range.
   const range =
-    typeof validation.targetRangeLow === 'number' && typeof validation.targetRangeHigh === 'number'
+    (comparisons.length === 0 || validation.withinRange !== undefined) &&
+    typeof validation.targetRangeLow === 'number' &&
+    typeof validation.targetRangeHigh === 'number'
       ? [validation.targetRangeLow, validation.targetRangeHigh].sort((a, b) => a - b)
       : null;
   const noteSource = validation.fiscalNoteSource?.trim();
   // An empty stored link is no link.
   const noteUrl = validation.fiscalNoteUrl?.trim() || undefined;
+  // A comparison row is the fiscal note when it says so or links the same page.
+  const noteInComparisons = comparisons.some(
+    (comparison) =>
+      comparison.kind === 'fiscal_note' ||
+      (noteUrl !== undefined && comparison.url?.trim() === noteUrl)
+  );
   const noteWithoutEstimate =
-    typeof validation.fiscalNoteEstimate !== 'number' && Boolean(noteUrl || noteSource);
+    !noteInComparisons &&
+    typeof validation.fiscalNoteEstimate !== 'number' &&
+    Boolean(noteUrl || noteSource);
   return (
     <Stack style={{ gap: spacing.md }}>
       <EvidenceTable label="Estimates for this bill" columns={['Source', 'Estimate', 'Gap']}>
@@ -192,7 +210,11 @@ export function BillExternalEstimates({
               {claim.context && <CellNote>{claim.context}</CellNote>}
               {claim.sourceUrl && <ReadSource href={claim.sourceUrl} />}
             </th>
-            <td style={numberCellStyle}>{compactMoney(claim.externalValue, symbol)}</td>
+            <td style={numberCellStyle}>
+              {compactMoney(claim.externalValue, symbol)}
+              {/* Without a window, nothing else says this total covers several years. */}
+              {claim.multiYear && !claim.window && <CellNote>Multi-year total</CellNote>}
+            </td>
             <td style={numberCellStyle}>
               {claim.multiYear
                 ? 'Multi-year, not compared'

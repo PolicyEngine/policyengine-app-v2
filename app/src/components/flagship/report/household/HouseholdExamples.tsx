@@ -22,6 +22,23 @@ export function netIncomeChangeText(change: number, countryId: CountryId): strin
   return Math.round(change) === 0 ? 'No change' : `${signedMoney(change, countryId)} a year`;
 }
 
+/**
+ * Why the household builder's results can differ from a card's: it runs an
+ * example in the report's year, and a US one on national poverty
+ * thresholds (see householdFromExample). The year is named only when it
+ * may differ from the examples'; null when nothing differs.
+ */
+export function householdBuilderNote(countryId: CountryId, sameYear = false): string | null {
+  if (countryId === 'us') {
+    return sameYear
+      ? 'The household builder uses national poverty thresholds, so its results may differ from these cards.'
+      : 'The household builder uses the report’s year and national poverty thresholds, so its results may differ from these cards.';
+  }
+  return sameYear
+    ? null
+    : 'The household builder uses the report’s year, so its results may differ from these cards.';
+}
+
 /** The model as a footnote names it; a bare version is the country model's. */
 function modelLabel(modelVersion: string | undefined, countryId: CountryId): string | undefined {
   if (!modelVersion) {
@@ -281,11 +298,14 @@ function ExampleCard({
 export default function HouseholdExamples({
   examples,
   countryId,
+  year,
   openable,
   onOpen,
 }: {
   examples: BillHouseholdExamples;
   countryId: CountryId;
+  /** The report's year, which the household builder runs an example in. */
+  year?: string;
   /** The examples the household builder can open, by id; none when unset. */
   openable?: ReadonlySet<string>;
   onOpen?: (example: HouseholdExample) => void;
@@ -297,6 +317,11 @@ export default function HouseholdExamples({
   const footnote = [String(examples.year), modelLabel(examples.modelVersion, countryId)]
     .filter(Boolean)
     .join(', ');
+  const anyOpenable =
+    Boolean(onOpen) && examples.examples.some((example) => openable?.has(example.id));
+  const builderNote = anyOpenable
+    ? householdBuilderNote(countryId, year === String(examples.year))
+    : null;
   return (
     <section
       aria-labelledby="household-examples"
@@ -342,6 +367,11 @@ export default function HouseholdExamples({
           ))}
         </div>
       </div>
+      {builderNote && (
+        <p style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+          {builderNote}
+        </p>
+      )}
     </section>
   );
 }

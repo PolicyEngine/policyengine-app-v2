@@ -13,6 +13,7 @@ import { US_STATES_TOPOJSON_PATH } from '@/components/flagship/trackedBills/Sess
 import { useAppLocation } from '@/contexts/LocationContext';
 import TrackedBillsPage from '@/pages/flagship/TrackedBills.page';
 import { MOCK_STATES_GEOMETRY } from '@/tests/fixtures/components/flagship/trackedBills/sessionMapMocks';
+import { ARCHIVE_YEAR_SESSION } from '@/tests/fixtures/libs/flagship/stateSessionsMocks';
 import {
   FEDERAL_ARCHIVE_BILL,
   GA_2027_BILL,
@@ -74,8 +75,8 @@ function renderSection(path = '/us/bills', countryId = 'us') {
 
 const location = () => screen.getByRole('status', { name: 'Location' });
 const sectionHeader = (name: RegExp) => screen.findByRole('button', { name });
-const mapState = (name: string) =>
-  screen.findByRole('button', { name: new RegExp(`^${name}:`) }, MAP_TIMEOUT);
+/** A state's button on the map, named by the state alone. */
+const mapState = (name: string) => screen.findByRole('button', { name }, MAP_TIMEOUT);
 const listedTitles = () =>
   within(screen.getByRole('list', { name: 'Bills analyzed' }))
     .getAllByRole('listitem')
@@ -204,8 +205,10 @@ describe('TrackedBillsPage', () => {
       act(() => georgia.focus());
 
       // Then
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('In session · Day 23 of 88');
-      expect(georgia).toHaveAccessibleName('Georgia: in session, day 23 of 88, 2 analyses');
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip).toHaveTextContent('In session · Day 23 of 88');
+      expect(georgia).toHaveAttribute('aria-describedby', tooltip.id);
+      expect(await mapState('New York')).not.toHaveAttribute('aria-describedby');
 
       // When
       await user.keyboard('{Enter}');
@@ -213,6 +216,46 @@ describe('TrackedBillsPage', () => {
       // Then
       expect(location()).toHaveTextContent('state=ga');
       expect(georgia).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('given a state on the map is focused then its name is the state alone and the tooltip describes the rest once', async () => {
+      // Given
+      renderSection();
+      const georgia = await mapState('Georgia');
+
+      // When
+      act(() => georgia.focus());
+
+      // Then
+      await screen.findByRole('tooltip');
+      expect(georgia).toHaveAccessibleName('Georgia');
+      expect(georgia).toHaveAccessibleDescription('In session · Day 23 of 88 2 analyses');
+      expect(georgia).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    test('given a state with no analyses in the archive is focused then its tooltip says it has no earlier analyses', async () => {
+      // Given
+      renderSection('/us/bills?session=archive&view=map');
+      const georgia = await mapState('Georgia');
+
+      // When
+      act(() => georgia.focus());
+
+      // Then
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('No earlier analyses');
+    });
+
+    test("given a state's session then its source link says it opens in a new tab", async () => {
+      // When
+      renderSection('/us/bills?session=2027&view=map&state=ga');
+
+      // Then
+      const panel = await screen.findByRole('region', { name: 'Georgia' });
+      const source = within(panel).getByRole('link', {
+        name: 'Session dates: source (opens in a new tab)',
+      });
+      expect(source).toHaveAttribute('href', 'https://www.legis.ga.gov/');
+      expect(source).toHaveAttribute('target', '_blank');
     });
 
     test('given a state with no analyses is selected then the panel says so and offers to request one', async () => {
@@ -255,9 +298,10 @@ describe('TrackedBillsPage', () => {
           .getAllByRole('button')
           .map((chip) => chip.textContent)
       ).toEqual(['GA (Georgia) 2 analyses', 'NY (New York) 1 analysis']);
-      expect(await mapState('District of Columbia')).toHaveAccessibleName(
-        'District of Columbia: meets year-round, convened Jan 2, no analyses'
-      );
+      const dc = await mapState('District of Columbia');
+      act(() => dc.focus());
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+      expect(dc).toHaveAccessibleDescription('Meets year-round · Convened Jan 2 No analyses yet');
 
       // When
       await user.click(within(chips).getByRole('button', { name: /^NY \(New York\)/ }));
@@ -286,6 +330,36 @@ describe('TrackedBillsPage', () => {
         'href',
         `/us/report/bill/${FEDERAL_ARCHIVE_BILL.id}`
       );
+    });
+
+    test('given a state in the archive then its panel lists the earlier analyses with no session of their own', async () => {
+      // When
+      renderSection('/us/bills?session=archive&view=map&state=ut');
+
+      // Then
+      const panel = await screen.findByRole('region', { name: 'Utah' });
+      expect(within(panel).getByText('Earlier analyses')).toBeInTheDocument();
+      expect(within(panel).queryByText(ARCHIVE_YEAR_SESSION.name)).not.toBeInTheDocument();
+      expect(within(panel).queryByText('Dates')).not.toBeInTheDocument();
+      expect(within(panel).queryByText('No carryover')).not.toBeInTheDocument();
+      expect(within(panel).getByRole('link', { name: UT_ARCHIVE_BILL.title })).toHaveAttribute(
+        'href',
+        `/us/report/bill/${UT_ARCHIVE_BILL.id}`
+      );
+    });
+
+    test('given a state with no earlier analyses in the archive then the panel says so and asks for no request', async () => {
+      // When
+      renderSection('/us/bills?session=archive&view=map&state=ga');
+
+      // Then
+      const panel = await screen.findByRole('region', { name: 'Georgia' });
+      expect(
+        within(panel).getByText('No earlier PolicyEngine analyses of Georgia’s bills.')
+      ).toBeInTheDocument();
+      expect(
+        within(panel).queryByRole('link', { name: 'Request an analysis' })
+      ).not.toBeInTheDocument();
     });
 
     test('given the state picker then picking a state selects it on the map', async () => {

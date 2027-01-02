@@ -248,6 +248,8 @@ export interface ValidationClaim {
   notes?: string;
   /** A short line under the source: its tier and period ("Official · FY2028"). */
   context?: string;
+  /** The period the external estimate covers, when the review recorded it ("FY2028"). */
+  window?: string;
   /**
    * The external estimate covers several years while PolicyEngine's covers
    * one, so the two are not compared: no ratio and no gap.
@@ -324,6 +326,7 @@ export function claimsFromBillValidation(
             : undefined,
         notes: comparison.note,
         context: comparisonContext(comparison),
+        ...(comparison.window ? { window: comparison.window } : {}),
         ...(multiYear ? { multiYear } : {}),
       };
     });

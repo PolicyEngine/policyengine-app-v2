@@ -9,6 +9,12 @@ import {
 } from '@/components/flagship/ValidationPanel';
 import { SCORECARD_COMPARISON_URL, type ScorecardMatches } from '@/libs/flagship/modelValidation';
 import {
+  FISCAL_NOTE_PAGE_COMPARISON,
+  LINK_ONLY_FISCAL_NOTE,
+  RANGE_ONLY_FISCAL_NOTE,
+  THINK_TANK_COMPARISON,
+} from '@/tests/fixtures/components/flagship/validationPanelMocks';
+import {
   NATIONWIDE,
   REFUNDABLE_CTC_MAX_PATH,
   REPORT_4332_CLAIMS,
@@ -23,6 +29,9 @@ import {
 } from '@/tests/fixtures/libs/flagship/comparisonRelevanceMocks';
 import { utahBaselineClaim } from '@/tests/fixtures/libs/flagship/scorecardComparisonMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
+
+/** A source link's name: the screen-reader cue says it opens a new tab. */
+const READ_SOURCE = 'Read source (opens in a new tab)';
 
 const mockScorecardMatchesForPaths = vi.fn<(paths: string[]) => Promise<ScorecardMatches | null>>();
 
@@ -85,17 +94,6 @@ const SNAP_AND_CTC_TRACK_RECORD: ScorecardMatches = {
       policyengineVariables: ['refundable_ctc'],
     },
   ],
-};
-
-/** A fiscal note stored as a range with its source and link, but no point estimate. */
-const RANGE_ONLY_FISCAL_NOTE: BillValidation = {
-  peEstimate: -800_583_615,
-  fiscalNoteSource: 'GA Dept. of Audits & Accounts / OPB',
-  fiscalNoteUrl: 'https://opb.georgia.gov/fiscal-notes/hb1001',
-  targetRangeLow: -840_000_000,
-  targetRangeHigh: -680_000_000,
-  withinRange: true,
-  differencePct: 5.3,
 };
 
 describe('BillExternalEstimates', () => {
@@ -188,6 +186,178 @@ describe('BillExternalEstimates', () => {
     expect(cells('GA HB 1015')).toEqual(['-$100.0M', '—']);
   });
 
+  test('given a multi-year row with no window then its estimate is marked as a multi-year total', () => {
+    // Given
+    const validation = {
+      peEstimate: -500_000_000,
+      comparisons: [
+        {
+          source: 'Georgia Department of Audits and Accounts',
+          tier: 'official',
+          kind: 'fiscal_note',
+          estimate: -5_000_000_000,
+          peEstimate: -500_000_000,
+          multiYear: true,
+        },
+      ],
+    };
+
+    // When
+    render(<BillExternalEstimates billId="ga-hb111-2027" validation={validation} />);
+
+    // Then
+    const row = within(screen.getByRole('table', { name: 'Estimates for this bill' })).getByRole(
+      'row',
+      { name: /^Georgia Department/ }
+    );
+    const [estimate, gap] = within(row).getAllByRole('cell');
+    expect(within(estimate).getByText('Multi-year total')).toBeInTheDocument();
+    expect(gap).toHaveTextContent('Multi-year, not compared');
+  });
+
+  test('given a multi-year row with a window then the window says so and the estimate is not marked again', () => {
+    // When
+    render(
+      <BillExternalEstimates
+        billId="ga-hb111-2027"
+        validation={{
+          peEstimate: -500_000_000,
+          comparisons: [
+            {
+              source: 'Georgia Department of Audits and Accounts',
+              tier: 'official',
+              estimate: -5_000_000_000,
+              window: 'FY2028-FY2037',
+              multiYear: true,
+            },
+          ],
+        }}
+      />
+    );
+
+    // Then
+    expect(screen.getByText('Official · FY2028-FY2037')).toBeInTheDocument();
+    expect(screen.queryByText('Multi-year total')).not.toBeInTheDocument();
+  });
+
+  test('given comparison rows and a fiscal note in the older fields then the note shows once, in the comparison rows', () => {
+    // Given: the older fields hold the note's source, link and range, as ga-hb1001 stores them.
+    const validation: BillValidation = {
+      ...RANGE_ONLY_FISCAL_NOTE,
+      comparisons: [
+        {
+          source: RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!,
+          tier: 'official',
+          kind: 'fiscal_note',
+          estimate: -760_000_000,
+          window: 'FY2028',
+          peEstimate: -800_583_615,
+          url: RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl,
+        },
+      ],
+    };
+
+    // When
+    render(<BillExternalEstimates billId="ga-hb1001" validation={validation} />);
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Estimates for this bill' });
+    expect(within(table).getAllByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)).toHaveLength(1);
+    expect(within(table).getAllByRole('link', { name: READ_SOURCE })).toHaveLength(1);
+    expect(within(table).queryByText('No estimate')).not.toBeInTheDocument();
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((header) => header.textContent)
+    ).toEqual([
+      'PolicyEngine',
+      `${RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource}Official · FY2028Read source (opens in a new tab)`,
+      'Accepted range',
+    ]);
+  });
+
+  test('given a comparison row that links the fiscal note’s page then the note shows once', () => {
+    // When
+    render(
+      <BillExternalEstimates
+        billId="ga-hb1001"
+        validation={{ ...LINK_ONLY_FISCAL_NOTE, comparisons: [FISCAL_NOTE_PAGE_COMPARISON] }}
+      />
+    );
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Estimates for this bill' });
+    expect(
+      within(table).queryByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)
+    ).not.toBeInTheDocument();
+    expect(within(table).queryByText('No estimate')).not.toBeInTheDocument();
+    expect(within(table).getAllByRole('link', { name: READ_SOURCE })).toHaveLength(1);
+  });
+
+  test('given a range-only fiscal note and a comparison row that is not the note then the range still names and links the note', () => {
+    // Given: the review's rows leave out a note with no single figure.
+    const validation: BillValidation = {
+      ...RANGE_ONLY_FISCAL_NOTE,
+      comparisons: [THINK_TANK_COMPARISON],
+    };
+
+    // When
+    render(<BillExternalEstimates billId="ga-hb1001" validation={validation} />);
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Estimates for this bill' });
+    expect(
+      within(table).getByRole('row', { name: new RegExp(`^${THINK_TANK_COMPARISON.source}`) })
+    ).toBeInTheDocument();
+    const range = within(table).getByRole('row', { name: /^Accepted range/ });
+    expect(within(range).getByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)).toBeInTheDocument();
+    expect(within(range).getByRole('link', { name: READ_SOURCE })).toHaveAttribute(
+      'href',
+      RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl
+    );
+    expect(screen.getByText('Within fiscal-note range · Δ 5.3%')).toBeInTheDocument();
+  });
+
+  test('given a fiscal note with a link and no figure beside a comparison row that is not the note then the note keeps its own row', () => {
+    // When
+    render(
+      <BillExternalEstimates
+        billId="ga-hb1001"
+        validation={{ ...LINK_ONLY_FISCAL_NOTE, comparisons: [THINK_TANK_COMPARISON] }}
+      />
+    );
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Estimates for this bill' });
+    const row = within(table).getByRole('row', {
+      name: new RegExp(`^${RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource}`),
+    });
+    expect(within(row).getByText('No estimate')).toBeInTheDocument();
+    expect(within(row).getByRole('link', { name: READ_SOURCE })).toHaveAttribute(
+      'href',
+      RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl
+    );
+  });
+
+  test('given comparison rows and a range with no verdict then the rows take the range’s place', () => {
+    // When
+    render(
+      <BillExternalEstimates
+        billId="ga-hb1001"
+        validation={{
+          ...RANGE_ONLY_FISCAL_NOTE,
+          withinRange: undefined,
+          differencePct: undefined,
+          comparisons: [THINK_TANK_COMPARISON],
+        }}
+      />
+    );
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Estimates for this bill' });
+    expect(within(table).queryByRole('row', { name: /^Accepted range/ })).not.toBeInTheDocument();
+  });
+
   test('given a fiscal note with a range and no point estimate then the range names and links it', () => {
     // As ga-hb1001 stores it: the note's range, its source and its link, no single number.
     render(<BillExternalEstimates billId="ga-hb1001" validation={RANGE_ONLY_FISCAL_NOTE} />);
@@ -195,7 +365,7 @@ describe('BillExternalEstimates', () => {
     const table = screen.getByRole('table', { name: 'Estimates for this bill' });
     const range = within(table).getByRole('row', { name: /^Accepted range/ });
     expect(within(range).getByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)).toBeInTheDocument();
-    expect(within(range).getByRole('link', { name: 'Read source' })).toHaveAttribute(
+    expect(within(range).getByRole('link', { name: READ_SOURCE })).toHaveAttribute(
       'href',
       RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl
     );
@@ -203,16 +373,7 @@ describe('BillExternalEstimates', () => {
   });
 
   test('given a fiscal note with a link and no estimate or range then a row still links it', () => {
-    render(
-      <BillExternalEstimates
-        billId="ga-hb1001"
-        validation={{
-          ...RANGE_ONLY_FISCAL_NOTE,
-          targetRangeLow: undefined,
-          targetRangeHigh: undefined,
-        }}
-      />
-    );
+    render(<BillExternalEstimates billId="ga-hb1001" validation={LINK_ONLY_FISCAL_NOTE} />);
 
     const table = screen.getByRole('table', { name: 'Estimates for this bill' });
     const row = within(table).getByRole('row', {
@@ -223,7 +384,7 @@ describe('BillExternalEstimates', () => {
         .getAllByRole('cell')
         .map((cell) => cell.textContent)
     ).toEqual(['No estimate', '—']);
-    expect(within(row).getByRole('link', { name: 'Read source' })).toHaveAttribute(
+    expect(within(row).getByRole('link', { name: READ_SOURCE })).toHaveAttribute(
       'href',
       RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl
     );

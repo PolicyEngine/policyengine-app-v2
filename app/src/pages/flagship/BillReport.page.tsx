@@ -93,13 +93,14 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
                 color: colors.text.secondary,
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 2,
+                gap: spacing.xs,
                 fontSize: typography.fontSize.xs,
                 fontFamily: typography.fontFamily.primary,
               }}
             >
               Bill text
-              <IconExternalLink size={11} />
+              <IconExternalLink size={11} aria-hidden />
+              <span className="tw:sr-only"> (opens in a new tab)</span>
             </a>
           )}
           {approvedReport && (
@@ -110,7 +111,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
                 color: colors.text.secondary,
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 2,
+                gap: spacing.xs,
                 fontSize: typography.fontSize.xs,
                 fontFamily: typography.fontFamily.primary,
               }}

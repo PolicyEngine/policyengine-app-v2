@@ -625,6 +625,7 @@ export default function ReportView({
                       <HouseholdExamples
                         examples={householdExamples}
                         countryId={countryId}
+                        year={year}
                         openable={openableExampleIds}
                         onOpen={openHouseholdExample}
                       />

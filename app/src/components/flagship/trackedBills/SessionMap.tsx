@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ComposableMap, Geographies, Geography } from 'react-simple-maps';
 import { STATE_NAMES } from '@/api/billFeed';
 import { Text } from '@/components/ui';
@@ -51,6 +51,13 @@ const MARKER_OFFSETS: Record<string, [number, number]> = {
   MD: [42, 22],
 };
 const LEADER_MIN = 16;
+
+/**
+ * The count markers' and DC's label size. It is in the map's SVG units,
+ * which scale with the map's width, so the app's pixel font sizes do not
+ * apply to it.
+ */
+const MAP_LABEL_FONT_SIZE = 11;
 
 const FIPS_TO_CODE: Record<string, string> = Object.fromEntries(
   Object.entries(STATE_ABBREV_TO_FIPS)
@@ -110,24 +117,18 @@ export interface SessionMapProps {
   /** The selected state's uppercase code. */
   selected: string | null;
   onSelect: (code: string) => void;
+  /** The archive section, whose states have earlier analyses or none. */
+  archive?: boolean;
 }
 
-const analysesText = (count: number) =>
-  count > 0 ? `${count} ${count === 1 ? 'analysis' : 'analyses'}` : 'no analyses';
+const analysesText = (count: number) => `${count} ${count === 1 ? 'analysis' : 'analyses'}`;
 
-/** The state's button name: its name, status, where it stands and its analyses. */
-export function stateMapLabel(
-  code: string,
-  status: SessionStatus,
-  progress: string,
-  count: number
-): string {
-  const label = SESSION_STATUS_LABELS[status];
-  // Mid-sentence, so the first letter drops to lowercase ("Day 23" → "day 23"; "Jan" stays).
-  const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-  const detail = progress && progress !== label ? `, ${lower(progress)}` : '';
-  return `${STATE_NAMES[code] ?? code}: ${lower(label)}${detail}, ${analysesText(count)}`;
-}
+/**
+ * A state's button name: its name alone. The tooltip, its description
+ * while hovered or focused, gives its status, where it stands and its
+ * analyses, and aria-pressed says whether it is selected.
+ */
+const stateName = (code: string) => STATE_NAMES[code] ?? code;
 
 interface Hover {
   code: string;
@@ -143,7 +144,7 @@ function CountMarker({ count, x, y }: { count: number; x: number; y: number }) {
       <text
         textAnchor="middle"
         dominantBaseline="central"
-        fontSize={11}
+        fontSize={MAP_LABEL_FONT_SIZE}
         fontWeight={typography.fontWeight.bold}
         fontFamily={typography.fontFamily.primary}
         fill={colors.primary[800]}
@@ -168,9 +169,11 @@ export default function SessionMap({
   counts,
   selected,
   onSelect,
+  archive = false,
 }: SessionMapProps) {
   const { topology, failed } = useStatesTopology(US_STATES_TOPOJSON_PATH);
   const [hover, setHover] = useState<Hover | null>(null);
+  const tooltipId = useId();
 
   if (failed) {
     return (
@@ -199,6 +202,8 @@ export default function SessionMap({
     count: counts[code] ?? 0,
   });
   const hovered = hover ? { ...hover, ...describe(hover.code) } : null;
+  /** The hovered or focused state names the tooltip as its description. */
+  const describedBy = (code: string) => (hover?.code === code ? tooltipId : undefined);
 
   return (
     <div style={{ position: 'relative', width: '100%' }} onMouseLeave={() => setHover(null)}>
@@ -263,7 +268,8 @@ export default function SessionMap({
                       key={geo.rsmKey}
                       geography={geo}
                       role="button"
-                      aria-label={stateMapLabel(code, info.status, info.progress, info.count)}
+                      aria-label={stateName(code)}
+                      aria-describedby={describedBy(code)}
                       aria-pressed={selected === code}
                       onClick={() => onSelect(code)}
                       onKeyDown={(event) => activateOnKey(event, () => onSelect(code))}
@@ -348,7 +354,8 @@ export default function SessionMap({
                     <g
                       role="button"
                       tabIndex={0}
-                      aria-label={stateMapLabel('DC', dc.status, dc.progress, dc.count)}
+                      aria-label={stateName('DC')}
+                      aria-describedby={describedBy('DC')}
                       aria-pressed={selected === 'DC'}
                       transform={`translate(${dcCallout[0]}, ${dcCallout[1]})`}
                       onClick={() => onSelect('DC')}
@@ -375,7 +382,7 @@ export default function SessionMap({
                       <text
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize={11}
+                        fontSize={MAP_LABEL_FONT_SIZE}
                         fontWeight={typography.fontWeight.bold}
                         fontFamily={typography.fontFamily.primary}
                         fill={SESSION_STATUS_INK[dc.status]}
@@ -395,7 +402,7 @@ export default function SessionMap({
 
       {hovered && (
         <div
-          // Visual only: each state's button name already says all of this.
+          id={tooltipId}
           role="tooltip"
           style={{
             position: 'absolute',
@@ -414,8 +421,12 @@ export default function SessionMap({
             whiteSpace: 'nowrap',
           }}
         >
-          <div style={{ fontWeight: typography.fontWeight.semibold, color: colors.text.primary }}>
-            {STATE_NAMES[hovered.code] ?? hovered.code}
+          {/* The state's button name already says it, so its description leaves it out. */}
+          <div
+            aria-hidden
+            style={{ fontWeight: typography.fontWeight.semibold, color: colors.text.primary }}
+          >
+            {stateName(hovered.code)}
           </div>
           <div style={{ color: colors.text.secondary }}>
             {SESSION_STATUS_LABELS[hovered.status]}
@@ -424,7 +435,11 @@ export default function SessionMap({
               : ''}
           </div>
           <div style={{ color: colors.text.secondary }}>
-            {hovered.count > 0 ? analysesText(hovered.count) : 'No analyses yet'}
+            {hovered.count > 0
+              ? analysesText(hovered.count)
+              : archive
+                ? 'No earlier analyses'
+                : 'No analyses yet'}
           </div>
         </div>
       )}
