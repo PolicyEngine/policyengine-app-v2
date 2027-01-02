@@ -128,6 +128,12 @@ const nextConfig: NextConfig = {
         destination: "/us/aca-calc/:path*",
         permanent: true,
       },
+      // The calculator's repository name, which older links use.
+      {
+        source: "/us/salt-amt-calculator",
+        destination: "/us/salternative",
+        permanent: true,
+      },
       {
         source: "/pe84",
         destination: "/us/pe84",
