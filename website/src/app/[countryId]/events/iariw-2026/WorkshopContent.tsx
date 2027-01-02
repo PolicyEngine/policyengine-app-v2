@@ -1,6 +1,7 @@
 import HeroSection from "@/components/static/HeroSection";
 import { Container } from "@/components/ui/Container";
 import OptimisedImage from "@/components/ui/OptimisedImage";
+import { Button } from "@/components/ui/button";
 import { colors, spacing, typography } from "@/designTokens";
 
 export const REGISTRATION_FORM_URL =
@@ -229,31 +230,18 @@ export default function WorkshopContent() {
 
         <Section title="Register">
           <p style={{ ...bodyStyle, marginBottom: spacing.lg }}>
-            Registration is free and helps us plan the room and the coffee. If
-            the form does not load below,{" "}
+            Registration is free and helps us plan the room and the coffee. The
+            form opens in a new tab.
+          </p>
+          <Button size="lg" asChild>
             <a
               href={REGISTRATION_FORM_URL}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: colors.primary[600], fontWeight: 600 }}
             >
-              open it in a new tab
+              Open the registration form
             </a>
-            .
-          </p>
-          <iframe
-            src={`${REGISTRATION_FORM_URL}?embedded=true`}
-            title="Workshop registration form"
-            width="100%"
-            height="1500"
-            style={{
-              border: `1px solid ${colors.border.light}`,
-              borderRadius: "8px",
-              background: colors.white,
-            }}
-          >
-            Loading…
-          </iframe>
+          </Button>
         </Section>
 
         <Section title="Venue and access">

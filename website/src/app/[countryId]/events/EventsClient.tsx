@@ -45,6 +45,14 @@ interface PolicyEngineEvent {
   featured?: boolean;
 }
 
+/** The event whose recording is playing, if any. The page holds it. */
+interface PlayingProps {
+  playingEvent: PolicyEngineEvent | null;
+  setPlayingEvent: React.Dispatch<
+    React.SetStateAction<PolicyEngineEvent | null>
+  >;
+}
+
 const locationLabels: Record<string, string> = {
   all: "All",
   us: "US",
@@ -256,20 +264,55 @@ function youtubeVideoId(url: string): string | null {
   return m ? m[1] : null;
 }
 
+/** The YouTube player. Mounting it is what loads the video. */
+function RecordingPlayer({
+  videoId,
+  title,
+}: {
+  videoId: string;
+  title: string;
+}) {
+  const playerRef = useRef<HTMLIFrameElement>(null);
+
+  // The play button that had the focus is gone, so hand the focus on.
+  useEffect(() => {
+    playerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <iframe
+      ref={playerRef}
+      src={`https://www.youtube.com/embed/${videoId}?modestbranding=1&rel=0&autoplay=1`}
+      title={`${title} recording`}
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+      allowFullScreen
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        border: "none",
+      }}
+    />
+  );
+}
+
 function VideoPreview({
-  recordingUrl,
+  videoId,
   thumbnail,
   host,
   title,
-  active,
+  playing,
+  onPlay,
 }: {
-  recordingUrl: string;
+  videoId: string;
   thumbnail?: string;
   host: string;
   title: string;
-  active: boolean;
+  playing: boolean;
+  onPlay: () => void;
 }) {
-  const videoId = youtubeVideoId(recordingUrl);
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
 
   return (
     <div
@@ -281,7 +324,7 @@ function VideoPreview({
         position: "relative",
       }}
     >
-      {thumbnail ? (
+      {thumbnail && !thumbnailFailed ? (
         <OptimisedImage
           src={`/assets/events/${thumbnail}`}
           alt={`${title} — ${host}`}
@@ -290,35 +333,48 @@ function VideoPreview({
             height: "100%",
             objectFit: "cover",
           }}
-          onError={(e) => {
-            const target = e.currentTarget;
-            target.style.display = "none";
-            const parent = target.parentElement;
-            if (parent) {
-              parent.style.display = "flex";
-              parent.style.alignItems = "center";
-              parent.style.justifyContent = "center";
-              parent.style.padding = "24px";
-              parent.innerHTML = `<span style="color: ${colors.gray[400]}; font-family: ${typography.fontFamily.primary}; font-size: 18px; font-weight: 600; text-align: center;">${host}</span>`;
-            }
-          }}
+          onError={() => setThumbnailFailed(true)}
         />
-      ) : null}
-      {/* Play badge — only when not actively previewing */}
-      {!active && (
+      ) : (
+        // No picture: show the host's name, above the play badge.
         <div
+          style={{
+            padding: spacing.lg,
+            color: colors.gray[400],
+            fontFamily: typography.fontFamily.primary,
+            fontSize: "18px",
+            fontWeight: 600,
+            lineHeight: 1.2,
+            textAlign: "center",
+          }}
+        >
+          {host}
+        </div>
+      )}
+      {playing ? (
+        <RecordingPlayer videoId={videoId} title={title} />
+      ) : (
+        <button
+          type="button"
+          aria-label={`Play recording: ${title}`}
+          onClick={onPlay}
+          className="tw:focus-visible:outline-3 tw:focus-visible:-outline-offset-3 tw:focus-visible:outline-primary-500"
           style={{
             position: "absolute",
             inset: 0,
+            width: "100%",
+            height: "100%",
+            padding: 0,
+            border: "none",
+            cursor: "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             background:
               "linear-gradient(to bottom, transparent 0%, transparent 60%, rgba(0,0,0,0.35) 100%)",
-            pointerEvents: "none",
           }}
         >
-          <div
+          <span
             style={{
               width: "56px",
               height: "56px",
@@ -340,40 +396,56 @@ function VideoPreview({
                 marginLeft: "4px",
               }}
             />
-          </div>
-        </div>
-      )}
-      {/* YouTube embed — only mounted when active, unmounted on leave to stop playback */}
-      {active && videoId && (
-        <iframe
-          src={`https://www.youtube.com/embed/${videoId}?modestbranding=1&rel=0`}
-          title={`${title} recording`}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            border: "none",
-          }}
-        />
+          </span>
+        </button>
       )}
     </div>
   );
 }
 
+/** Links its children to `href`, or renders them alone without one. */
+function CardLink({
+  href,
+  style,
+  className,
+  children,
+}: {
+  href?: string;
+  style: React.CSSProperties;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  if (!href) {
+    return children;
+  }
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={className}
+      style={{ textDecoration: "none", color: "inherit", ...style }}
+    >
+      {children}
+    </a>
+  );
+}
+
 function EventCardInner({
   event,
+  videoId,
   interactive,
   hovered,
+  playing,
+  onPlay,
 }: {
   event: PolicyEngineEvent;
+  videoId: string | null;
   interactive: boolean;
   hovered: boolean;
+  playing: boolean;
+  onPlay: () => void;
 }) {
-  const hasVideo = !!event.recordingUrl && !!youtubeVideoId(event.recordingUrl);
-
   return (
     <div
       style={{
@@ -402,13 +474,14 @@ function EventCardInner({
         WebkitFontSmoothing: "antialiased",
       }}
     >
-      {hasVideo && event.recordingUrl ? (
+      {videoId ? (
         <VideoPreview
-          recordingUrl={event.recordingUrl}
+          videoId={videoId}
           thumbnail={event.image}
           host={event.host}
           title={event.title}
-          active={hovered}
+          playing={playing}
+          onPlay={onPlay}
         />
       ) : event.image ? (
         <div
@@ -448,134 +521,156 @@ function EventCardInner({
           interactive={hovered}
         />
       ) : null}
-      <div
-        style={{
-          padding: spacing.lg,
-          display: "flex",
-          flexDirection: "column",
-          gap: spacing.sm,
-          flex: 1,
-        }}
+      {/* A card with a play button links only its text, so that the button
+          doesn't sit inside the link. */}
+      <CardLink
+        href={videoId ? event.recordingUrl : undefined}
+        className="tw:focus-visible:outline-3 tw:focus-visible:-outline-offset-3 tw:focus-visible:outline-primary-500"
+        style={{ flex: 1, display: "flex", flexDirection: "column" }}
       >
         <div
           style={{
+            padding: spacing.lg,
             display: "flex",
+            flexDirection: "column",
             gap: spacing.sm,
-            alignItems: "center",
-            flexWrap: "wrap",
+            flex: 1,
           }}
         >
-          <TypePill type={event.type} />
-          <Text
-            size="xs"
+          <div
             style={{
-              color: colors.primary[600],
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: "0.05em",
+              display: "flex",
+              gap: spacing.sm,
+              alignItems: "center",
+              flexWrap: "wrap",
             }}
           >
-            {event.host}
-          </Text>
-        </div>
-        <Text
-          size="md"
-          style={{
-            color: colors.gray[800],
-            fontWeight: 600,
-            lineHeight: 1.4,
-            display: "-webkit-box",
-            WebkitLineClamp: 3,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
-          }}
-        >
-          {event.title}
-        </Text>
-        {event.description ? (
+            <TypePill type={event.type} />
+            <Text
+              size="xs"
+              style={{
+                color: colors.primary[600],
+                fontWeight: 600,
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+              }}
+            >
+              {event.host}
+            </Text>
+          </div>
           <Text
-            size="sm"
+            size="md"
             style={{
-              color: colors.gray[600],
-              lineHeight: 1.5,
+              color: colors.gray[800],
+              fontWeight: 600,
+              lineHeight: 1.4,
               display: "-webkit-box",
-              WebkitLineClamp: 2,
+              WebkitLineClamp: 3,
               WebkitBoxOrient: "vertical",
               overflow: "hidden",
             }}
           >
-            {event.description}
+            {event.title}
           </Text>
-        ) : null}
-        <Text size="xs" style={{ color: colors.gray[500] }}>
-          {formatDate(event.date)} · {event.location}
-        </Text>
-        {(event.recordingUrl || event.slidesUrl) && (
-          <div
-            style={{
-              display: "flex",
-              gap: spacing.lg,
-              marginTop: "auto",
-              paddingTop: spacing.sm,
-            }}
-          >
-            {event.recordingUrl ? (
-              <EventLink href={event.recordingUrl} label="Recording" />
-            ) : null}
-            {event.slidesUrl ? (
-              <EventLink href={event.slidesUrl} label="Slides" />
-            ) : null}
-          </div>
-        )}
-      </div>
+          {event.description ? (
+            <Text
+              size="sm"
+              style={{
+                color: colors.gray[600],
+                lineHeight: 1.5,
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}
+            >
+              {event.description}
+            </Text>
+          ) : null}
+          <Text size="xs" style={{ color: colors.gray[500] }}>
+            {formatDate(event.date)} · {event.location}
+          </Text>
+          {(event.recordingUrl || event.slidesUrl) && (
+            <div
+              style={{
+                display: "flex",
+                gap: spacing.lg,
+                marginTop: "auto",
+                paddingTop: spacing.sm,
+              }}
+            >
+              {event.recordingUrl ? (
+                <EventLink href={event.recordingUrl} label="Recording" />
+              ) : null}
+              {event.slidesUrl ? (
+                <EventLink href={event.slidesUrl} label="Slides" />
+              ) : null}
+            </div>
+          )}
+        </div>
+      </CardLink>
     </div>
   );
 }
 
-function EventCard({ event }: { event: PolicyEngineEvent }) {
+function EventCard({
+  event,
+  playingEvent,
+  setPlayingEvent,
+}: { event: PolicyEngineEvent } & PlayingProps) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState(false);
+  const videoId = event.recordingUrl
+    ? youtubeVideoId(event.recordingUrl)
+    : null;
   const primaryHref =
     event.recordingUrl || event.url || event.slidesUrl || undefined;
+  const playing = playingEvent === event;
+
+  // Not every browser reports that the focus left the player, so a card that
+  // has played also shrinks back when something outside it takes the focus.
+  useEffect(() => {
+    if (!playing) return;
+    const handleFocusIn = (e: FocusEvent) => {
+      if (!wrapperRef.current?.contains(e.target as Node)) setHovered(false);
+    };
+    document.addEventListener("focusin", handleFocusIn);
+    return () => document.removeEventListener("focusin", handleFocusIn);
+  }, [playing]);
 
   // The outer wrapper keeps the grid cell at its natural size while the inner
   // card scales on hover (transform doesn't affect layout). z-index lifts the
   // hovered card above its siblings.
-  const wrapperStyle: React.CSSProperties = {
-    height: "100%",
-    position: "relative",
-    zIndex: hovered ? 50 : 1,
-  };
-
-  const handlers = {
-    onMouseEnter: () => setHovered(true),
-    onMouseLeave: () => setHovered(false),
-    onFocus: () => setHovered(true),
-    onBlur: () => setHovered(false),
-  };
-
-  if (primaryHref) {
-    return (
-      <div style={wrapperStyle} {...handlers}>
-        <a
-          href={primaryHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            textDecoration: "none",
-            color: "inherit",
-            height: "100%",
-            display: "block",
-          }}
-        >
-          <EventCardInner event={event} interactive hovered={hovered} />
-        </a>
-      </div>
-    );
-  }
-
   return (
-    <div style={wrapperStyle} {...handlers}>
-      <EventCardInner event={event} interactive={false} hovered={hovered} />
+    <div
+      ref={wrapperRef}
+      style={{
+        height: "100%",
+        position: "relative",
+        zIndex: hovered ? 50 : 1,
+      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => setHovered(false)}
+      // Choosing anything in this card stops a recording playing in another.
+      onClickCapture={() =>
+        setPlayingEvent((current) => (current === event ? current : null))
+      }
+    >
+      <CardLink
+        href={videoId ? undefined : primaryHref}
+        style={{ height: "100%", display: "block" }}
+      >
+        <EventCardInner
+          event={event}
+          videoId={videoId}
+          interactive={!!primaryHref}
+          hovered={hovered}
+          playing={playing}
+          onPlay={() => setPlayingEvent(event)}
+        />
+      </CardLink>
     </div>
   );
 }
@@ -625,7 +720,11 @@ function LocationFilter({
   );
 }
 
-function EventGrid({ events }: { events: PolicyEngineEvent[] }) {
+function EventGrid({
+  events,
+  playingEvent,
+  setPlayingEvent,
+}: { events: PolicyEngineEvent[] } & PlayingProps) {
   return (
     <div
       style={{
@@ -638,6 +737,8 @@ function EventGrid({ events }: { events: PolicyEngineEvent[] }) {
         <EventCard
           key={`event-${event.date}-${event.title}-${i}`}
           event={event}
+          playingEvent={playingEvent}
+          setPlayingEvent={setPlayingEvent}
         />
       ))}
     </div>
@@ -893,6 +994,16 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 
 export default function EventsClient({ countryId }: { countryId: string }) {
   const [locationFilter, setLocationFilter] = useState(countryId);
+  // Held here, not in the cards, so that only one recording plays at a time.
+  const [playingEvent, setPlayingEvent] = useState<PolicyEngineEvent | null>(
+    null,
+  );
+
+  const handleLocationChange = (value: string) => {
+    if (value === locationFilter) return;
+    setLocationFilter(value);
+    setPlayingEvent(null);
+  };
 
   const events = eventsData as PolicyEngineEvent[];
 
@@ -965,7 +1076,7 @@ export default function EventsClient({ countryId }: { countryId: string }) {
           <div style={{ marginBottom: spacing.xl }}>
             <LocationFilter
               selected={locationFilter}
-              onChange={setLocationFilter}
+              onChange={handleLocationChange}
               options={locationOptions}
             />
           </div>
@@ -995,14 +1106,24 @@ export default function EventsClient({ countryId }: { countryId: string }) {
                     event={event}
                   />
                 ))}
-                {upcomingRest.length > 0 && <EventGrid events={upcomingRest} />}
+                {upcomingRest.length > 0 && (
+                  <EventGrid
+                    events={upcomingRest}
+                    playingEvent={playingEvent}
+                    setPlayingEvent={setPlayingEvent}
+                  />
+                )}
               </section>
             )}
 
             {past.length > 0 && (
               <section>
                 <SectionHeading>Past events</SectionHeading>
-                <EventGrid events={past} />
+                <EventGrid
+                  events={past}
+                  playingEvent={playingEvent}
+                  setPlayingEvent={setPlayingEvent}
+                />
               </section>
             )}
           </>
