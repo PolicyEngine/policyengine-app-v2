@@ -396,7 +396,7 @@ const MobileFrameContext = React.createContext(false);
 
 function MarkdownFrame({ src, width, height }: React.ComponentProps<'iframe'>) {
   const mobile = React.useContext(MobileFrameContext);
-  if (!src?.trim() || /\s/.test(src.trim())) {
+  if (!src?.trim()) {
     return null;
   }
   let url: URL;
