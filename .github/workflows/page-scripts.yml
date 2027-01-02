@@ -1,0 +1,77 @@
+name: Page check
+
+# Opens every public page of policyengine.org and app.policyengine.org as a
+# new visitor, and fails when one tries to reach a counting or advertising
+# service. A pull request runs the tests only and visits no site.
+
+on:
+  pull_request:
+    paths:
+      - "website/next.config.ts"
+      - "website/vercel.json"
+      - "website/src/data/appZoneRoutes.ts"
+      - "website/src/data/policyEngineIconRewrites.ts"
+      - "website/src/lib/countries.ts"
+      - "website/src/lib/publishedReportRewrite.ts"
+      - "website/src/app/**/page.tsx"
+      - "app/src/libs/countries.ts"
+      - "calculator-app/src/app/**/page.tsx"
+      - ".github/scripts/audit-app-zone-shell.mjs"
+      - ".github/scripts/page-scripts/**"
+      - ".github/workflows/page-scripts.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 10 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check what our pages contact
+    runs-on: ubuntu-latest
+    # visit.mjs starts no visit after 30 minutes, so its report comes first.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # Like the other audits, this connects to production sites over HTTPS,
+      # so it uses a Node 24 release without the compromised eMudhra CAs.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          check-latest: true
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.21"
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Chromium
+        run: node node_modules/playwright/cli.js install --with-deps chromium
+
+      - name: Test the list of pages
+        if: github.event_name == 'pull_request'
+        run: bun test ./.github/scripts/page-scripts/pages.test.ts
+
+      - name: Test the check
+        if: github.event_name == 'pull_request'
+        run: node --test .github/scripts/page-scripts/rules.test.mjs .github/scripts/page-scripts/visit.test.mjs
+
+      # Without the sitemap the list still has every other page, and the
+      # check reports the published report as missing.
+      - name: List the pages
+        if: github.event_name != 'pull_request'
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 60 \
+            --output "$RUNNER_TEMP/sitemap.xml" \
+            https://www.policyengine.org/sitemap.xml || true
+          bun .github/scripts/page-scripts/pages.ts "$RUNNER_TEMP/sitemap.xml" \
+            > "$RUNNER_TEMP/pages.json"
+
+      - name: Open every page
+        if: github.event_name != 'pull_request'
+        run: node .github/scripts/page-scripts/visit.mjs "$RUNNER_TEMP/pages.json"

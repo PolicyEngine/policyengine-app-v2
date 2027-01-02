@@ -234,6 +234,20 @@ Pitfalls:
 - **Assets and APIs.** On Vercel these rules also redirect direct requests for `_next` assets (observed on Next 16.2), although Next's own router skips `/_next` for redirects. Pages served through policyengine.org load their assets through policyengine.org, so readers there never meet the redirect. Browser code that calls the zone's own host by absolute URL would, though: a browser blocks a cross-origin call whose redirect carries no CORS headers. So would outside clients of an API on the host, such as CliffWatch's Python `/api/*` functions. CliffWatch's frontend calls relative paths, or the Modal backend that `NEXT_PUBLIC_CLIFF_WATCH_API_ORIGIN` names; check a zone's own before adding the redirect.
 - **Frameworks.** The Next.js form ran on Next 16.2. The `vercel.json` form ran on a static site and on a Next 16.2 static export built with Vercel's Next.js preset. Use the `vercel.json` form for static exports, including property tax relief, and for Vite, Create React App and SvelteKit zones. Run the audit after deploying either form.
 
+### No counting or advertising scripts
+
+Pages on policyengine.org and app.policyengine.org load no counting or advertising script of their own, and neither does a tool behind a rewrite. Our own pages also load nothing from other Google hosts, such as fonts or a YouTube player, until the visitor asks for it. A tool may.
+
+The `page-scripts` workflow checks this daily. It opens every public page as a new visitor who has answered nothing, and fails if a page tries to reach a service in `.github/scripts/page-scripts/rules.mjs`, or if it can't check a page. Those requests are stopped before they leave. To run it, start the workflow by hand, or from the repository root:
+
+```bash
+curl -fsS -o /tmp/sitemap.xml https://www.policyengine.org/sitemap.xml
+bun .github/scripts/page-scripts/pages.ts /tmp/sitemap.xml > /tmp/pages.json
+node .github/scripts/page-scripts/visit.mjs /tmp/pages.json
+```
+
+A new route joins the list by itself, from `appZoneRoutes.ts`, `next.config.ts`, `vercel.json` or its `page.tsx`. A route that serves no page (an asset, data, an API, an icon), or whose address needs an ID, goes in `NOT_PAGES` in `pages.ts` with its reason. The tests on the pull request fail until it's there.
+
 ### GitHub Pages iframes (legacy)
 
 No route embeds a GitHub Pages site as a whole page any more: the 2025 year in review is now a zone (`website/src/data/appZoneRoutes.ts`). Do not add page-level iframe embeds — use multizones. Research articles can still embed `policyengine.github.io` charts in their markdown. The `check-embeds` job in `pr.yaml` and `push.yaml` doesn't scan articles; it checks that `policyengine.github.io` URLs under `app/src/pages/` and `website/src/app/` return 200.

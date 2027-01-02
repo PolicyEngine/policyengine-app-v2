@@ -168,7 +168,7 @@ export async function launchBrowser(hosts = SERVICE_HOSTS) {
   return chromium.launch({ args: blockingArguments(hosts) });
 }
 
-async function main([file]) {
+async function main(file) {
   if (!file) throw new Error("Give the file that pages.ts printed.");
   const list = JSON.parse(readFileSync(file, "utf8"));
   const browser = await launchBrowser();
@@ -183,7 +183,7 @@ async function main([file]) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2)).then(
+  main(process.argv[2]).then(
     // An open page must not keep the finished run alive.
     (code) => process.exit(code),
     (error) => {
