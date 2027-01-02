@@ -145,7 +145,10 @@ export function getVariableInfo(variableName: string, metadata: any): VariableIn
     entity: normalizedVariable.entity,
     valueType: normalizedVariable.valueType,
     unit: normalizedVariable.unit,
-    defaultValue: normalizedVariable.defaultValue,
+    defaultValue:
+      normalizedVariable.valueType === 'str' && !normalizedVariable.possibleValues?.length
+        ? (normalizedVariable.defaultValue ?? '')
+        : normalizedVariable.defaultValue,
     isInputVariable: normalizedVariable.isInputVariable,
     hiddenInput: normalizedVariable.hiddenInput,
     moduleName: normalizedVariable.moduleName,

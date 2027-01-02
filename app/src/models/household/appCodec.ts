@@ -4,6 +4,7 @@ import type {
   AppHouseholdInputEnvelope,
   AppHouseholdInputGroup,
   AppHouseholdInputGroupMap,
+  AppHouseholdInputPerson,
   HouseholdFieldValue,
   HouseholdScalar,
 } from './appTypes';
@@ -54,6 +55,32 @@ export function cloneAppHouseholdInputData(
   }
 
   return cloneValue(householdData);
+}
+
+// The builder keeps an empty string for an added or cleared text input so
+// the row remains editable. Only omit it on export. Stored nulls are data.
+export function cloneForHouseholdPayload(data: AppHouseholdInputData): AppHouseholdInputData {
+  const copy = cloneAppHouseholdInputData(data);
+  for (const collection of Object.values(copy)) {
+    const entities = Object.values<AppHouseholdInputGroup | AppHouseholdInputPerson>(
+      collection ?? {}
+    );
+    for (const entity of entities) {
+      for (const [name, value] of Object.entries(entity)) {
+        if (isYearValueMap(value)) {
+          for (const [year, entry] of Object.entries(value)) {
+            if (entry === '') {
+              delete value[year];
+            }
+          }
+          if (Object.keys(value).length === 0) {
+            delete entity[name];
+          }
+        }
+      }
+    }
+  }
+  return copy;
 }
 
 export function buildAppHouseholdDataFromV1Data(
@@ -239,7 +266,7 @@ export function buildV1CreateEnvelopeFromAppInput(args: {
    */
   geographyIdsAsHeld?: boolean;
 }): V1HouseholdCreateEnvelope {
-  const clonedData = cloneAppHouseholdInputData(args.householdData);
+  const clonedData = cloneForHouseholdPayload(args.householdData);
   const countryId = normalizeCountryId(args.countryId);
   const year = args.year ?? null;
   const data: V1HouseholdData = {

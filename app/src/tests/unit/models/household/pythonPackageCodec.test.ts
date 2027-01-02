@@ -135,3 +135,15 @@ describe('buildPythonPackageHouseholdDataFromAppInput and the v1 payload', () =>
     }
   );
 });
+
+describe('free text household inputs', () => {
+  for (const send of [sentPythonPackageValue, sentV1Value]) {
+    test(`${send.name} omits blank years and keeps stored nulls and other years`, () => {
+      const previous = { [APP_CODEC_PREVIOUS_YEAR]: '02139' };
+      expect(send('zip_code', { [APP_CODEC_YEAR]: '' })).toBeUndefined();
+      expect(send('zip_code', { ...previous, [APP_CODEC_YEAR]: '' })).toEqual(previous);
+      const stored = { ...previous, [APP_CODEC_YEAR]: null };
+      expect(send('zip_code', stored)).toEqual(stored);
+    });
+  }
+});

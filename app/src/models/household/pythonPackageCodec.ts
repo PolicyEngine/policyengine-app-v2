@@ -1,5 +1,5 @@
 import type { CountryId } from '@/libs/countries';
-import { canonicalizeGeographyIdYearMap, cloneAppHouseholdInputData } from './appCodec';
+import { canonicalizeGeographyIdYearMap, cloneForHouseholdPayload } from './appCodec';
 import type {
   AppHouseholdInputData,
   AppHouseholdInputGroup,
@@ -78,7 +78,7 @@ export function buildPythonPackageHouseholdDataFromAppInput(args: {
   householdData: AppHouseholdInputData;
   year?: number | null;
 }): PythonPackageHouseholdData {
-  const clonedData = cloneAppHouseholdInputData(args.householdData);
+  const clonedData = cloneForHouseholdPayload(args.householdData);
   const year = args.year ?? null;
 
   const householdData: PythonPackageHouseholdData = {

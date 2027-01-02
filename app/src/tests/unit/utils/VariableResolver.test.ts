@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { copyHouseholdToYear, householdCopyRefusal } from '@/libs/flagship/copyHouseholdToYear';
 import { Household } from '@/models/Household';
 import type { AppHouseholdInputEnvelope } from '@/models/household/appTypes';
-import { getValue, removeVariableFromEntity, setValue } from '@/utils/VariableResolver';
+import {
+  addVariable,
+  getValue,
+  removeVariableFromEntity,
+  setValue,
+} from '@/utils/VariableResolver';
 
 const TEST_METADATA = {
   variables: {
@@ -516,5 +521,23 @@ describe('VariableResolver', () => {
 
       expect(moved.toV1CreationPayload().data.households?.home).not.toHaveProperty('in_denver');
     });
+  });
+});
+
+describe('free text household inputs', () => {
+  it('adds a blank to each person without replacing an existing value', () => {
+    const family = Household.starter('uk', '2026')
+      .withBuilderChildCount('2026', 1)
+      .setPersonVariableAtYear('you', 'reference', '2026', 'AB12');
+    const metadata = {
+      entities: TEST_METADATA.entities,
+      variables: { reference: { name: 'reference', entity: 'person', valueType: 'str' } },
+    };
+
+    const added = addVariable(family, 'reference', metadata, '2026');
+
+    expect(added.getPersonVariableAtYear('you', 'reference', '2026')).toBe('AB12');
+    expect(added.getPersonVariableAtYear('your first dependent', 'reference', '2026')).toBe('');
+    expect(added.toV1CreationPayload()).toEqual(family.toV1CreationPayload());
   });
 });
