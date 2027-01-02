@@ -1,8 +1,8 @@
 /**
  * GA4 event tracking utility
  *
- * Wraps window.gtag calls. The gtag script is loaded by the page shell
- * (calculator-app/src/app/layout.tsx).
+ * Wraps window.gtag calls. No page of the calculator loads the gtag script,
+ * so these events go nowhere: without it, each helper does nothing.
  * This module provides typed helpers so components don't call window.gtag
  * directly.
  *

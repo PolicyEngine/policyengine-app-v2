@@ -137,6 +137,17 @@ const nextConfig: NextConfig = {
     "/chart-picture/**": ["../node_modules/@sparticuz/chromium/bin/*"],
   },
 
+  // A page that a link leads to learns which site the link is on, not the
+  // page's own address.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
+      },
+    ];
+  },
+
   // Compile TypeScript files from ../app/src/ (the shared Vite codebase)
   experimental: {
     externalDir: true,
