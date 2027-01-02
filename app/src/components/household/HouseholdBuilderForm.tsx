@@ -437,12 +437,17 @@ export default function HouseholdBuilderForm({
 
   // Memoized filtered variables for household search
   const filteredHouseholdVariables = useMemo(() => {
-    // Scoped, the search leaves out what the household already has.
+    // Scoped, the search leaves out what the household it adds to already has.
     const has = new Set(
       searchByEntity
         ? [
             ...basicNonPersonFields,
-            ...household.getHouseholdLevelVariables().map(({ name }) => name),
+            ...household
+              .getHouseholdLevelVariables()
+              .filter(
+                ({ entity, entityName }) => entityName === household.getPreferredGroupName(entity)
+              )
+              .map(({ name }) => name),
           ]
         : []
     );
@@ -588,9 +593,10 @@ export default function HouseholdBuilderForm({
       // Always call addVariable to ensure new members get it too
       newHousehold = addVariable(household, variable.name, metadata, year);
     } else {
-      // For non-person variables, only add if not already present
+      // For non-person variables, only add if the household it goes to has none
+      const entityName = resolveDefaultGroupInstanceName(variable.name);
       const existingEntityInfo = householdLevelVariables.find(
-        (entry) => entry.name === variable.name
+        (entry) => entry.name === variable.name && entry.entityName === entityName
       );
       if (existingEntityInfo) {
         setIsHouseholdSearchActive(false);
@@ -598,13 +604,7 @@ export default function HouseholdBuilderForm({
         setIsHouseholdSearchFocused(false);
         return;
       }
-      newHousehold = addVariableToEntity(
-        household,
-        variable.name,
-        metadata,
-        year,
-        resolveDefaultGroupInstanceName(variable.name)
-      );
+      newHousehold = addVariableToEntity(household, variable.name, metadata, year, entityName);
     }
     onVariableAdd?.({ variable: variable.name, source, entity: isPerson ? 'person' : 'group' });
     onChange(newHousehold);

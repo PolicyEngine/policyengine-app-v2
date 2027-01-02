@@ -4,12 +4,22 @@ import HouseholdBuilderForm, {
   PEOPLE_GRID_CLASSES,
   rankVariablesBySearch,
 } from '@/components/household/HouseholdBuilderForm';
+import { newV3Household } from '@/libs/flagship/householdReport';
 import { Household } from '@/models/Household';
 import {
   LOADED_US_BUILDER_METADATA,
   SPM_CHOICE_STAND_IN,
+  UK_BUILDER_METADATA_WITH_PLACES,
+  US_BUILDER_METADATA_WITH_STATES,
 } from '@/tests/fixtures/components/household/householdBuilderFormMocks';
-import { COUNTY_SPM, LOS_ANGELES_COUNTY, NATIONAL_SPM } from '@/tests/fixtures/spm/spmMocks';
+import { allowSharedSelectPointerEvents } from '@/tests/fixtures/spm/spmChoiceActions';
+import {
+  COUNTY_SPM,
+  householdInState,
+  LOS_ANGELES_COUNTY,
+  NATIONAL_SPM,
+  NEW_YORK_COUNTY,
+} from '@/tests/fixtures/spm/spmMocks';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 // The SPM choice needs the full model metadata; here only its place in the form matters.
@@ -107,6 +117,130 @@ describe('HouseholdBuilderForm', () => {
 
     // Then
     expect(screen.getByText('County FIPS code')).toBeInTheDocument();
+  });
+
+  test('given a county in New York when the state changes to California then the county goes', async () => {
+    // Given
+    allowSharedSelectPointerEvents();
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const props = {
+      metadata: US_BUILDER_METADATA_WITH_STATES,
+      basicNonPersonFields: ['state_name'],
+      labelInputs: true,
+      onChange,
+    };
+    const household = householdInState(NEW_YORK_COUNTY.state)
+      .withSPM(NATIONAL_SPM)
+      .setGroupVariableAtYear(
+        'households',
+        'your household',
+        'county_fips',
+        YEAR,
+        NEW_YORK_COUNTY.fips
+      );
+    const { unmount } = renderForm({ ...props, household });
+    expect(screen.getByRole('textbox', { name: 'County FIPS code' })).toHaveValue(
+      NEW_YORK_COUNTY.fips
+    );
+
+    // When
+    await user.click(screen.getByRole('combobox', { name: 'State' }));
+    await user.click(await screen.findByRole('option', { name: 'California' }));
+
+    // Then
+    unmount();
+    renderForm({ ...props, household: onChange.mock.lastCall?.[0] as Household });
+    expect(screen.getByRole('combobox', { name: 'State' })).toHaveTextContent('California');
+    expect(screen.queryByRole('textbox', { name: 'County FIPS code' })).not.toBeInTheDocument();
+  });
+
+  test('given a household in Scotland when its region changes to Wales then its local authority and rental area are empty', async () => {
+    // Given
+    allowSharedSelectPointerEvents();
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const props = {
+      metadata: UK_BUILDER_METADATA_WITH_PLACES,
+      basicNonPersonFields: ['brma', 'local_authority', 'region'],
+      labelInputs: true,
+      onChange,
+    };
+    const { unmount } = renderForm({
+      ...props,
+      household: newV3Household('uk', YEAR, 'country/scotland'),
+    });
+    const list = (name: string) => screen.getByRole('combobox', { name });
+    expect(list('Local authority')).toHaveTextContent('City of Edinburgh');
+    expect(list('Broad Rental Market Area')).toHaveTextContent('Lothian');
+
+    // When
+    await user.click(list('Region'));
+    await user.click(await screen.findByRole('option', { name: 'Wales' }));
+
+    // Then
+    unmount();
+    renderForm({ ...props, household: onChange.mock.lastCall?.[0] as Household });
+    expect(list('Region')).toHaveTextContent('Wales');
+    expect(list('Local authority')).toHaveTextContent(/^Select$/);
+    expect(list('Broad Rental Market Area')).toHaveTextContent(/^Select$/);
+  });
+
+  test('given two households with a ZIP code when the first moves then the search offers it a ZIP code again', async () => {
+    // Given
+    allowSharedSelectPointerEvents();
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const props = {
+      metadata: {
+        ...US_BUILDER_METADATA_WITH_STATES,
+        variables: {
+          ...US_BUILDER_METADATA_WITH_STATES.variables,
+          zip_code: {
+            name: 'zip_code',
+            label: 'ZIP code',
+            entity: 'household',
+            isInputVariable: true,
+            valueType: 'str',
+            defaultValue: 'UNKNOWN',
+          },
+        },
+      },
+      basicNonPersonFields: ['state_name'],
+      labelInputs: true,
+      searchByEntity: true,
+      variableGroupOf: () => 'Income',
+      onChange,
+    };
+    const places = { state_name: { [YEAR]: 'NY' }, zip_code: { [YEAR]: '10001' } };
+    const household = Household.fromAppInput({
+      countryId: 'us',
+      spm: NATIONAL_SPM,
+      householdData: {
+        people: { you: { age: { [YEAR]: 30 } }, other: { age: { [YEAR]: 30 } } },
+        households: {
+          'household 1': { members: ['you'], ...places },
+          'household 2': { members: ['other'], ...places },
+        },
+      },
+    });
+    const { unmount } = renderForm({ ...props, household });
+
+    // When the first moves
+    await user.click(screen.getByRole('combobox', { name: 'State' }));
+    await user.click(await screen.findByRole('option', { name: 'California' }));
+    unmount();
+    renderForm({ ...props, household: onChange.mock.lastCall?.[0] as Household });
+    fireEvent.click(screen.getByRole('button', { name: 'Add variable to your household' }));
+    fireEvent.mouseDown(screen.getAllByRole('button', { name: 'Income' })[0]);
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'ZIP code' }));
+
+    // Then
+    const added = onChange.mock.lastCall?.[0] as Household;
+    const zipCodeOf = (key: string) =>
+      added.getGroupVariableAtYear('households', key, 'zip_code', YEAR);
+    expect(zipCodeOf('household 1')).toBe('UNKNOWN');
+    expect(zipCodeOf('household 2')).toBe('10001');
   });
 
   test('given the form then the number of children is typed, any whole number to 10', () => {

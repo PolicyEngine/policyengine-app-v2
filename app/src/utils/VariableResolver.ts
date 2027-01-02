@@ -5,6 +5,7 @@
  * getters/setters that access the correct location in household data.
  */
 
+import type { CountryId } from '@/libs/countries';
 import { Household as HouseholdModel } from '@/models/Household';
 import { getNormalizedVariableMetadata } from './variableMetadata';
 
@@ -31,6 +32,59 @@ export interface VariableInfo {
   definitionPeriod?: string;
   /** "stock" for a balance or value at one point in time, "flow" for an amount over a period. */
   quantityType?: string;
+}
+
+interface MoveInput {
+  variableName: string;
+  finerPlaces: readonly string[];
+}
+
+/**
+ * Each country's household input whose change is a move, with the place inputs
+ * inside it. All are on the household. A value entered under one state or
+ * region doesn't carry over to another, not even a metro area (`cbsa_code`)
+ * that crosses state lines.
+ */
+const MOVE_INPUTS: Partial<Record<CountryId, MoveInput>> = {
+  us: {
+    variableName: 'state_name',
+    finerPlaces: [
+      'county_fips',
+      'zip_code',
+      'zcta',
+      'tract_geoid',
+      'block_geoid',
+      'place_fips',
+      'puma',
+      'cbsa_code',
+      'vtd',
+      'congressional_district_geoid',
+      'sldu',
+      'sldl',
+      'in_denver',
+      'in_yonkers',
+      'in_wilmington',
+      'in_metro_district_or',
+    ],
+  },
+  uk: {
+    variableName: 'region',
+    finerPlaces: ['local_authority', 'brma', 'in_rural_fuel_duty_relief_area'],
+  },
+};
+
+/** A state's or region's code, however it is spelled; empty when none is set. */
+function placeCode(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toUpperCase() : '';
+}
+
+export function getHouseholdPlaceCode(
+  household: HouseholdModel,
+  groupKey: string,
+  variableName: string,
+  year: string
+): string {
+  return placeCode(household.getGroupVariableAsSent('households', groupKey, variableName, year));
 }
 
 /**
@@ -166,6 +220,10 @@ export function getValue(
  * Set value for a variable at the correct entity location
  * Returns a new household object (immutable update)
  *
+ * Changing a state or region from one value to another also removes that
+ * year's finer places (see MOVE_INPUTS), which were in the old one.
+ * Setting it for the first time, or to the same value, removes nothing.
+ *
  * @param household - The household data
  * @param variableName - Name of the variable (snake_case)
  * @param value - Value to set
@@ -198,7 +256,26 @@ export function setValue(
     return household;
   }
 
-  return household.setEntityVariableAtYear(entityType, instanceName, variableName, year, value);
+  const nextHousehold = household.setEntityVariableAtYear(
+    entityType,
+    instanceName,
+    variableName,
+    year,
+    value
+  );
+
+  const move = MOVE_INPUTS[household.countryId];
+  if (!move || entityInfo.entity !== 'household' || variableName !== move.variableName) {
+    return nextHousehold;
+  }
+
+  const previousPlace = getHouseholdPlaceCode(household, instanceName, variableName, year);
+  const nextPlace = placeCode(value);
+  if (!previousPlace || !nextPlace || nextPlace === previousPlace) {
+    return nextHousehold;
+  }
+
+  return nextHousehold.removeGroupVariablesAtYear(entityType, instanceName, move.finerPlaces, year);
 }
 
 /**
